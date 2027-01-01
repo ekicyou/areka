@@ -2,6 +2,8 @@
 
 行番号は、このブランチのソースを読んで確かめた値である。ビルドとテストは実行していない。調べた経過は `research.md` にある。
 
+**検証した時点の `main`**: `d206c1c908dfbd6602cad4c191163de1fa5e5dcf`（`design-validation.md`）。
+
 ## Overview
 
 **Purpose**: リンクの上でマウスを止めた利用者に、ゴーストの説明かリンクの行き先をツールチップで見せる。止まったことは `OnChoiceHover`・`OnAnchorHover` でゴーストへ届ける。
@@ -179,6 +181,8 @@ sequenceDiagram
 
 待ちがあれば、`step` は `TickWaker::wake_after(期限 − 今)` を預ける。ほかに何も動いていなくても、期限で tick が回る。預かりは全体で最も早い 1 つだけが残る（`wintf/src/ecs/world/tick_waker.rs`）ので、見張りの側の預けと合わせる処理は要らない。答えの到着と、メニューが閉じたことは、今の仕組みで tick を起こす。
 
+当たりの行は見張りの後に作り直されるので、リンクが消えたことは次の tick で分かる。ほかに何も動いていないときは心拍（画面の更新 30 回ごと・`tick_gate.rs` の `TICK_HEARTBEAT_FRAMES`）まで待つので、ツールチップが消えるのは最大で約 0.5 秒遅れる（仮定 D）。
+
 ## Requirements Traceability
 
 | Requirement | Summary | Components | Interfaces | Flows |
@@ -251,6 +255,7 @@ pub(crate) struct LinkAt {
 }
 ```
 
+- `PressedLink` の欄は `pub(crate)` にする。番が種類と ID を読む。
 - `link_at` は、当たった行があれば候補の有無を見ずに返す。コピーの候補は `copy_candidates(&link.row)` で求める。
 - 右の押下を控える 2 か所（`record_link`・`press_with_point`）と、離した時の `judge_release` は、候補が空のリンクを今と同じに「リンクなし」と扱う。右クリックの動きは変わらない。
 - `balloon_link_under`・`box_link_under` は、話し終えた後の矢印の画素を今のとおり除く。左クリックがリンクに当たる所と一致する（2.3）。選び終えた選択肢は行の写しに入らない（`actor_present.rs` の `is_settled_choice`）ので、ここで引かれない。
@@ -273,7 +278,7 @@ struct LinkHovers(HashMap<Entity, Seen>);
 struct Seen {
     /// 前に見た窓の中の位置。
     client: (i64, i64),
-    /// `client` が変わった刻みに写した画面の位置。
+    /// `client` が変わった刻みと、ドラッグの間に写した画面の位置。
     screen: (i64, i64),
     stay: Option<LinkStay>,
 }
@@ -297,7 +302,7 @@ pub(super) struct LinkSight {
 }
 
 pub(super) fn look(world: &mut World) -> Vec<LinkSight>;
-pub(super) fn step(world: &mut World, sights: Vec<LinkSight>);
+pub(super) fn step(world: &mut World, sights: Vec<LinkSight>, drag_ended: &[Entity]);
 ```
 
 - 鍵は窓なので、`WM_MOUSELEAVE` が 1 刻み遅れて 2 つの窓に `PointerState` が在っても、互いの控えを壊さない。
@@ -311,9 +316,10 @@ pub(super) fn step(world: &mut World, sights: Vec<LinkSight>);
 | 窓の控え | 動いたと見なす条件 |
 |---|---|
 | 在る | `client` が変わり、かつ画面の位置が控えの `screen` と違う |
-| 無い | ほかの窓の控えが前の刻みに 1 つ以上在り、どの `screen` とも違う |
+| 無い | 隠れていないほかの窓の控えが前の刻みに 1 つ以上在り、どの `screen` とも違う |
 
-- 画面の位置は、`client` が変わった刻みと、窓を初めて見た刻みだけで控え直す。窓が動いても `client` が古い間は控えを書き換えない。このため、窓が動いた直後も、その後に届く `WM_MOUSEMOVE` で `client` だけが変わったときも、動いたことにならない。
+- 画面の位置は、`client` が変わった刻み、窓を初めて見た刻み、窓のドラッグの間と終わった刻みに控え直す。ドラッグは `client` を変えずに窓とカーソルを一緒に動かすので、控え直さないと、放した後に下へ出たバルーンを「動いた」と誤る。見分け方は今の見張りと同じ（`WindowDragging` と、`char_watch` が集める `drag_ended`）で、集めた値を `step` へ渡す。取り外しの読み手は増やさない。
+- 台本などが窓を動かしても `client` が古い間は控えを書き換えない。このため、窓が動いた直後も、その後に届く `WM_MOUSEMOVE` で `client` だけが変わったときも、動いたことにならない。
 - 止まったカーソルの下にバルーンが出たときは、キャラクターの窓から移れば画面の位置が同じで、窓の外から移れば控えが無い。どちらも動いたことにならない。
 - **仮定 A**: areka の窓の外から入った最初の刻みは、動いたと数えない。次に 1 px 動けば数え始める。
 - 当たり判定の側の「動いた」（`char_watch.rs:339`）は変えない。
@@ -328,15 +334,17 @@ pub(super) fn step(world: &mut World, sights: Vec<LinkSight>);
 
 ##### 止まりの時計
 
-`entered` が偽の間は `plan_rest` を呼ばない。ただし、ボタンが押されていれば `spent` を真にする。真になった後は、次の見え方で `plan_rest` を呼ぶ。
+`entered` が偽の間は `plan_rest` を呼ばない。ただし、この刻みに押下が届いていれば `spent` を真にする。真になった後は、次の見え方で `plan_rest` を呼ぶ。
 
 | `RestSighting` の欄 | 値 |
 |---|---|
 | `now_ms` | 席の `MouseWiring.now_ms` |
 | `moved` | 上の判定 |
-| `held` | この刻みに押下が届いたか、まだ使っていない滞在で `buttons_held()` が真 |
-| `closed` | `MouseWiring::is_closed()`、`WindowHidden`、`tooltip_turn::leaving(席)` のどれか |
+| `held` | この刻みに押下が届いた |
+| `closed` | `MouseWiring::is_closed()`、`WindowHidden`、`tooltip_turn::leaving(席)`、まだ使っていない滞在で `buttons_held()` が真、のどれか |
 
+- ボタンが押されたままなだけでは `spent` にせず、放すまで時計を止める。前のリンクを押した指が上がる前に次の台詞が同じ所へ選択肢を出しても、その選択肢の 1 回は残る（2.1・2.9）。
+- `now_ms` は、滞在の在る席だけで、1 刻みに 1 回読む。
 - 止まったと見なす時間は `MouseWiring.hover_ms` で、`OnMouseHover` と同じ。
 - 送れない場面では時計が `Paused` になり、終わった刻みから数え直す（2.10）。`entered` が偽なら数え直さない。メニューが開いている間に別のリンクが下へ来た場合がこれに当たり、2.5 に従う。
 - 期限が来たら、`spent` を真にしてから機会を始める。
@@ -385,8 +393,10 @@ pub(super) fn link_opportunity(
     world: &mut World, seat: GhostSeatId, window: Entity, client: (i64, i64),
     link: &PressedLink, references: Vec<String>,
 );
-/// リンクの番を 1 刻み進める。`seen` はその窓の今の見え方（カーソルが居なければ `None`）。
-pub(super) fn advance_link(world: &mut World, seen: impl Fn(Entity) -> Option<LinkSeen>);
+/// リンクの番を 1 刻み進める。`seen` は番の窓の今の見え方（カーソルが居なければ `None`）。
+pub(super) fn advance_link(world: &mut World, seen: Option<LinkSeen>);
+/// リンクの番が出ている窓（無ければ `None`）。`step` がこの窓の見え方だけを写して渡す。
+pub(super) fn link_window(world: &World) -> Option<Entity>;
 
 pub(super) struct LinkSeen { client: (i64, i64), pressed: bool, spent: bool }
 ```
@@ -490,9 +500,9 @@ fn destination_text(kind: SpanKind, id: &str, references: &[String]) -> Option<S
 - 土台が無くてもイベントが届き、問い合わせは届かない（1.8・5.1）。
 - 止まり続けても 2 回目が無く、出て入り直すと届く（2.1・2.2）。
 - 数えている間の描き直しで期限が延びない。アンカーの文字が増えても同じ（2.4）。
-- 2.5 の 5 つの場合: 止まったカーソルの下にバルーンが出る。窓だけが動き、`client` は古いまま。窓が動いた後に `client` だけが変わる。リンクが消える。次の台詞が同じ選択肢を同じ所に出す。どれも届かず、1 px 動いて 400 ms で届く。
+- 2.5 の 6 つの場合: キャラクターの窓をドラッグして放した後、止まったカーソルの下にバルーンが出る。止まったカーソルの下にバルーンが出る。窓だけが動き、`client` は古いまま。窓が動いた後に `client` だけが変わる。リンクが消える。次の台詞が同じ選択肢を同じ所に出す。どれも届かず、1 px 動いて 400 ms で届く。
 - 再生中・待ちの間・台詞の後で届き、選び終えた選択肢では届かない（2.3）。重なりでは選択肢だけが届く（2.8）。
-- 押して放した後は出るまで届かない（2.9）。メニュー・隠れ・切り替えの後は、終わった時刻から 400 ms で届く（2.10）。
+- 押して放した後は出るまで届かない（2.9）。前のリンクのボタンを押したまま次の台詞の選択肢へ替わったときは、放した後に動いて止まると届く（2.1）。メニュー・隠れ・切り替えの後は、終わった時刻から 400 ms で届く（2.10）。
 - 箱のリンクの上で `OnMouseHover` と `tooltip` が届かず、`OnMouseEnter`・`OnMouseLeave` は届く。使う前と使った後のどちらも、リンクを出た後の当たり判定の動きが 2.7 のとおり（2.6・2.7）。
 - 期限の前にほかの仕事が無くても起こしが預けられている（2.1）。
 
@@ -532,3 +542,17 @@ fn destination_text(kind: SpanKind, id: &str, references: &[String]) -> Option<S
 | 仮定 A | areka の窓の外から入った最初の刻みは動いたと数えない。OS のカーソルの位置を毎回読めば、別のアプリの上で動かした後にバルーンが下へ出たときを誤って数える | デスクトップから 1 回の移動でリンクへ飛び、そのまま止まると、何も出ない。1 px 動くと 400 ms 後に出る |
 | 仮定 B | 隠れたバルーンがまた出たとき、OS が `PointerState` を外していれば 2.5、残していれば 2.10 に従う | 選択肢の上で止まったままバルーンが隠れて、また出る。外れていれば動くまで出ず、残っていれば出た時刻から数え直す |
 | 仮定 C | 動かないカーソルの下から箱のリンクが消えたら、下の当たり判定はその時刻から数え直す | 頭に重なる箱の選択肢の上で止まっている間に台詞が終わると、400 ms 後に頭の `OnMouseHover` が届く |
+| 仮定 D | リンクが消えた後、ほかに動く物が無ければ、ツールチップは心拍まで残る。早めるための起こしは足さない | 台詞が終わって選択肢が消え、絵も止まっているとき、説明だけが最大で約 0.5 秒残る |
+
+## タスク分解への申し送り
+
+`tasks.md` の最初のタスクに、着地後の設計の確かめを置く。ほかの全タスクは、このタスクの後に始める。
+
+- **いつ**: 実装の前に待つ相手（`anchor-style-canon`）が着地し、開発者が `/kiro-impl` を打った後に 1 回だけ。
+- **担当**: `/kiro-impl` の進行役が自分で行う。開発者との話し合いになりうるので、下請けに出さない。タスクにもそう書く。
+- **中身**: 冒頭の「検証した時点の `main`」から後の `main` の変更のうち、この文書が名指すファイルと関数を突き合わせる。
+- **行番号や件数のずれ**: その場で文書を直して進める。
+- **型や関数の形・処理の順・要件に響くずれ**: `/kiro-validate-design balloon-link-hover` を実行し、議題を開発者に示して止まる。
+- **完了の条件**: 見た範囲（コミットの始めと終わり）と結果を `tasks.md` の Implementation Notes に残す。ずれが無ければ「無い」と書く。
+
+この設計は、まだ `main` に無いコードに頼らない。差分の確かめだけで足りる。
