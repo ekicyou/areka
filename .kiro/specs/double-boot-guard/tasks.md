@@ -263,7 +263,7 @@
   - _Dispatch: standard, effort high — 待ちの条件が重なる進め役を新しく組む_
   - _Requirements: 2.1, 2.2, 2.5, 3.2, 3.3, 3.7, 6.1, 8.3, 10.2_
 
-- [ ] 5.5 まだ見えていない窓を、見えた刻みに手前へ出す
+- [x] 5.5 まだ見えていない窓を、見えた刻みに手前へ出す
   - 起動の直後で見えている窓が 0 枚なら、1 枚でも見えた刻みに出す。上限は 10 秒とし、過ぎれば debug を残して終わる
   - 呼んだゴーストの窓は、その席に見えている窓ができた刻みに 1 回手前へ出す。上限は 60 秒
   - 台本か交代モードで隠れている窓は出さない。この待ちのために刻みを起こさない
@@ -388,3 +388,4 @@
 - 5.2: `ProcessHold::new(guard)` で作り、MCP は `keep_mcp` で預ける。6.1 は今の `_mcp` の位置（`app` より前の宣言）に置く。`keep_until_exit` も箱を閉じ切って残りを記録し、MCP を畳む。6.2 は、OS のセッションの終了の後（`SessionEnded` が在る）も `keep_until_exit` を選ぶ（設計に足した）。warn `boot_request_dropped` を書く所が 3 つになる 5.7 で、`areka` の側の 2 つ（`hold.rs`・`desk.rs`）を `boot_handoff` の小さな関数 1 つにまとめる。
 - 5.3: 6.1 は `StartupInstall::new` へ `opts.install.clone()` を渡し、`log_file::start()` を `finish()` より前に呼び、`startup_install` を `finish()` の後まで生かす（warn `startup_install_not_submitted` が告知の後に出て、ログのファイルに入る）。`enter` は受け口を開けない。薄い包みの `enter` と `finish` は試験が通らないので、6.1 の本物の areka の確かめが最初の走りになる。
 - 5.4: 毎刻みの系は `boot_handoff::desk::run`（6.1 で登録する）。`step` の間は `HandoffDesk` が World から外れている（`resource_scope`）ので、5.6 の `call_installed` と 5.7 の `ExitStarted` の受け手がその中で走る道が無いかを確かめる。交代モードで隠れたゴーストが、自分の読み直しの途中なら「見えている」と数えられ、表示が切り替わらない（記録は `running` で `windows=0`・起きるのはごく短い間だけなので受け入れた）。前面の権利を渡せない起こし方では debug `boot_foreground_not_yielded` が 1 件増えるので、記録の総数を見る試験は数えから外す。
+- 5.5: `callghost` で起こしたゴースト（5.6）も、`drop_folder_wait` の後に `RaiseWait::Folder` を積む。終わりの片付け（5.7）は `works` と一緒に `raises` も空にする。表示の切り替え（交代モード）の後は待ちを積まないので、切り替わったゴーストがほかのアプリの後ろに出ないかを 7.5 の実機で見る。

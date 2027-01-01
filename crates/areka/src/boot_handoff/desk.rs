@@ -1,11 +1,13 @@
 //! 2 つ目の areka から届いた頼みを、届いた順に扱う進め役。
 
 use std::collections::VecDeque;
+use std::fmt::Debug;
 use std::time::{Duration, Instant};
 
-use areka_interface::seat_ghost::seat_kanade;
+use areka_ghost::same_folder_name;
+use areka_interface::seat_ghost::{seat_ghost, seat_kanade};
 use areka_interface::swap_board::is_hidden;
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
 use areka_session::boot_guard::wire::{BootAsk, GhostPoint, RequestId};
 use areka_session::boot_handoff::{
     BootDoor, GhostServed, call_blocked, running_seat, serve_ghost_point,
@@ -18,10 +20,17 @@ use crate::seat_raise::{raise_all, raise_seat};
 /// 1 件のゴーストの指定を扱えるようになるまで待つ上限。
 const GHOST_WAIT_LIMIT: Duration = Duration::from_secs(60);
 
-/// 扱い終えていない頼みの列（届いた順）。
+/// 見えている窓が 1 枚も無いときに、窓が出るのを待つ上限。
+const ANY_WINDOW_LIMIT: Duration = Duration::from_secs(10);
+
+/// 呼んだか名指しされたゴーストの窓が出るのを待つ上限。
+const GHOST_WINDOW_LIMIT: Duration = Duration::from_secs(60);
+
+/// 扱い終えていない頼みの列（届いた順）と、窓が見えるのを待つ列。
 #[derive(Resource, Default)]
 pub(crate) struct HandoffDesk {
     works: VecDeque<Work>,
+    raises: Vec<RaiseWait>,
 }
 
 struct Work {
@@ -37,6 +46,18 @@ enum Stage {
         until: Instant,
         /// この段に入った時に、指定のゴーストが動いていた席。
         running: Option<GhostSeatId>,
+    },
+}
+
+/// 窓が見えた刻みに 1 回だけ手前へ出す待ち（`id` は待ちを作った頼み）。
+enum RaiseWait {
+    /// どのゴーストの窓も見えていない。
+    All { id: RequestId, until: Instant },
+    /// 呼んだか名指しされたゴーストの窓がまだ見えていない（`folder` は [`ghost_folder`] の値）。
+    Folder {
+        id: RequestId,
+        folder: String,
+        until: Instant,
     },
 }
 
@@ -64,18 +85,25 @@ pub(crate) fn run(world: &mut World) {
 fn step(world: &mut World, asks: Vec<BootAsk>, now: Instant, raise: Raise) {
     world.init_resource::<HandoffDesk>();
     world.resource_scope(|world, mut desk: Mut<HandoffDesk>| {
-        desk.accept(world, asks, raise);
+        desk.accept(world, asks, now, raise);
         desk.advance(world, now, raise);
+        desk.raise_late(world, now, raise);
     });
 }
 
 impl HandoffDesk {
     /// 前の頼みが待っていても、届いた刻みに全部のゴーストの窓を 1 回手前へ出し、頼みを列へ足す。
-    fn accept(&mut self, world: &mut World, asks: Vec<BootAsk>, raise: Raise) {
-        if asks.is_empty() {
+    fn accept(&mut self, world: &mut World, asks: Vec<BootAsk>, now: Instant, raise: Raise) {
+        let Some(id) = asks.last().map(|ask| ask.id) else {
             return;
-        }
+        };
         let windows = (raise.all)(world);
+        self.raises
+            .retain(|wait| !matches!(wait, RaiseWait::All { .. }));
+        if windows == 0 {
+            let until = now + ANY_WINDOW_LIMIT;
+            self.raises.push(RaiseWait::All { id, until });
+        }
         for ask in asks {
             log_raised(ask.id, windows, None);
             self.works.push_back(Work {
@@ -98,16 +126,43 @@ impl HandoffDesk {
                 match wait_reason(world, running) {
                     Some(_) if now < until => return,
                     Some(reason) => log_not_served(ask.id, point, reason),
-                    None => serve(world, ask.id, point, raise),
+                    None => serve(world, ask.id, point, now, raise, &mut self.raises),
                 }
             }
             self.works.pop_front();
         }
     }
+
+    /// 待っていた窓が見えていれば手前へ出し、期限の過ぎた待ちをやめる。
+    fn raise_late(&mut self, world: &mut World, now: Instant, raise: Raise) {
+        self.raises.retain(|wait| {
+            let (id, until, folder) = match wait {
+                RaiseWait::All { id, until } => (*id, *until, None),
+                RaiseWait::Folder { id, folder, until } => (*id, *until, Some(folder)),
+            };
+            let named = folder.map(|folder| folder as &dyn Debug);
+            if now >= until {
+                log_raise_expired(id, named);
+                return false;
+            }
+            let windows = match folder {
+                None => (raise.all)(world),
+                Some(folder) => {
+                    seat_of_folder(world, folder).map_or(0, |seat| (raise.seat)(world, seat))
+                }
+            };
+            if windows > 0 {
+                log_raised(id, windows, named);
+            }
+            windows == 0
+        });
+    }
 }
 
 /// ゴーストの指定をまだ扱えない理由（扱えるなら `None`）。`running` は、そのゴーストが動いている席。
 fn wait_reason(world: &World, running: Option<GhostSeatId>) -> Option<&'static str> {
+    // 待つ間にそのゴーストが終わっていれば、動いていないゴーストと同じに待つ。
+    let running = running.filter(|&seat| seat_ghost(world, seat).is_some());
     if running.is_some_and(|seat| !is_hidden(world, seat)) {
         return None;
     }
@@ -127,14 +182,34 @@ fn wait_reason(world: &World, running: Option<GhostSeatId>) -> Option<&'static s
     settling.then_some("front_seat_not_steady")
 }
 
-fn serve(world: &mut World, id: RequestId, point: &GhostPoint, raise: Raise) {
+fn serve(
+    world: &mut World,
+    id: RequestId,
+    point: &GhostPoint,
+    now: Instant,
+    raise: Raise,
+    raises: &mut Vec<RaiseWait>,
+) {
     let result = match serve_ghost_point(world, point) {
         GhostServed::Running(seat) => {
-            log_raised(id, (raise.seat)(world, seat), Some(point));
+            let windows = (raise.seat)(world, seat);
+            log_raised(id, windows, Some(point));
+            if let Some(folder) = ghost_folder(world, seat) {
+                drop_folder_wait(raises, &folder);
+                if windows == 0 {
+                    let until = now + GHOST_WINDOW_LIMIT;
+                    raises.push(RaiseWait::Folder { id, folder, until });
+                }
+            }
             "running"
         }
         GhostServed::DisplaySwitched(_) => "display_switched",
-        GhostServed::Called { .. } => "called",
+        GhostServed::Called { folder } => {
+            drop_folder_wait(raises, &folder);
+            let until = now + GHOST_WINDOW_LIMIT;
+            raises.push(RaiseWait::Folder { id, folder, until });
+            "called"
+        }
         GhostServed::NotServed { reason } => return log_not_served(id, point, reason),
     };
     tracing::info!(
@@ -144,6 +219,28 @@ fn serve(world: &mut World, id: RequestId, point: &GhostPoint, raise: Raise) {
         result,
         "[boot_handoff] 頼まれたゴーストの指定を扱いました"
     );
+}
+
+/// 同じゴーストの窓を 2 回手前へ出さないよう、そのフォルダの待ちをやめる。
+fn drop_folder_wait(raises: &mut Vec<RaiseWait>, folder: &str) {
+    raises.retain(|wait| {
+        !matches!(wait, RaiseWait::Folder { folder: waiting, .. } if same_folder_name(waiting, folder))
+    });
+}
+
+/// 席のゴーストのフォルダ名（ドライブの根に在って名前が無ければ、そのパス）。
+fn ghost_folder(world: &World, seat: GhostSeatId) -> Option<String> {
+    let dir = seat_ghost(world, seat)?.ghost_dir();
+    let name = dir.file_name().unwrap_or(dir.as_os_str());
+    Some(name.to_string_lossy().into_owned())
+}
+
+/// [`ghost_folder`] が `folder` の席（同じフォルダ名のゴーストは 2 体立たない）。
+fn seat_of_folder(world: &World, folder: &str) -> Option<GhostSeatId> {
+    world
+        .get_resource::<GhostSeatIndex>()?
+        .in_boot_order()
+        .find(|&seat| ghost_folder(world, seat).is_some_and(|name| same_folder_name(&name, folder)))
 }
 
 fn log_not_served(id: RequestId, point: &GhostPoint, reason: &str) {
@@ -157,14 +254,23 @@ fn log_not_served(id: RequestId, point: &GhostPoint, reason: &str) {
     );
 }
 
-/// `named` は、全部の窓の後に一番手前へ出したゴーストの指定。
-fn log_raised(id: RequestId, windows: usize, named: Option<&GhostPoint>) {
+/// `named` は、全部の窓の後に一番手前へ出したゴーストの指定か、窓を待っていたゴーストのフォルダ名。
+fn log_raised(id: RequestId, windows: usize, named: Option<&dyn Debug>) {
     tracing::info!(
         event = "boot_request_raised",
         id = ?id,
         windows,
         named = ?named,
         "[boot_handoff] 頼みが届いたので、見えているゴーストの窓を手前に出しました"
+    );
+}
+
+fn log_raise_expired(id: RequestId, named: Option<&dyn Debug>) {
+    tracing::debug!(
+        event = "boot_request_raise_expired",
+        id = ?id,
+        named = ?named,
+        "[boot_handoff] 待ってもゴーストの窓が見えないので、手前に出すのをやめます"
     );
 }
 

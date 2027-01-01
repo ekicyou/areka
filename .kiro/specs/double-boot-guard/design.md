@@ -768,14 +768,15 @@ pub(crate) struct HandoffDesk {
 }
 struct Work { ask: BootAsk, stage: Stage }
 enum Stage { Fresh, Installing { ticket: u32 }, Ghost { call: Option<String>, until: Instant } }
-enum RaiseWait { All { until: Instant }, Folder { folder: String, until: Instant } }
+// `id` は頼みの番号（後から残す記録に使う）。
+enum RaiseWait { All { id: RequestId, until: Instant }, Folder { id: RequestId, folder: String, until: Instant } }
 ```
 
 - 系 `run` は `Input` の段で `dispatch_pointer_events` と `install::desk::drain` の後に走る（同じ刻みで届いた `OrderEnds` を見るため）。順は、`sync_door` → 終わりが始まっていれば残りを全部記録して捨てる → 新しい頼みを取り出す → 頼みごとに `raise_all` → 先頭の `Work` を進める → `raises` を見る。1 刻みに進めるのは、待ちに当たるまで。
 - **NAR**: 窓口が空いていれば（印 `areka_interface::marks::is_busy(world, BUSY_INSTALL)` が偽。`install::desk::is_busy` はテスト専用なので使わない）、全部の NAR を 1 つの `InstallOrder` で出す。`seat` は `front_seat`、`origin` は `Handoff { ticket, delete_source }`。受付に断られたら warn を残してゴーストの段へ進む。
 - **NAR の後**: ゴーストの指定が在ればそれを扱い、`callghost` は使わない。指定が無く `callghost` が在れば、`judge_call_ghost` で最後に入ったゴーストを選び、`startup_call::call_installed(world, front_seat, folder)` で呼ぶ（`OnGhostCalling` なし・もう動いていれば呼ばない）。`boot_target` に渡すのはゴーストの指定の有無だけで、`--random` は数えない。
-- **`Called` の後**: 起こしたゴーストの窓は、裏のプロセスが開くので、ほかのアプリの後ろに出る見込みである（W7）。`RaiseWait::Folder` を積み、その席に見えている窓ができた刻みに 1 回手前へ出す。上限は 60 秒。`Running` は、その場でその席を手前に出す。
-- **見えている窓が 0 枚のとき**（起動の直後）: `RaiseWait::All` を積み、1 枚でも見えた刻みに出す。上限は 10 秒。台本で全部隠れていれば、期限で debug を残して終わる（2.3）。この 2 つの待ちは刻みを起こさない。窓が出るときには刻みが必ず回るため。
+- **`Called` の後**: 起こしたゴーストの窓は、裏のプロセスが開くので、ほかのアプリの後ろに出る見込みである（W7）。`RaiseWait::Folder` を積み、その席に見えている窓ができた刻みに 1 回手前へ出す。上限は 60 秒。`Running` は、その場でその席を手前に出す。見えている窓が 0 枚（起動の途中など）なら、同じ `RaiseWait::Folder` を積む（3.3）。待ちはゴースト 1 体に 1 つで、同じゴーストの頼みがまた届けば置き換え、その場で 1 枚でも出せれば消す。
+- **見えている窓が 0 枚のとき**（起動の直後）: `RaiseWait::All` を積み、1 枚でも見えた刻みに出す。上限は 10 秒。台本で全部隠れていれば、期限で debug を残して終わる（2.3）。待ちは 1 つだけで、次の頼みが届けば置き換えるか消す。この 2 つの待ちは刻みを起こさない。窓が出るときには刻みが必ず回るため。
 - **2 件続けてゴーストを呼ぶとき**: 前の呼び出しが台詞の切れ目を待っている間と、呼び手のゴーストが切り替えの途中の間は、先頭の `Work` を待たせ、空いてから呼ぶ。先頭の席に `SteadySeat` が付くのを待つ間と、`front_seat` が `None` の間も同じ。この 4 つの待ちを合わせた上限は `Stage::Ghost` に入ってから 60 秒で、過ぎれば 3.7 の「呼べない」として warn を残し、次へ進む。`callghost` のゴーストも同じ。今の入口は断るたびに warn を出すので、呼ぶ前に `boot_handoff::call_blocked` で見る。待つ間も、後から届いた頼みで窓を手前に出すことは止めない。
 - 片付け `discard_for_exit` は、知らせ `LayerNotice::ExitStarted` の受け手で行う（`exit_wait::begin_close` が送り、受け手が処理し終えてから戻る）。ふつうの終了と OS のセッションの終了の両方で、`Inbox::shut` と残りの記録が行われる。
 
@@ -864,6 +865,7 @@ pub(crate) fn raise_seat(world: &mut World, seat: GhostSeatId) -> usize;
 | `boot_request_closing` | 起動ごとの 1 回目は info、後は debug | 受け口 | 番号（版が違えば無し） | 8.3 |
 | `boot_request_refused`・`boot_request_abandoned` | warn | 受け口 | `reason`・`bytes`・`version` | 7.4, 7.5 |
 | `boot_request_raised` | info | 進め役 | `windows`・`named` | 8.3 |
+| `boot_request_raise_expired` | debug | 進め役（窓が現れないまま待ちの期限が過ぎた） | `id`・`named` | 2.3 |
 | `boot_request_ghost_served` | info（`NotServed` は warn） | 進め役 | `value`・`result`・`reason` | 3.7, 8.3 |
 | `boot_request_install_done` | info（`Lost` は warn） | 進め役 | NAR ごとの終わり方の語 | 8.3 |
 | `boot_request_dropped` | warn | `sync_door`・進め役・`let_go` | `reason`・頼みの中身・どこまで扱ったか | 6.8 |

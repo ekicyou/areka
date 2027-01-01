@@ -17,7 +17,7 @@ use areka_session::boot_guard::policy::GuardWords;
 use areka_session::boot_guard::{self, BootGuard};
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use areka_session::ghost_session::GhostSession;
-use areka_session::ghost_session::ghost_seats::{SteadySeat, store_session_for_test};
+use areka_session::ghost_session::ghost_seats::{SteadySeat, store_session_for_test, unseat};
 use areka_session::ghost_swap::enter_for_test;
 use areka_session::ghost_switch_test_support::boot_context;
 use areka_session::reload::test_support::plant_ghost_switch;
@@ -25,7 +25,7 @@ use log_capture_kit::{CapturedEvent, capture, events_named};
 use temp_path_kit::TempPath;
 use tracing::Level;
 use wintf::ecs::window::{BandOp, WindowBandQueue};
-use wintf::ecs::{Input, WindowHandle};
+use wintf::ecs::{Input, WindowHandle, WindowHidden};
 
 use super::*;
 use crate::seat_raise::raise_where;
@@ -99,6 +99,13 @@ impl Rig {
 
     /// ゴーストを席に据える（定常には入っていない）。
     fn seat(&mut self, folder: &str) -> GhostSeatId {
+        let id = self.unseen_seat(folder);
+        self.show(self.seats.len() - 1);
+        id
+    }
+
+    /// 窓がまだ OS に無いゴーストを席に据える。
+    fn unseen_seat(&mut self, folder: &str) -> GhostSeatId {
         let (kanade_tx, kanade) = mpsc::channel();
         let (notice_tx, notices) = mpsc::channel();
         let id = add_seat_for_test(
@@ -117,18 +124,22 @@ impl Rig {
             found.char_window(0).unwrap(),
             found.balloon_window(0).unwrap(),
         ];
-        for (i, &window) in windows.iter().enumerate() {
-            let raw = 0x100 * (self.seats.len() + 1) + i;
-            self.world
-                .entity_mut(window)
-                .insert(WindowHandle::from_raw(raw as *mut c_void));
-        }
         self.seats.push(Seat {
             windows,
             kanade,
             _notices: notice_tx,
         });
         id
+    }
+
+    /// 席 `i` の窓が OS に見えるようになる。
+    fn show(&mut self, i: usize) {
+        for (n, &window) in self.seats[i].windows.iter().enumerate() {
+            let raw = 0x100 * (i + 1) + n;
+            self.world
+                .entity_mut(window)
+                .insert(WindowHandle::from_raw(raw as *mut c_void));
+        }
     }
 
     fn settle(&mut self, seat: GhostSeatId) {
@@ -252,6 +263,24 @@ fn raise_row(windows: usize, named: Option<&str>) -> (String, String) {
     (windows.to_string(), format!("{named:?}"))
 }
 
+/// 窓を出せずに終わった待ちの記録の名指し。
+fn expired(events: &[CapturedEvent]) -> Vec<String> {
+    events_named(events, "boot_request_raise_expired")
+        .iter()
+        .map(|e| {
+            assert_eq!(e.level, Level::DEBUG);
+            e.field("named").unwrap().to_owned()
+        })
+        .collect()
+}
+
+/// フォルダ名で名指した、窓を手前へ出した記録。
+fn late_row(windows: usize, folder: &str) -> (String, String) {
+    (windows.to_string(), format!("{:?}", Some(folder)))
+}
+
+const MILLI: Duration = Duration::from_millis(1);
+
 /// 見張りを持つ側（受け口を開けてある）。
 fn guard(tmp: &TempPath) -> BootGuard {
     let words = GuardWords::default();
@@ -371,7 +400,8 @@ fn each_wait_ends_after_a_minute_and_the_next_ask_gets_its_own() {
         let asks = vec![ask(1, Some("C")), ask(2, Some("D"))];
         assert!(served(&rig.tick(SECOND, asks)).is_empty(), "{reason}");
         let just_before = 61 * SECOND - Duration::from_millis(1);
-        assert!(rig.tick(just_before, Vec::new()).is_empty(), "{reason}");
+        let events = rig.tick(just_before, Vec::new());
+        assert!(served(&events).is_empty(), "{reason}");
 
         let events = rig.tick(61 * SECOND, Vec::new());
         assert_eq!(served(&events), [refused("C", reason)]);
@@ -389,7 +419,7 @@ fn the_waits_share_one_limit() {
     let mut rig = Rig::new();
     rig.tick(Duration::ZERO, vec![ask(1, Some("C")), ask(2, Some("D"))]);
     let a = rig.seat("A");
-    assert!(rig.tick(59 * SECOND, Vec::new()).is_empty());
+    assert!(served(&rig.tick(59 * SECOND, Vec::new())).is_empty());
 
     let events = rig.tick(60 * SECOND, Vec::new());
     assert_eq!(served(&events), [refused("C", "front_seat_not_steady")]);
@@ -512,4 +542,224 @@ fn a_hidden_running_ghost_is_displayed_instead_of_raised() {
     assert_eq!(served(&events), [ok("B", "display_switched")]);
     assert_eq!(raised(&events).len(), 1);
     rig.assert_silent();
+}
+
+/// 待つ間に指定のゴーストが終わったら、動いていないゴーストとして待ち直す（上限は同じ）。
+#[test]
+fn a_ghost_that_stops_while_its_ask_waits_is_called_like_any_other() {
+    let mut rig = Rig::new();
+    let a = rig.seat("A");
+    let b = rig.seat("B");
+    enter_for_test(&mut rig.world, a);
+    plant_ghost_switch(&mut rig.world);
+    rig.tick(Duration::ZERO, vec![ask(1, Some("B"))]);
+    unseat(&mut rig.world, b).expect("B が居た");
+
+    assert!(served(&rig.tick(SECOND, Vec::new())).is_empty(), "切り替え");
+    take_from_seat_map::<SwitchInFlight>(&mut rig.world, a).expect("途中の印");
+    let events = rig.tick(2 * SECOND, Vec::new());
+    assert!(served(&events).is_empty(), "先頭の席が定常でない");
+    let events = rig.tick(60 * SECOND, Vec::new());
+    assert_eq!(served(&events), [refused("B", "front_seat_not_steady")]);
+    rig.assert_silent();
+}
+
+#[test]
+fn windows_that_appear_within_ten_seconds_are_raised_once() {
+    let mut rig = Rig::new();
+    rig.unseen_seat("A");
+    rig.unseen_seat("B");
+    let events = rig.tick(Duration::ZERO, vec![ask(1, None), ask(2, None)]);
+    assert_eq!(raised(&events), vec![raise_row(0, None); 2]);
+    assert!(rig.tick(SECOND, Vec::new()).is_empty());
+
+    rig.show(0);
+    let events = rig.tick(10 * SECOND - MILLI, Vec::new());
+    assert_eq!(raised(&events), [raise_row(2, None)]);
+    rig.assert_raised(&[&[0]]);
+
+    rig.show(1);
+    for after in [10 * SECOND, 11 * SECOND] {
+        assert!(rig.tick(after, Vec::new()).is_empty());
+    }
+    rig.assert_raised(&[&[0]]);
+}
+
+/// 台本で全部隠れていれば出さず、期限で待ちをやめる。
+#[test]
+fn hidden_windows_stay_hidden_and_the_wait_ends_after_ten_seconds() {
+    let mut rig = Rig::new();
+    rig.seat("A");
+    let windows = rig.seats[0].windows.clone();
+    for &window in &windows {
+        rig.world.entity_mut(window).insert(WindowHidden);
+    }
+    rig.tick(Duration::ZERO, vec![ask(1, None)]);
+    assert!(rig.tick(10 * SECOND - MILLI, Vec::new()).is_empty());
+
+    for &window in &windows {
+        rig.world.entity_mut(window).remove::<WindowHidden>();
+    }
+    let events = rig.tick(10 * SECOND, Vec::new());
+    assert_eq!(expired(&events), ["None"]);
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert!(rig.tick(11 * SECOND, Vec::new()).is_empty());
+    assert!(!rig.world.contains_resource::<WindowBandQueue>());
+}
+
+/// 後の頼みは窓を待つ期限を延ばし、後の頼みで窓が出たら待ちは終わる。
+#[test]
+fn a_later_ask_takes_over_the_wait_for_any_window() {
+    let mut rig = Rig::new();
+    rig.unseen_seat("A");
+    rig.tick(Duration::ZERO, vec![ask(1, None)]);
+    rig.tick(5 * SECOND, vec![ask(2, None)]);
+    assert!(rig.tick(14 * SECOND, Vec::new()).is_empty());
+
+    rig.show(0);
+    let events = rig.tick(14 * SECOND, vec![ask(3, None)]);
+    assert_eq!(raised(&events), [raise_row(2, None)]);
+    assert!(rig.tick(15 * SECOND, Vec::new()).is_empty());
+    rig.assert_raised(&[&[0]]);
+}
+
+#[test]
+fn a_called_ghost_is_raised_once_when_its_windows_appear() {
+    let mut rig = Rig::new();
+    rig.steady_seat("A");
+    let events = rig.tick(Duration::ZERO, vec![ask(1, Some("C"))]);
+    assert_eq!(served(&events), [ok("C", "called")]);
+    assert!(rig.tick(SECOND, Vec::new()).is_empty(), "席がまだ無い");
+    rig.unseen_seat("C");
+    assert!(rig.tick(2 * SECOND, Vec::new()).is_empty(), "窓がまだ無い");
+
+    rig.show(1);
+    let events = rig.tick(60 * SECOND - MILLI, Vec::new());
+    assert_eq!(raised(&events), [late_row(2, "C")]);
+    rig.assert_raised(&[&[0], &[1]]);
+    assert!(rig.tick(60 * SECOND, Vec::new()).is_empty());
+    rig.assert_raised(&[&[0], &[1]]);
+}
+
+#[test]
+fn the_wait_for_a_called_ghost_ends_after_a_minute() {
+    let mut rig = Rig::new();
+    rig.steady_seat("A");
+    rig.tick(Duration::ZERO, vec![ask(1, Some("C"))]);
+    rig.seat("C");
+
+    let events = rig.tick(60 * SECOND, Vec::new());
+    assert_eq!(expired(&events), [format!("{:?}", Some("C"))]);
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert!(rig.tick(61 * SECOND, Vec::new()).is_empty());
+    rig.assert_raised(&[&[0]]);
+}
+
+/// 呼んだゴーストを後の頼みがその場で手前へ出したら、窓を待っていた分は出さない。
+#[test]
+fn a_ghost_already_raised_by_a_later_ask_is_not_raised_again() {
+    let mut rig = Rig::new();
+    rig.steady_seat("A");
+    rig.tick(Duration::ZERO, vec![ask(1, Some("C"))]);
+    rig.seat("C");
+
+    let events = rig.tick(SECOND, vec![ask(2, Some("C"))]);
+    assert_eq!(served(&events), [ok("C", "running")]);
+    assert!(rig.tick(2 * SECOND, Vec::new()).is_empty());
+    rig.assert_raised(&[&[0], &[0, 1], &[1]]);
+}
+
+/// 取りやめになった呼び出しの後に同じゴーストをもう 1 度呼んでも、手前へ出すのは 1 回。
+#[test]
+fn calling_the_same_ghost_twice_leaves_one_wait() {
+    let mut world = World::new();
+    areka_session::ghost_session::register_systems(&mut world);
+    let mut rig = Rig::on(world);
+    rig.steady_seat("A");
+    for (number, after) in [(1, Duration::ZERO), (2, 30 * SECOND)] {
+        let events = rig.tick(after, vec![ask(number, Some("C"))]);
+        assert_eq!(served(&events), [ok("C", "called")]);
+        assert_eq!(rig.finish_calls(0), ["C"]);
+    }
+    assert!(rig.tick(60 * SECOND, Vec::new()).is_empty(), "後の期限");
+
+    rig.seat("C");
+    let events = rig.tick(61 * SECOND, Vec::new());
+    assert_eq!(raised(&events), [late_row(2, "C")]);
+    rig.assert_raised(&[&[0], &[0], &[1]]);
+}
+
+/// 全部の窓を待つ間にゴーストを呼んだら、呼んだゴーストが一番手前になる。
+#[test]
+fn a_called_ghost_goes_above_the_windows_that_appear_with_it() {
+    let mut rig = Rig::new();
+    let a = rig.unseen_seat("A");
+    rig.settle(a);
+    rig.tick(Duration::ZERO, vec![ask(1, Some("C"))]);
+    rig.seat("C");
+    rig.show(0);
+
+    let events = rig.tick(SECOND, Vec::new());
+    assert_eq!(raised(&events), [raise_row(4, None), late_row(2, "C")]);
+    rig.assert_raised(&[&[0, 1], &[1]]);
+}
+
+/// 名指しのゴーストの窓だけがまだ見えなければ、見えた刻みに 1 回だけ一番手前へ出す。
+#[test]
+fn a_running_ghost_without_a_window_is_raised_once_when_it_appears() {
+    let mut rig = Rig::new();
+    rig.seat("A");
+    rig.unseen_seat("B");
+    let events = rig.tick(Duration::ZERO, vec![ask(1, Some("B"))]);
+    assert_eq!(
+        raised(&events),
+        [raise_row(2, None), raise_row(0, Some("B"))]
+    );
+    assert!(rig.tick(SECOND, Vec::new()).is_empty());
+
+    rig.show(1);
+    let events = rig.tick(60 * SECOND - MILLI, Vec::new());
+    assert_eq!(raised(&events), [late_row(2, "B")]);
+    assert!(rig.tick(60 * SECOND, Vec::new()).is_empty());
+    rig.assert_raised(&[&[0], &[1]]);
+    rig.assert_silent();
+}
+
+/// 同じゴーストを続けて名指ししても待ちは 1 つで、その場で手前へ出せたら残らない。
+#[test]
+fn naming_a_running_ghost_again_leaves_at_most_one_wait() {
+    for asked_again_after_it_appears in [false, true] {
+        let mut rig = Rig::new();
+        rig.seat("A");
+        rig.unseen_seat("B");
+        rig.tick(Duration::ZERO, vec![ask(1, Some("B")), ask(2, Some("B"))]);
+        rig.show(1);
+        let asks = asked_again_after_it_appears.then(|| ask(3, Some("B")));
+        rig.tick(SECOND, asks.into_iter().collect());
+        assert!(rig.tick(2 * SECOND, Vec::new()).is_empty());
+        if asked_again_after_it_appears {
+            rig.assert_raised(&[&[0], &[0, 1], &[1]]);
+        } else {
+            rig.assert_raised(&[&[0], &[1]]);
+        }
+    }
+}
+
+/// 置き場の外のゴーストも、フォルダ名の無いドライブの根のゴーストも、窓が見えた刻みに出す。
+#[test]
+fn a_ghost_started_outside_the_stores_is_raised_when_it_appears() {
+    let tmp = TempPath::under_target("boot-desk-outside");
+    for dir in [tmp.child("outside"), r"Q:\".into()] {
+        let mut rig = Rig::new();
+        rig.seat("A");
+        rig.unseen_seat(dir.to_str().unwrap());
+        let mut asked = ask(1, None);
+        asked.ghost = Some(GhostPoint::Path(dir.clone()));
+        rig.tick(Duration::ZERO, vec![asked]);
+
+        rig.show(1);
+        rig.tick(SECOND, Vec::new());
+        rig.assert_raised(&[&[0], &[1]]);
+        assert!(rig.tick(2 * SECOND, Vec::new()).is_empty(), "{dir:?}");
+    }
 }
