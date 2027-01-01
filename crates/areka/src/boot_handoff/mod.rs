@@ -14,6 +14,8 @@ use areka_session::boot_guard::inbox::Inbox;
 use areka_session::boot_guard::policy::GuardWords;
 use areka_session::boot_guard::wire::{BootAsk, RequestId};
 use areka_session::boot_guard::{self, BootGuard};
+use areka_session::boot_handoff::BootDoor;
+use bevy_ecs::world::World;
 
 use self::ask::{build_ask, unused_names};
 use self::hold::ProcessHold;
@@ -141,6 +143,14 @@ impl Leave {
                 Err(E_FAIL.into())
             }
         }
+    }
+}
+
+/// 頼みを扱う系を登録し、届いた頼みの箱（見張りが無ければ `None`）を World へ置く（`register_body` の後に 1 回）。
+pub(crate) fn install(world: &mut World, door: Option<BootDoor>) {
+    desk::register(world);
+    if let Some(door) = door {
+        world.insert_resource(door);
     }
 }
 

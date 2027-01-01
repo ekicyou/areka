@@ -2,13 +2,24 @@
 
 use std::time::Duration;
 
+use areka_input::input_slot::InputSlot;
+use areka_interface::layer_notice::{LayerNotice, tell};
+use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_session::boot_guard::enter::{RefusedWhy, SilentWhy, UnguardedWhy};
 use areka_session::boot_guard::wire::GhostPoint;
+use areka_session::ghost_session::register_systems;
+use bevy_ecs::schedule::{InternedSystemSet, NodeId, Schedules, SystemSet};
+use bevy_ecs::system::{IntoSystem, System};
 use log_capture_kit::{CapturedEvent, capture, events_named, warn_or_worse};
 use temp_path_kit::TempPath;
 use tracing::Level;
+use wintf::AppExit;
+use wintf::ecs::Input;
+use wintf::ecs::pointer::dispatch_pointer_events;
+use wintf::ecs::world::EcsWorld;
 
 use super::*;
+use crate::body_register::register_body;
 
 const NAR: &str = r"C:\nars\one.nar";
 /// 引き渡す物と、引き渡しで使わない物の両方。
@@ -255,4 +266,67 @@ fn the_request_id_has_this_process_and_the_time() {
     };
     assert_eq!(process(id), process(timeless));
     assert_ne!(id, timeless);
+}
+
+/// 走った順だけでは、指定を外しても偶然同じ順に並べば通るので、順の指定そのものも見る。
+#[test]
+fn install_runs_the_desk_after_the_pointer_events_and_the_install_desk() {
+    let mut ecs = EcsWorld::new();
+    let world = ecs.world_mut();
+    world.insert_non_send(AppExit::new());
+    register_systems(world);
+    register_body(world);
+    install(world, None);
+
+    let desk = IntoSystem::into_system(desk::run).system_type();
+    let installs = IntoSystem::into_system(crate::install::desk::drain).system_type();
+    let pointer = IntoSystem::into_system(dispatch_pointer_events).system_type();
+    {
+        let schedules = world.resource::<Schedules>();
+        let graph = schedules.get(Input).expect("Input の段が在る").graph();
+        let found = |wanted| {
+            let mut found = graph
+                .systems
+                .iter()
+                .filter(|(_, system, _)| system.system_type() == wanted)
+                .map(|(key, system, _)| (key, system.default_system_sets()[0]));
+            let one = found.next().expect("載っている");
+            assert!(found.next().is_none(), "登録は 1 回");
+            one
+        };
+        let key_of = |set: InternedSystemSet| graph.system_sets.get_key(set).expect("組が在る");
+        let run = NodeId::System(found(desk).0);
+        let drain = NodeId::Set(key_of(found(installs).1));
+        assert!(graph.dependency().graph().contains_edge(drain, run));
+        let slot = NodeId::Set(key_of(InputSlot::AfterBalloonLeave.intern()));
+        assert!(graph.hierarchy().graph().contains_edge(slot, run));
+    }
+
+    world.run_schedule(Input);
+    let schedules = world.resource::<Schedules>();
+    let input = schedules.get(Input).expect("Input の段が在る");
+    let ran = |wanted| {
+        let mut systems = input.systems().expect("1 回回したので組めている");
+        let (_, system) = systems
+            .find(|(_, system)| system.system_type() == wanted)
+            .expect("載っている");
+        system.get_last_run().get()
+    };
+    let at = [ran(pointer), ran(installs), ran(desk)];
+    assert!(at.is_sorted(), "(配送, インストールの窓口, 頼み): {at:?}");
+}
+
+#[test]
+fn install_puts_the_door_where_the_exit_notice_shuts_it() {
+    let profile = TempPath::under_target("boot-entry-install");
+    let hold = first(profile.path());
+    let mut world = World::new();
+    world.init_resource::<Schedules>();
+    install(&mut world, hold.door());
+
+    let inbox = world.resource::<BootDoor>().0.clone();
+    assert!(!inbox.is_closing());
+    tell(&world, LayerNotice::ExitStarted);
+    drain_layer_notices(&mut world);
+    assert!(inbox.is_closing());
 }

@@ -7,6 +7,7 @@
 //! - 中継の引数（`--mcp-bridge`）が在れば、中継だけを動かして終わる
 //! - ログ初期化（`RUST_LOG` が使えなければ info）・パニックハンドラ・起動オプションの読み取り
 //! - MSIX 版かの判定と、利用者ごとの置き場が使えるかの確かめ。使えなければ告知して終了コード 1
+//! - 置き場の見張りの確かめ。同じ置き場の areka が動いていれば、頼みを引き渡して終わる
 //! - 起動前の解決（根 → ゴースト → バルーン → 構成入力）と書けるかの確かめ。決まらなければ告知して終了コード 1
 //! - UI ランタイム起動（`WinApp::with_exit_policy(ExitPolicy::Explicit)`・失敗は `error!` に残す）
 //! - 系の登録（`register_systems` の直後に本体の `register_body`）と起動の文脈の据え付け
@@ -177,12 +178,18 @@ fn main() -> Result<()> {
         std::process::exit(offline_dump::run(req));
     }
     // 起動の依頼の持ち物（`--install` と exe の隣の initial_install.nar）は早い戻りの後に作る。
-    let mut startup_install = install::startup::StartupInstall::new(opts.install);
+    let mut startup_install = install::startup::StartupInstall::new(opts.install.clone());
     // 読み取りだけかを 1 度だけ立てる（置き場の形と受け口が決まる前）。
     readonly::engage(opts.readonly);
     // 置き場を使う最初の処理（ログのファイル）より前に確かめる。使えないときに隣の置き場へ書かないため。
     write_failure::check_user_root().map_err(write_failure::stop_boot)?;
+    let entered = boot_handoff::enter(&opts, &mut startup_install);
     log_file::start();
+    // `app` より先に宣言する＝`app` の後に落ち、`main` のどの出口でも見張りと MCP の待受を放す。
+    let mut hold = match entered {
+        boot_handoff::Entered::Boot(hold) => hold,
+        boot_handoff::Entered::Leave(leave) => return leave.finish(),
+    };
     if opts.modules == areka_interface::boot_context::ModulePolicy::Skip {
         tracing::info!(
             event = "shiori_skipped",
@@ -194,6 +201,7 @@ fn main() -> Result<()> {
     // 自分の役割名を宣言して wintf のスレッド名簿へ載る。**すべての結線より前**に置くのは、
     // これより前に起きたスレッドが名簿から漏れるため。
     thread_roles::install();
+    hold.open_door();
     // 背景のエンジンが届けた答えを、刻みを省いている間でも次の刻みで汲む。
     tick_gate_config::install_delivery_wake();
 
@@ -209,21 +217,22 @@ fn main() -> Result<()> {
         match install::startup::resolve_boot(&opts.boot, &mut startup_install) {
             Ok(resolved) => resolved,
             Err(scene) => {
+                hold.let_go();
                 alert::raise(&scene, alert::suppressed());
                 return Err(windows_core::Error::from_hresult(bindings::E_FAIL));
             }
         };
     // 書けるかの確かめ（argv の起動も同じ道・写しの後の置き場を見る）。
     write_failure::check_boot(readonly::is_on(), &cfg, &default_app_profile_dir())
+        .inspect_err(|_| hold.let_go())
         .map_err(write_failure::stop_boot)?;
 
-    // MCP の待受。畳むのは取っ手の `Drop` で、`down?` の早い戻りを含む `main` のどの出口でも閉じる。
-    // `app` より先に宣言する＝`app` の後に落ちる。待受の失敗は `error!` に残すだけで終了コードには
-    // 響かない。待受の候補は `--sstp-listen` の指定で決まる。登録表の受け口は `register_systems` の
+    // MCP の待受。取っ手は見張りと一緒に預け、見張りより先に畳む。待受の失敗は `error!` に残すだけで
+    // 終了コードには響かない。待受の候補は `--sstp-listen` の指定で決まる。登録表の受け口は `register_systems` の
     // 後で World へ置く。3 つ目は help の Claude Desktop の設定例に載せる中継の場所＝起動した exe の
     // 本当の場所の隣（補助 exe と同じ決まり。場所が取れなければ「なし」）。MSIX 版では起動用の別名。
     let (mcp_tools, mcp_inbox) = areka_mcp::tools::all_entrances(areka_mcp::tools::REPLY_WAIT);
-    let _mcp = cli::listen::start_mcp(
+    hold.keep_mcp(cli::listen::start_mcp(
         &opts.listen,
         mcp_tools,
         cli::listen::bridge_command(
@@ -231,7 +240,7 @@ fn main() -> Result<()> {
             boot_config::exe_location().as_deref(),
             std::env::var_os("LOCALAPPDATA").as_deref(),
         ),
-    );
+    ));
 
     // 実行ファイル隣接の 32bit SHIORI helper パスを一度だけ解決する。実 sink 結線経路と `LogSink`
     // フォールバック boot 経路の双方が使う。
@@ -248,6 +257,7 @@ fn main() -> Result<()> {
     ghost_session::register_systems(app.world().borrow_mut().world_mut());
     body_register::register_body(app.world().borrow_mut().world_mut());
     mcp::install(app.world().borrow_mut().world_mut(), mcp_inbox);
+    boot_handoff::install(app.world().borrow_mut().world_mut(), hold.door());
     roots::install(app.world().borrow_mut().world_mut());
     readonly::install(app.world().borrow_mut().world_mut());
     package::install(app.world().borrow_mut().world_mut());
@@ -295,6 +305,7 @@ fn main() -> Result<()> {
     let prepared = match prepared {
         Ok(prepared) => prepared,
         Err(err) => {
+            hold.let_go();
             alert::raise(
                 &alert::AlertScene::StartupWindow {
                     reason: err.to_string(),
@@ -319,6 +330,7 @@ fn main() -> Result<()> {
         &ghost_decision,
         &balloon_decision,
     )
+    .inspect_err(|_| hold.let_go())
     .map_err(write_failure::stop_boot)?;
     ghost_session::commit_ghost_windows(app.world().borrow_mut().world_mut(), prepared, seat);
     seat_extra_boot::boot_restored(app.world().borrow_mut().world_mut(), &restore);

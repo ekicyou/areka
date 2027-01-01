@@ -6,6 +6,7 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use areka_ghost::same_folder_name;
+use areka_input::input_slot::InputSlot;
 use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use areka_interface::marks::is_busy;
 use areka_interface::seat_ghost::{seat_ghost, seat_kanade};
@@ -19,6 +20,7 @@ use areka_session::boot_handoff::{
 use areka_session::ghost_session::ghost_seats::{front_seat, is_steady, seat_running};
 use areka_session::ghost_switch::BUSY_INSTALL;
 use bevy_ecs::prelude::*;
+use wintf::ecs::Input;
 use wintf::ecs::world::TickWaker;
 
 use super::{log_dropped, shut_inbox};
@@ -100,8 +102,14 @@ struct Raise {
     seat: fn(&mut World, GhostSeatId) -> usize,
 }
 
-/// 終了の始まりの受け手を登録する。
+/// 届いた頼みを扱う系と、終了の始まりの受け手を登録する。
 pub(crate) fn register(world: &mut World) {
+    // 同じ刻みに届いたインストールの結果を見る。
+    world.resource_mut::<Schedules>().add_systems(
+        Input,
+        run.in_set(InputSlot::AfterBalloonLeave)
+            .after(crate::install::desk::drain),
+    );
     let notices = subscribe(world);
     world.insert_non_send(ExitNotices(notices));
     world.resource_mut::<Schedules>().add_systems(
