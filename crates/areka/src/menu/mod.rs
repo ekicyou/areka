@@ -367,7 +367,7 @@ fn take_notices(world: &mut World) {
     }
 }
 
-/// 起こした実行系のメニューの結線を作り、全部の枠を登記する。
+/// 起こした実行系のメニューの結線を作り、全部の枠を登記する（MSIX 版では「スタートメニューに登録」を除く）。
 fn wire_runtime_menu(world: &mut World, kanade: Sender<KanadeMsg>) {
     wire_menu(world, kanade);
     ghost_frame::register(world);
@@ -381,6 +381,7 @@ fn wire_runtime_menu(world: &mut World, kanade: Sender<KanadeMsg>) {
     reset_balloon_pos_frame::register(world);
     close_all_frame::register(world);
     os_notification_frame::register(world);
+    start_menu_frame::register(world, areka_session::package::is_msix());
 }
 
 /// メニューを起動に結ぶ。起動と読み直しのたびに、`RuntimeWired` の知らせを受けて呼ぶ（系の登録は

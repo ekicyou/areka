@@ -317,3 +317,10 @@ MSIX 版の判定 `package::is_msix()` はプロセスで 1 回だけ決まり�
 
 - 共有の上の exe は `canonicalize` が `\\?\UNC\サーバー\共有\…` を返す。頭の `\\?\` だけを外すと、`GetPath` は `C:\UNC\localhost\C$\…` という誤ったパスを返した。`\\?\UNC\` は `\\` に置き換える。`\\localhost\C$\…` の綴りなら、書いたまま返る。
 - `canonicalize` が失敗したときは、元のパスをそのまま使う。
+
+## 13. 使っていない束縛の警告（2027-01-01）
+
+メニューまでつないだ後に `cargo check -p areka`（x64）で数えた。
+
+- この spec が足した束縛のうち、警告が残ったのは `IShellLinkW` の `SetArguments` の 1 件である。使うのは、起動オプションの付いたショートカットを作る単体テスト（`start_menu_tests.rs`）だけなので、`tech.md` の決まりのとおり束縛に残す。
+- `areka` の警告は全部で 18 件あり、残りの 17 件は、この spec の前から在る束縛のものである。`start_menu.rs` と `menu/start_menu_frame.rs` に、使っていないコードの警告は無い。

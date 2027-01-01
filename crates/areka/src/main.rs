@@ -245,6 +245,7 @@ fn main() -> Result<()> {
     roots::install(app.world().borrow_mut().world_mut());
     readonly::install(app.world().borrow_mut().world_mut());
     package::install(app.world().borrow_mut().world_mut());
+    start_menu::install(app.world().borrow_mut().world_mut());
     install::startup::install(app.world().borrow_mut().world_mut(), startup_install);
     taskbar_button::install(app.world().borrow_mut().world_mut());
 
