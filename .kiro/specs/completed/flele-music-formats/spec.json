@@ -1,7 +1,7 @@
 {
   "feature_name": "flele-music-formats",
   "created_at": "2026-12-30T14:10:27Z",
-  "updated_at": "2027-01-01T03:19:43Z",
+  "updated_at": "2027-01-01T05:02:18Z",
   "language": "ja",
   "phase": "completed",
   "approvals": {
@@ -19,7 +19,8 @@
     },
     "implementation": {
       "completed": true,
-      "completed_at": "2027-01-01T03:19:43Z"
+      "completed_at": "2027-01-01T03:19:43Z",
+      "full_test": { "passed_at": "2027-01-01T05:02:18Z", "commit": "ade0ea325bf423b0957000706428aecce267107c" }
     }
   },
   "ready_for_implementation": true
