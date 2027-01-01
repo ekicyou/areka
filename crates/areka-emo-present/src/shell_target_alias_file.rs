@@ -27,7 +27,7 @@ pub(crate) fn merge_shell_alias_file(
                     target: "areka_emo_present::shell_target",
                     path = %path.display(),
                     error = %error,
-                    "shell: alias.txt が読めないので surfaces.txt の別名だけで続ける"
+                    "shell: alias.txt が読めないので surfaces のファイルの別名だけで続ける"
                 );
             }
             return shell;

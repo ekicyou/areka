@@ -25,8 +25,9 @@ use crate::kv::parse_kv;
 
 use super::marker::{KeyIssue, read_arrow_keys, read_marker_filename};
 use super::model::{
-    BalloonCursor, BalloonModel, CursorColor, DisableFont, Font, FontColor, FontDecorationRaw,
-    FontShadowRaw, Origin, ValidRect, WindowPosition, WindowPositionRaw, WordWrapPoint,
+    BalloonAnchor, BalloonCursor, BalloonModel, CursorColor, DisableFont, Font, FontColor,
+    FontDecorationRaw, FontShadowRaw, Origin, ValidRect, WindowPosition, WindowPositionRaw,
+    WordWrapPoint,
 };
 
 /// 主入口: 既に KV マップ化済みの 2 層（descript 既定層＋画像別上書き層・任意）を写像する。
@@ -189,6 +190,95 @@ fn map_merged(merged: &BTreeMap<String, String>) -> BalloonModel {
         None,
     );
 
+    // 描画方法のキーは状態を分けない `anchor.blendmethod` の 1 つだけ。
+    let anchor_selected = read_anchor_marker(
+        merged,
+        &mut issues,
+        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.style_2c_5f62_72b6:1
+        "anchor.style",
+        [
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.brush.color.r_2c_6570_5024:1
+            "anchor.brush.color.r",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.brush.color.g_2c_6570_5024:1
+            "anchor.brush.color.g",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.brush.color.b_2c_6570_5024:1
+            "anchor.brush.color.b",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.pen.color.r_2c_6570_5024:1
+            "anchor.pen.color.r",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.pen.color.g_2c_6570_5024:1
+            "anchor.pen.color.g",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.pen.color.b_2c_6570_5024:1
+            "anchor.pen.color.b",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.font.color.r_2c_6570_5024:1
+            "anchor.font.color.r",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.font.color.g_2c_6570_5024:1
+            "anchor.font.color.g",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.font.color.b_2c_6570_5024:1
+            "anchor.font.color.b",
+        ],
+        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.blendmethod_2c_30b3_30de_30f3_30c9:1
+        get_raw(merged, "anchor.blendmethod"),
+    );
+    let anchor_not_selected = read_anchor_marker(
+        merged,
+        &mut issues,
+        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.notselect.style_2c_5f62_72b6:1
+        "anchor.notselect.style",
+        [
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.notselect.brush.color.r_2c_6570_5024:1
+            "anchor.notselect.brush.color.r",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.notselect.brush.color.g_2c_6570_5024:1
+            "anchor.notselect.brush.color.g",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.notselect.brush.color.b_2c_6570_5024:1
+            "anchor.notselect.brush.color.b",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.notselect.pen.color.r_2c_6570_5024:1
+            "anchor.notselect.pen.color.r",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.notselect.pen.color.g_2c_6570_5024:1
+            "anchor.notselect.pen.color.g",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.notselect.pen.color.b_2c_6570_5024:1
+            "anchor.notselect.pen.color.b",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.notselect.font.color.r_2c_6570_5024:1
+            "anchor.notselect.font.color.r",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.notselect.font.color.g_2c_6570_5024:1
+            "anchor.notselect.font.color.g",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.notselect.font.color.b_2c_6570_5024:1
+            "anchor.notselect.font.color.b",
+        ],
+        None,
+    );
+    let anchor_visited = read_anchor_marker(
+        merged,
+        &mut issues,
+        // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.visited.style_2c_5f62_72b6:1
+        "anchor.visited.style",
+        [
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.visited.brush.color.r_2c_6570_5024:1
+            "anchor.visited.brush.color.r",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.visited.brush.color.g_2c_6570_5024:1
+            "anchor.visited.brush.color.g",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.visited.brush.color.b_2c_6570_5024:1
+            "anchor.visited.brush.color.b",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.visited.pen.color.r_2c_6570_5024:1
+            "anchor.visited.pen.color.r",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.visited.pen.color.g_2c_6570_5024:1
+            "anchor.visited.pen.color.g",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.visited.pen.color.b_2c_6570_5024:1
+            "anchor.visited.pen.color.b",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.visited.font.color.r_2c_6570_5024:1
+            "anchor.visited.font.color.r",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.visited.font.color.g_2c_6570_5024:1
+            "anchor.visited.font.color.g",
+            // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#anchor.visited.font.color.b_2c_6570_5024:1
+            "anchor.visited.font.color.b",
+        ],
+        None,
+    );
+    let anchor = BalloonAnchor {
+        selected: anchor_selected,
+        not_selected: anchor_not_selected,
+        visited: anchor_visited,
+    };
+
     // 書体・影は生文字列のまま保つ（`get_scalar` で数値化すると語彙外の値・無効化の語 `none`・
     // 宣言された `0` が消える）。`disable.font.*` の書体名・大きさ・色は基底と同じ式で引き、
     // 既存の縮退規則を継ぐ。接頭辞付きキーは完全一致引きゆえ基底と無効表示は混ざらない。
@@ -254,6 +344,7 @@ fn map_merged(merged: &BTreeMap<String, String>) -> BalloonModel {
     )
     .with_cursor(cursor)
     .with_cursor_notselect(cursor_notselect)
+    .with_anchor(anchor)
     .with_windowposition_raw(windowposition_raw)
     .with_vertical_raw(vertical)
     .with_text_reveal_raw(text_reveal)
@@ -269,6 +360,24 @@ fn map_merged(merged: &BTreeMap<String, String>) -> BalloonModel {
     .with_key_issues(issues)
 }
 
+/// 形状 1 キーと色 9 キー（塗り・線・文字の r/g/b の順）からアンカーの印を 1 状態ぶん読む。
+fn read_anchor_marker(
+    merged: &BTreeMap<String, String>,
+    issues: &mut Vec<KeyIssue>,
+    style: &str,
+    colors: [&'static str; 9],
+    blendmethod: Option<String>,
+) -> BalloonCursor {
+    let c = colors.map(|key| get_scalar::<u8>(merged, issues, key));
+    BalloonCursor::new(
+        get_raw(merged, style),
+        CursorColor::new(c[0], c[1], c[2]),
+        CursorColor::new(c[3], c[4], c[5]),
+        CursorColor::new(c[6], c[7], c[8]),
+        blendmethod,
+    )
+}
+
 /// マージ済みマップから `key` を完全一致で引き、値を生文字列のまま複製する（数値化しない）。
 fn get_raw(merged: &BTreeMap<String, String>, key: &str) -> Option<String> {
     merged.get(key).map(|v| v.to_owned())
@@ -276,7 +385,7 @@ fn get_raw(merged: &BTreeMap<String, String>, key: &str) -> Option<String> {
 
 /// マージ済みマップから `key` を完全一致で引き、値を `T` へ整数パースする寛容ヘルパ。
 ///
-/// 完全一致引き（`get`）ゆえ distractor キー（`anchor.font.color.r` 等）を巻き込まない。
+/// 完全一致引き（`get`）ゆえ接頭辞付きのキー（`anchor.font.color.r` 等）を基底のキーへ巻き込まない。
 /// キー不在・非数値・範囲外（`parse` が `Err`）はいずれも `None` へ降格し panic しない。
 /// 鍵が在って読めないとき（空の値を含む）は `issues` に 1 件積む（記録は読み込む側）。
 fn get_scalar<T: FromStr>(

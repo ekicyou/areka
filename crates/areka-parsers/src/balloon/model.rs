@@ -53,6 +53,7 @@ pub struct BalloonModel {
     budoux_newline: Option<String>,
     cursor: BalloonCursor,
     cursor_notselect: BalloonCursor,
+    anchor: BalloonAnchor,
     windowposition_raw: WindowPositionRaw,
     vertical_raw: Option<String>,
     text_reveal_raw: Option<String>,
@@ -70,7 +71,7 @@ pub struct BalloonModel {
 impl BalloonModel {
     /// 各 sub-struct を束ねて集約ルートを構築する（同クレート写像・テスト用）。
     ///
-    /// 後から足した欄（`cursor`・`cursor_notselect`・`windowposition_raw`・`vertical_raw`・`text_reveal_raw`・`text_scroll_out_raw`・`line_break_raw`・`hanging_punctuation_raw`・書体・影・無効表示・矢印・
+    /// 後から足した欄（`cursor`・`cursor_notselect`・`anchor`・`windowposition_raw`・`vertical_raw`・`text_reveal_raw`・`text_scroll_out_raw`・`line_break_raw`・`hanging_punctuation_raw`・書体・影・無効表示・矢印・
     /// 印の絵の名前・読めなかった鍵）はここでは未指定（各 `Default`・`None`・空）で初期化し、
     /// `balloon::parse` が `with_*` で重ねる。
     pub fn new(
@@ -92,6 +93,7 @@ impl BalloonModel {
             budoux_newline,
             cursor: BalloonCursor::default(),
             cursor_notselect: BalloonCursor::default(),
+            anchor: BalloonAnchor::default(),
             windowposition_raw: WindowPositionRaw::default(),
             vertical_raw: None,
             text_reveal_raw: None,
@@ -119,6 +121,12 @@ impl BalloonModel {
     /// `cursor.notselect.*`（非選択中の印）のスタイルモデルを差し替えた値を返す。
     pub fn with_cursor_notselect(mut self, cursor_notselect: BalloonCursor) -> Self {
         self.cursor_notselect = cursor_notselect;
+        self
+    }
+
+    /// `anchor.*`（アンカーの 3 状態の印）のスタイルモデルを差し替えた値を返す。
+    pub fn with_anchor(mut self, anchor: BalloonAnchor) -> Self {
+        self.anchor = anchor;
         self
     }
 
@@ -293,6 +301,11 @@ impl BalloonModel {
     /// 正典にブレンド方式のキーが無いため、`blendmethod` は常に `None`。
     pub fn cursor_notselect(&self) -> &BalloonCursor {
         &self.cursor_notselect
+    }
+
+    /// アンカーの 3 状態の印 `anchor.*` を参照で読み取る。
+    pub fn anchor(&self) -> &BalloonAnchor {
+        &self.anchor
     }
 
     /// `windowposition.x`/`.limit` の生文字列 [`WindowPositionRaw`] を参照で読み取る。
@@ -770,7 +783,7 @@ impl Default for DisableFont {
     }
 }
 
-/// balloon descript の `cursor.*` スタイルキー群（選択肢マーカー・忠実転写）。
+/// balloon descript の `cursor.*` スタイルキー群（選択肢マーカー・アンカーの各状態も同じ型・忠実転写）。
 ///
 /// 「`cursor,ファイル名`」（マウスカーソル画像キー）は別キーであり本モデルの対象外。
 /// 各成分は `Option`（`None` と `Some(0)` を判別・既存パーサ規約）で保持し、値の解釈・
@@ -874,4 +887,15 @@ impl CursorColor {
     pub fn b(&self) -> Option<u8> {
         self.b
     }
+}
+
+/// アンカーの 3 つの状態の印（`blendmethod` は `selected` にだけ入る）。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BalloonAnchor {
+    /// 選択中の `anchor.*`。
+    pub selected: BalloonCursor,
+    /// 非選択中の `anchor.notselect.*`。
+    pub not_selected: BalloonCursor,
+    /// 訪問済みの `anchor.visited.*`。
+    pub visited: BalloonCursor,
 }

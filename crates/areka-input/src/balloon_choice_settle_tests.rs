@@ -2,7 +2,8 @@
 // 押下の後の済み
 //
 // 選択を送れた押下の後に呼ぶ `settle_after_selection` の判断分岐だけを固定する: 種類が選択肢なら
-// 場所の選択肢が済む・アンカーなら済まない・文字の層を借りられなければ `error!` 1 行で何もしない。
+// 場所の選択肢が済む・アンカーなら済まずに飛び先を覚える・文字の層を借りられなければ `error!` 1 行で
+// 何もしない。
 // 押下の口（`TextLayerRuntime::settle_choices_at`）は選択待ちに入った後だけ効くので、実の文字の線
 // （`spawn_emo_text` の UI ドレイン）へ選択待ちの始まりを積んで、このスレッドの待ち行列を汲んでから押す。
 // =============================================================================
@@ -49,46 +50,63 @@ fn balloon() -> PlaceKey {
     PlaceKey::balloon(&ActorKey::from(ACTOR))
 }
 
-/// 種類が選択肢なら、その場所の選択肢が済む（選択肢の問いが偽）。アンカーは押せる範囲に残る。
+/// 種類が選択肢なら、その場所の選択肢が済む（選択肢の問いが偽）。アンカーは押せる範囲に残り、
+/// 飛び先は覚えない。
 #[test]
 fn settle_after_a_choice_settles_the_place() {
     let (rt, _sink, _join) = runtime_in_choice_wait();
     let actor = ActorKey::from(ACTOR);
 
-    settle_after_selection(&rt, &balloon(), SpanKind::Choice);
+    settle_after_selection(&rt, &balloon(), SpanKind::Choice, "OnYes", &[]);
 
     assert!(!rt.borrow().choice_active(&actor), "選択肢は済む");
+    assert!(
+        !rt.borrow().anchor_visited("OnYes", &[]),
+        "選択肢の ID は飛び先として覚えない"
+    );
     assert!(rt.borrow().hit_active(&actor), "アンカーは押せるまま残る");
 }
 
-/// 種類がアンカーなら済みにしない（同じ場所の選択肢は済んでいないまま）。
+/// 種類がアンカーなら飛び先を覚え、済みにしない（同じ場所の選択肢は済んでいないまま）。
 #[test]
-fn settle_after_an_anchor_leaves_the_choices_live() {
+fn settle_after_an_anchor_remembers_it_and_leaves_the_choices_live() {
     let (rt, _sink, _join) = runtime_in_choice_wait();
+    let references = ["a".to_owned(), "b".to_owned()];
 
-    settle_after_selection(&rt, &balloon(), SpanKind::Anchor);
+    settle_after_selection(&rt, &balloon(), SpanKind::Anchor, "x", &references);
 
+    assert!(rt.borrow().anchor_visited("x", &references));
+    assert!(
+        !rt.borrow().anchor_visited("x", &[]),
+        "続く引数も渡っている"
+    );
     assert!(
         rt.borrow().choice_active(&ActorKey::from(ACTOR)),
         "アンカーの押下では選択肢を済みにしない"
     );
 }
 
-/// 文字の層を借りられなければ `error!` を 1 行残して何もしない（panic しない）。
+/// 文字の層を借りられなければ、どちらの種類でも `error!` を 1 行残して何もしない（panic しない）。
 #[test]
 fn settle_after_selection_borrow_failure_logs_one_error_and_does_nothing() {
     let (rt, _sink, _join) = runtime_in_choice_wait();
 
-    let logs = {
-        let _held = rt.borrow_mut();
-        capture_logs(|| settle_after_selection(&rt, &balloon(), SpanKind::Choice))
-    };
+    for kind in [SpanKind::Choice, SpanKind::Anchor] {
+        let logs = {
+            let _held = rt.borrow_mut();
+            capture_logs(|| settle_after_selection(&rt, &balloon(), kind, "x", &[]))
+        };
 
-    let errors: Vec<&String> = logs.iter().filter(|l| l.contains("level=ERROR")).collect();
-    assert_eq!(errors.len(), 1, "error が 1 行: {logs:?}");
+        let errors: Vec<&String> = logs.iter().filter(|l| l.contains("level=ERROR")).collect();
+        assert_eq!(errors.len(), 1, "{kind:?}: error が 1 行: {logs:?}");
+        assert!(
+            errors[0].contains("balloon_runtime_borrow_failed"),
+            "{kind:?}: 借用の失敗の名前: {logs:?}"
+        );
+    }
     assert!(
-        errors[0].contains("balloon_runtime_borrow_failed"),
-        "借用の失敗の名前: {logs:?}"
+        !rt.borrow().anchor_visited("x", &[]),
+        "借りられなかったので覚えていない"
     );
     assert!(
         rt.borrow().choice_active(&ActorKey::from(ACTOR)),
@@ -135,9 +153,9 @@ fn dispatching_a_choice_without_a_text_layer_logs_one_settle_skipped_error() {
     assert!(rx.try_recv().is_ok(), "選択は送れている");
 }
 
-/// アンカーでは `error!` を出さず、アンカーの `info!` は出る。
+/// 文字の層が無いままアンカーを送ると `error!` が 1 行・アンカーの `info!` も出る。
 #[test]
-fn dispatching_an_anchor_without_a_text_layer_logs_no_error() {
+fn dispatching_an_anchor_without_a_text_layer_logs_one_visited_skipped_error() {
     let (tx, rx) = std::sync::mpsc::channel();
     let wiring = BalloonWiring::new(tx);
 
@@ -150,9 +168,11 @@ fn dispatching_an_anchor_without_a_text_layer_logs_no_error() {
         ));
     });
 
+    let errors: Vec<&String> = logs.iter().filter(|l| l.contains("level=ERROR")).collect();
+    assert_eq!(errors.len(), 1, "error が 1 行: {logs:?}");
     assert!(
-        !logs.iter().any(|l| l.contains("level=ERROR")),
-        "error は 0 行: {logs:?}"
+        errors[0].contains("balloon_anchor_visited_skipped"),
+        "{logs:?}"
     );
     assert!(
         logs.iter()

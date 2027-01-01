@@ -8,9 +8,9 @@
 use super::ViewboxExecutor;
 use super::test_support::{FILL_BGRA, Rig, glyph_items, live_diff_model_font, opaque_count};
 use crate::canvas::ContentCanvas;
-use crate::choice::test_support::square_fill;
+use crate::choice::test_support::{plain_paints, square_fill};
 use crate::choice::{
-    annotate_lines, choice_paints, decorate_canvas, derive_hit_rows, line_bands, to_window_physical,
+    annotate_lines, decorate_canvas, derive_hit_rows, line_bands, to_window_physical,
 };
 use crate::draw::test_support::shared_factory;
 use crate::draw::{DWriteMetrics, ResolvedFont};
@@ -111,7 +111,7 @@ fn scroll_case(rig: &mut Rig, mode: WritingMode, k: f32) -> Vec<String> {
         decorate_canvas(
             base.clone(),
             &segments,
-            &choice_paints(&spans, hover, &style),
+            &plain_paints(&spans, hover, &style),
             &region,
             mode,
             &bands,

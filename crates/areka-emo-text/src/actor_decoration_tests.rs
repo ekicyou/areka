@@ -8,7 +8,7 @@
 // 最後の 1 本（描き手の組み立ての失敗）だけは実 GPU（`com_world`）を使う。
 
 use areka_parsers::balloon::{
-    BalloonCursor, BalloonModel, CursorColor, Font, FontColor, Origin, ValidRect,
+    BalloonAnchor, BalloonCursor, BalloonModel, CursorColor, Font, FontColor, Origin, ValidRect,
 };
 use bevy_ecs::prelude::World;
 use dola::cue::ActorKey;
@@ -17,7 +17,7 @@ use tracing::Level;
 use wintf::ecs::color::ComposeMode;
 
 use super::test_support::{
-    CURSOR_FALLBACK_MESSAGE, balloon_model_of, capture_checked, spawn_reserved_slot,
+    MARKER_FALLBACK_MESSAGE, balloon_model_of, capture_checked, spawn_reserved_slot,
 };
 use super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding};
 use crate::choice::{REASON_UNKNOWN_DEFINED_METHOD, REASON_UNKNOWN_DEFINED_SHAPE};
@@ -232,7 +232,7 @@ fn resolve_is_resolve_with_a_white_background() {
     );
 }
 
-// ══ 選択肢の飾りの警告は置き場ごとに値が決まったときだけ ══
+// ══ 印の定義の警告は置き場ごとに値が決まったときだけ ══
 
 /// 選択中と非選択中の `cursor.style` と `cursor.blendmethod` を書いたバルーン
 /// （色は在る＝未指定バルーンでない）。
@@ -256,7 +256,7 @@ fn cursor_model(style: &str, notselect_style: &str, blendmethod: &str) -> Balloo
 fn fallbacks(events: &[CapturedEvent]) -> Vec<(&str, &str, &str)> {
     events
         .iter()
-        .filter(|e| e.level == Level::WARN && e.message() == CURSOR_FALLBACK_MESSAGE)
+        .filter(|e| e.level == Level::WARN && e.message() == MARKER_FALLBACK_MESSAGE)
         .map(|e| {
             assert_eq!(e.field_str("balloon"), Some("飾りの検体"));
             let field = |name| e.field_str(name).expect("欄が在る");
@@ -270,7 +270,7 @@ fn fallbacks(events: &[CapturedEvent]) -> Vec<(&str, &str, &str)> {
 ///
 /// 較正: 前の値を直の登録口の後に読む誤りを再現すると、拡大率の変わる再追従で出直して赤になる。
 #[test]
-fn cursor_fallback_warns_once_per_place_when_the_value_is_decided() {
+fn marker_fallback_warns_once_per_place_when_the_value_is_decided() {
     let mut world = World::new();
     let (bind, actor) = binding(&mut world);
     let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
@@ -338,10 +338,64 @@ fn drawable_cursor_values_warn_nothing() {
     assert_eq!(
         attached
             .iter()
-            .filter(|e| e.message() == CURSOR_FALLBACK_MESSAGE)
+            .filter(|e| e.message() == MARKER_FALLBACK_MESSAGE)
             .count(),
         0
     );
+}
+
+/// アンカーの 3 状態の形状と、1 つの描画方法を書いたバルーン。
+fn anchor_model(styles: [&str; 3], blendmethod: &str) -> BalloonModel {
+    let color = CursorColor::new(None, None, None);
+    let marker = |style: &str, blendmethod: Option<&str>| {
+        BalloonCursor::new(
+            Some(style.to_string()),
+            color,
+            color,
+            color,
+            blendmethod.map(str::to_string),
+        )
+    };
+    styled_model().with_anchor(BalloonAnchor {
+        selected: marker(styles[0], Some(blendmethod)),
+        not_selected: marker(styles[1], None),
+        visited: marker(styles[2], None),
+    })
+}
+
+/// アンカーの知らない形状と描けない描画方法も、装着で 1 件ずつ・値の同じ解き直しで 0 件。
+#[test]
+fn anchor_fallback_warns_once_per_place_when_the_value_is_decided() {
+    let mut world = World::new();
+    let (bind, actor) = binding(&mut world);
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    rt.set_balloon_label(&actor, "飾りの検体".to_string());
+    let model = anchor_model(["squre", "Sqare", "squar"], "MergePenNot");
+
+    let ((), attached) = capture(|| rt.register_actor_binding(actor.clone(), bind, &model));
+    let shape = REASON_UNKNOWN_DEFINED_SHAPE;
+    assert_eq!(
+        fallbacks(&attached),
+        [
+            ("anchor.style", "squre", shape),
+            ("anchor.notselect.style", "Sqare", shape),
+            ("anchor.visited.style", "squar", shape),
+            (
+                "anchor.blendmethod",
+                "MergePenNot",
+                REASON_METHOD_NEEDS_BACKGROUND
+            ),
+        ]
+    );
+
+    let (window, slot) = (bind.window, bind.slot);
+    let scaled = TextSlotBinding::new(slot, window, 1.5, (600, 336), NATIVE);
+    let (_, again) = capture(|| rt.refresh_actor_binding(&actor, scaled, &model));
+    assert_eq!(fallbacks(&again), [], "値は同じなので 0 件");
+
+    let valid = anchor_model(["Square+Underline", "underline", "NONE"], "NOTCOPYPEN");
+    let (_, drawable) = capture(|| rt.refresh_actor_binding(&actor, scaled, &valid));
+    assert_eq!(fallbacks(&drawable), [], "描ける値は 0 件");
 }
 
 /// 描き手の組み立てが失敗すれば、面を付ける閉包は呼ばれず、窓の子の entity は増えない

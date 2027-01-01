@@ -1,9 +1,9 @@
 {
-  "feature_name": "anchor-style-canon",
-  "created_at": "2026-12-30T14:09:13Z",
-  "updated_at": "2026-12-30T14:38:15Z",
+  "feature_name": "shell-surfaces-split-files",
+  "created_at": "2026-12-23T10:40:18Z",
+  "updated_at": "2027-01-01T00:39:32Z",
   "language": "ja",
-  "phase": "tasks-generated",
+  "phase": "completed",
   "approvals": {
     "requirements": {
       "generated": true,
@@ -16,6 +16,10 @@
     "tasks": {
       "generated": true,
       "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2027-01-01T00:39:32Z"
     }
   },
   "ready_for_implementation": true

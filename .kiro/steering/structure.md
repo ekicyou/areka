@@ -397,7 +397,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 - `charset/` - **共通基盤**: BOM 読飛→冒頭 ASCII プリスキャン→charset 宣言/既定 encoding_rs 再デコード（全パーサー共通の入口）。説明書だけは `readme.rs` の `decode_readme` が読む（1 行目の `charset,` の指定を文字コードにし、文から除く）
 - `kv/` - **共通基盤**: KV 読み込み（素朴 BTreeMap・後勝ち・trim）
 - `sakura/` - さくらスクリプト emo2 subset→token（パターン確立元）
-- `shell/` - surfaces.txt→SERIKO/2.0 subset 型付きモデル（四層 model←lexer←decode←parse）。別の型を返す読み手として、シェル内バルーンの箱 `parse_boxes`（`boxes.rs`）と `surfacetable.txt` の転記 `parse_surfacetable`（`surfacetable.rs`・`areka-P0-mcp-expression-table` 2026-10-04・MCP の `get_expression_table` が使う）
+- `shell/` - surfaces.txt→SERIKO/2.0 subset 型付きモデル（四層 model←lexer←decode←parse）。分けた `surfaces***.txt` は `parse_files` が渡した順に 1 つの `Shell` へ続けて読む（ファイルを選んで開くのは `areka-emo-present` の `shell_target_surfaces_files.rs`）。別の型を返す読み手として、シェル内バルーンの箱 `parse_boxes`（`boxes.rs`）と `surfacetable.txt` の転記 `parse_surfacetable`（`surfacetable.rs`・`areka-P0-mcp-expression-table` 2026-10-04・MCP の `get_expression_table` が使う）
 - `balloon/` - balloon descript→幾何＋フォント型付きモデル（descript＋画像別の後勝ち2層マージ）
 - `package/` - `ghost/master/descript.txt` 起点の SHIORI/shell 2点マウント解決（`install.txt` は NAR 配置マニフェスト＝起動時不使用でスコープ外）。`readme_names.rs` は説明書のファイル名の候補と探す順（descript の `readme` の値の後に 9 つ）を持つ
 **Pattern**:

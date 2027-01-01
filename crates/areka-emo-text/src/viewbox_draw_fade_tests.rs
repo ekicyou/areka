@@ -24,7 +24,7 @@ use crate::bindings::{
     ID2D1Brush, ID2D1CommandList, ID2D1DeviceContext, ID2D1SolidColorBrush,
 };
 use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
-use crate::color::ChoicePaint;
+use crate::color::{ChoicePaint, MarkerPen};
 use crate::draw::ResolvedFont;
 use crate::inline_marker::MARKER_GLYPH;
 use crate::layout::VisibleWindow;
@@ -588,11 +588,11 @@ fn stacked_pictures_match_the_unmarked_bake_for_each_marker_color() {
     let other = ChoicePaint {
         fill: Some((90, 60, 20)),
         frame: Some((20, 90, 200)),
-        underline: Some((250, 220, 0)),
+        underline: Some(MarkerPen::Fixed((250, 220, 0))),
         text: Some((240, 240, 250)),
     };
     let lined = ChoicePaint {
-        underline: Some((0, 90, 30)),
+        underline: Some(MarkerPen::Fixed((0, 90, 30))),
         ..HOVER
     };
     let two_choices = hovered_over(&plain, &[(0..=0, lined), (1..=2, other)]);

@@ -57,6 +57,8 @@ pub struct BulkAlias {
 /// 相手を指す見出しのブレス 1 つ。本体と自前の番号は `Shell` の `surfaces`・`appends` に在る。
 #[derive(Clone, Debug, PartialEq)]
 pub struct LentTargets {
+    /// 見出しが在った文面の番号（渡した順・0 始まり）。
+    pub file: usize,
     pub brace: DefRef,
     pub targets: Vec<(LenderName, AppendTarget)>,
 }

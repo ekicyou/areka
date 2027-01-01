@@ -121,3 +121,10 @@
 - 触るファイル: `areka-input` の `balloon.rs`（461）・`balloon_moved.rs`・`balloon_exit.rs`・`shell_box_handler.rs`・`tooltip_turn.rs` と新しいファイル、kanade の `schedule/{events_allowed,events,resources}.rs`（200・815・351）、網羅台帳 `shiori.toml` の 3 行。
 - 規模: 9〜12 タスク。先に要るもの: `link-context-copy` の着地（実装の前）。`range-choice-tag`・`sakura-time-critical` は設計だけ。優先度の区分: A。要件定義のモデル: Opus。
 - 古くなった記述: Approach と Upstream の `wintf-tooltip` の口、`crates/areka/src/input_events/`、「古いパスの直し」の節。
+
+## 申し送り（anchor-style-canon より・2027-01-01）
+
+- 変わった事実 1: 選択の確定を送る `dispatch_selection`（`crates/areka-input/src/balloon.rs`）は、文字の層（`TextLayerRuntime`）と場所（`PlaceKey`）も受け取り、送れたアンカーの飛び先を `mark_anchor_visited` で覚えさせる。
+- 変わった事実 2: アンカーは、選択中・非選択中・訪問済みの 3 つの状態で見た目が替わる。マウスが乗ったアンカーは、訪問済みでも選択中の見た目になる。
+- 見直す論点: 乗ったことを知らせる処理が、見た目の選択中と同じ「今乗っているリンク」を使うか。
+- 参照先: `completed/anchor-style-canon/design.md` の「状態と写し」と「Revalidation Triggers」。

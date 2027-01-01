@@ -412,7 +412,7 @@ SSP で測るもの（できれば）:
 ### まとめと削ったもの
 
 - **まとめたもの**: 影の 28 キーの読み手を 1 つにした。`\n`・`\_l`・一括の戻し・箱への写しは、どれも `sync_placement` 1 つで項目を積む。下線と打ち消し線の分け方も 1 つの関数にした。
-- **今ある物を使うもの**: 全文（`TalkLookahead`）、境目の残り（`Seam.tail`）、区切りの計算（`segment_plan`・`typeset_plan`）、字の受け手（`Painter`）、定義の警告（`cursor_fallbacks`）。
+- **今ある物を使うもの**: 全文（`TalkLookahead`）、境目の残り（`Seam.tail`）、区切りの計算（`segment_plan`・`typeset_plan`）、字の受け手（`Painter`）、定義の警告（`marker_fallbacks`）。
 - **削ったもの**: 影の専用の TextLayout、影の絵の覚え、`VisibleWindow` の新しい欄、`PushPermit.first_visible_line`、影の量を変える設定。
 
 ### 設計の見直しの結果
