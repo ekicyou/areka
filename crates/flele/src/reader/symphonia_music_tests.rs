@@ -700,6 +700,23 @@ fn seek_succeeds_beside_a_chapter_track_as_long_as_the_audio_or_shorter() {
 }
 
 #[test]
+fn seek_in_m4a_with_an_empty_track_is_at_the_frame() {
+    if !AAC {
+        return;
+    }
+    let mut bytes = specimen("chapter-full.m4a");
+    let last = |name: &[u8; 4]| bytes.windows(4).rposition(|kind| kind == name).unwrap();
+    assert!(
+        last(b"text") > last(b"soun"),
+        "the last track is the chapters"
+    );
+    for (table, count) in [(b"stts", 4), (b"stsc", 4), (b"stsz", 8), (b"stco", 4)] {
+        put(&mut bytes, table, count, &[0; 4]);
+    }
+    assert_seeks("empty track", &bytes, AAC_TOLERANCE, Some(1_024));
+}
+
+#[test]
 fn seek_in_alac_and_aiff_gives_the_same_samples() {
     for (enabled, name) in [(ALAC, "alac.m4a"), (AIFF, "pcm.aiff")] {
         if enabled {

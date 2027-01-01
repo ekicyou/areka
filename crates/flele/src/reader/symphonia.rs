@@ -389,7 +389,7 @@ fn seek_rule(
         }
         FORMAT_ID_ISOMP4 => {
             rule.warm_up = AAC_WARM_UP;
-            // 章のトラックが音声より短いと、symphonia はその終わりより後ろへのシークを断る。
+            // 章のトラックが音声より短いと、symphonia はその終わりより後ろへのシークを断るので、先頭から読む。
             rule.lead = if tracks > 1 { i64::MAX } else { AAC_WARM_UP };
             // 終わりまで読んだ後のシークでは、開き直さないと次の読み取りが誤りになる。
             rule.reopen = true;
@@ -561,15 +561,18 @@ impl Reader for SymphoniaReader {
         let rule = &self.seek_rule;
         let ts = target.saturating_add(self.origin);
         let skip_to = target.saturating_sub(rule.warm_up);
-        self.format
-            .seek(
-                SeekMode::Accurate,
-                SeekTo::Timestamp {
-                    ts: Timestamp::new(ts.saturating_sub(rule.lead).max(rule.first)),
-                    track_id: self.track_id,
-                },
-            )
-            .map_err(read_error)?;
+        // 開き直すと先頭に居る。中身の無いトラックが在ると、symphonia は先頭へのシークも断る。
+        if !(rule.reopen && rule.lead == i64::MAX) {
+            self.format
+                .seek(
+                    SeekMode::Accurate,
+                    SeekTo::Timestamp {
+                        ts: Timestamp::new(ts.saturating_sub(rule.lead).max(rule.first)),
+                        track_id: self.track_id,
+                    },
+                )
+                .map_err(read_error)?;
+        }
         self.decoder.reset();
 
         let channels = self.channels();
