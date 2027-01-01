@@ -152,3 +152,8 @@
 - 同時に実装しない相手: `ghost-uuid`・`property-catalog-lists`・`master-folder-resolve`（`catalog.rs`）・`double-boot-guard`（`main.rs`・`install/worker.rs`）・`menu/` に項目を足す spec。
 - 規模: 47 タスク。タスク 1.1 の SSP の測りが外れたら、実装を止めて報告する。優先度の区分: A。
 - 読み替え: 依頼 05 の `\![play,cast,set,…]`・`\![play,cast,clear…]` は `\![actor,enter,…]`・`\![actor,leave…]` に替わった。引数は `shell-multi-compose` が持つ。
+
+## 申し送り（`shell-surfaces-split-files` より・2027-01-01・着地）
+
+- `load_shell_target_with` の前半は、`surfaces.txt` の 1 枚でなく、`read_surfaces_files`（`crates/areka-emo-present/src/shell_target_surfaces_files.rs`）で分けたファイルも順に読む。設計の `read_shell_front` は、`surfaces.txt` を `parse_all` に通す段をこの呼び出しに替えて移す。
+- 出どころ: `completed/shell-surfaces-split-files/design.md`。

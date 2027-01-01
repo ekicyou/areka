@@ -111,6 +111,7 @@ impl KeyframeIssue {
             heading,
             line,
             text,
+            ..
         } = &*self.row;
         let (reason, action) = self.fault.explain();
         let surfaces = match self.surfaces {

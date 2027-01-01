@@ -7,7 +7,6 @@ use areka_emo_compose::method::is_implemented_name;
 use areka_emo_compose::{BoxIssue, Lenders, NestIssue, ShapeIssue};
 use areka_parsers::shell::ElementLine;
 
-use super::SURFACES_TXT;
 use crate::shell_weave::Traced;
 use crate::shell_weave::override_log::written_number;
 
@@ -24,9 +23,10 @@ pub(crate) fn undrawn_elements(
 }
 
 /// キーフレームの間違いを 1 件 1 行にする。自前の行は `warn!`、借りた相手の行は相手の作者の問題なので `debug!`。
-/// 借りたサーフェスは、相手の名前と相手での番号で書く。
+/// 借りたサーフェスは、相手の名前と相手での番号で書く。`names` は、自前の読んだファイルの名前（読んだ順）。
 pub(crate) fn log_keyframe_issues(
     issues: &[KeyframeIssue],
+    names: &[String],
     traced: Option<&Traced>,
     lenders: &Lenders,
 ) {
@@ -39,14 +39,18 @@ pub(crate) fn log_keyframe_issues(
         let lender = (issue.shell.0 as usize).checked_sub(1);
         match lender.zip(traced).map(|(at, traced)| &traced.shells[at]) {
             Some(read) => {
+                let file = &read.files.names[issue.row.file];
                 tracing::debug!(
                     target: TARGET,
                     folder = %read.dir.display(),
                     "{}",
-                    issue.message_in(SURFACES_TXT, spelled)
+                    issue.message_in(file, spelled)
                 )
             }
-            None => tracing::warn!(target: TARGET, "{}", issue.message_in(SURFACES_TXT, spelled)),
+            None => {
+                let file = &names[issue.row.file];
+                tracing::warn!(target: TARGET, "{}", issue.message_in(file, spelled))
+            }
         }
     }
 }
@@ -82,7 +86,7 @@ pub(crate) fn log_nest_issue(issue: &NestIssue, shell: Option<&str>) {
     }
 }
 
-/// 形の誤り（pattern定義の辺の循環・描かないメソッドの pattern・知らない sort）を 1 件 1 行の
+/// 形の誤り（pattern定義の辺の循環・描かないメソッドの pattern）を 1 件 1 行の
 /// `warn!` にする。描かないメソッドの pattern と同じ pattern の循環は、描かない 1 行に寄せる。
 pub(crate) fn log_shape_issues(issues: &[ShapeIssue], shell: Option<&str>) {
     let undrawn: BTreeSet<(u32, u32, u32)> = issues
@@ -99,11 +103,6 @@ pub(crate) fn log_shape_issues(issues: &[ShapeIssue], shell: Option<&str>) {
         .collect();
     for issue in issues {
         match issue {
-            ShapeIssue::UnknownAnimationSort { value } => tracing::warn!(
-                target: TARGET,
-                value = value.as_str(),
-                "shell: animation-sort の値が ascend／descend でないので descend として組む"
-            ),
             ShapeIssue::Cycle {
                 surface,
                 animation,

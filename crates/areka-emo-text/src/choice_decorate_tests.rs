@@ -5,13 +5,16 @@
 // resident-local（from_layout がグリフから行内原点を差し引くのと同一原点で変換）。
 
 use super::test_support::{
-    NO_OFFSET, filled, hover_paints, region, region_in, seg, span, square_fill, yes_no,
+    NO_OFFSET, filled, hover_paints, plain_paints, region, region_in, seg, span, square_fill,
+    yes_no,
 };
 use super::*;
 
 use crate::canvas::{GlyphRunContent, RegionTransform, Resident, TextEffects};
+use crate::color::MarkerPen;
 use crate::layout::PositionedGlyph;
 use crate::look::StyleId;
+use areka_parsers::balloon::CursorColor;
 
 /// 変換 offset `offset` の GlyphRun 住人（グリフ内容は装飾非関与ゆえ最小の 1 グリフ）。
 fn glyph_resident(offset: (f32, f32)) -> Resident {
@@ -66,8 +69,8 @@ fn style_only(style: Option<&str>, font_color: Rgb) -> ResolvedChoiceStyle {
     ResolvedChoiceStyle::resolve(&selected, &BalloonCursor::default(), font_color)
 }
 
-/// 状態は選択肢ごとにマウスで決まり、上書きは自分の状態と自分の選択肢だけに効く。アンカーは
-/// 乗ったときだけ選択中の印になる。
+/// 状態は選択肢ごとにマウスで決まり、`\f[cursor*]` の上書きは自分の状態と自分の選択肢だけに効く。
+/// 選択肢とアンカーの上書きは、互いに効かない。
 #[test]
 fn paints_pick_the_state_by_hover_and_layer_the_overrides() {
     const RED: Rgb = (255, 0, 0);
@@ -76,17 +79,24 @@ fn paints_pick_the_state_by_hover_and_layer_the_overrides() {
     style.not_selected.shape = MarkerShape::Underline;
     style.not_selected.pen = BLUE;
     let mut changed = span(1, 2..4);
-    changed.marker.selected.shape = Some(MarkerShape::Underline);
-    changed.marker.not_selected.font = Some(RED);
+    changed.marker.choice.selected.shape = Some(MarkerShape::Underline);
+    changed.marker.choice.not_selected.font = Some(RED);
+    for over in [
+        &mut changed.marker.anchor.selected,
+        &mut changed.marker.anchor.not_selected,
+    ] {
+        over.shape = Some(MarkerShape::None);
+    }
     let anchor = ChoiceSpan {
         kind: SpanKind::Anchor,
+        marker: changed.marker,
         ..span(2, 4..6)
     };
     let spans = [span(0, 0..2), changed, anchor];
 
     let on = filled((105, 25, 25), (255, 255, 255));
     let idle = ChoicePaint {
-        underline: Some(BLUE),
+        underline: Some(MarkerPen::Fixed(BLUE)),
         ..Default::default()
     };
     let changed_idle = ChoicePaint {
@@ -94,18 +104,22 @@ fn paints_pick_the_state_by_hover_and_layer_the_overrides() {
         ..idle
     };
     let changed_on = ChoicePaint {
-        underline: Some((105, 25, 25)),
+        underline: Some(MarkerPen::Fixed((105, 25, 25))),
         text: Some((255, 255, 255)),
         ..Default::default()
     };
-    let plain = ChoicePaint::default();
+    let anchor_idle = ChoicePaint::default();
+    let anchor_on = ChoicePaint {
+        text: Some((255, 255, 255)),
+        ..Default::default()
+    };
     for (hover, expected) in [
-        (None, [idle, changed_idle, plain]),
-        (Some(0), [on, changed_idle, plain]),
-        (Some(1), [idle, changed_on, plain]),
-        (Some(2), [idle, changed_idle, on]),
+        (None, [idle, changed_idle, anchor_idle]),
+        (Some(0), [on, changed_idle, anchor_idle]),
+        (Some(1), [idle, changed_on, anchor_idle]),
+        (Some(2), [idle, changed_idle, anchor_on]),
     ] {
-        assert_eq!(choice_paints(&spans, hover, &style), expected, "{hover:?}");
+        assert_eq!(plain_paints(&spans, hover, &style), expected, "{hover:?}");
     }
 }
 
