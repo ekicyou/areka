@@ -242,7 +242,7 @@
   - _Dispatch: standard — 放す順と 2 回目の扱いを取っ手の寿命で守る_
   - _Requirements: 6.6, 6.7, 6.8, 10.2_
 
-- [ ] 5.3 `main` から呼ぶ入口と、2 つ目の終わり方を作る
+- [x] 5.3 `main` から呼ぶ入口と、2 つ目の終わり方を作る
   - 頼みを組み、記憶の置き場の見張りを確かめ、「起動する」か「終わる」かを返す。引き渡せたときだけ、`--install` の持ち物を空にする
   - 引き渡せたときは、頼みの中身と使わなかった起動オプションを記録し、画面を出さずに終了コード 0 で終わる
   - 引き渡せなかったときは、理由と頼みの中身を error で残し、3.5 の告知の後に終了コード 1 で終わる
@@ -386,3 +386,4 @@
 - 4.4: `raise_all`・`raise_seat` は、試験の作り物の HWND を「見えていない」と数えて 0 を返す。5.4・5.5 の試験は、見えるかを答えるクロージャを受ける `raise_where` を使うか、`raise_all_where` を `pub(crate)` に広げる。
 - 5.1: 頼みの番号は 5.3 が 1 回の起動で 1 つだけ作り、送り直しでも同じ番号を使う。位置のゴーストを絶対に直せないときの warn は `boot_request_path_not_absolute`（設計は名前を決めていない）。
 - 5.2: `ProcessHold::new(guard)` で作り、MCP は `keep_mcp` で預ける。6.1 は今の `_mcp` の位置（`app` より前の宣言）に置く。`keep_until_exit` も箱を閉じ切って残りを記録し、MCP を畳む。6.2 は、OS のセッションの終了の後（`SessionEnded` が在る）も `keep_until_exit` を選ぶ（設計に足した）。warn `boot_request_dropped` を書く所が 3 つになる 5.7 で、`areka` の側の 2 つ（`hold.rs`・`desk.rs`）を `boot_handoff` の小さな関数 1 つにまとめる。
+- 5.3: 6.1 は `StartupInstall::new` へ `opts.install.clone()` を渡し、`log_file::start()` を `finish()` より前に呼び、`startup_install` を `finish()` の後まで生かす（warn `startup_install_not_submitted` が告知の後に出て、ログのファイルに入る）。`enter` は受け口を開けない。薄い包みの `enter` と `finish` は試験が通らないので、6.1 の本物の areka の確かめが最初の走りになる。
