@@ -1,6 +1,8 @@
-//! ゴーストの終了の手順（`shutdown`／`shutdown_within`／分解の `into_parts` と、その結果の型）。
+//! ゴーストの終了の手順（`shutdown`／`shutdown_leaving_makoto`／`shutdown_within`／分解の `into_parts` と、その結果の型）。
 
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
+use std::time::Instant;
 
 use areka_actor::ActorHandle;
 use areka_kanade::{KanadeMsg, ShioriCut, WaitBudget};
@@ -62,22 +64,38 @@ pub struct GhostShutdownError {
 }
 
 impl GhostRuntime {
-    /// 期限つきの終了統括。見張りを `budget` で張ってから [`GhostRuntime::shutdown`] をそのまま
-    /// 走らせ、降ろした結果と打ち切りの結果（上限で SHIORI の待ちを解いたときだけ `Some`）を返す。
-    /// join の順・冪等・失敗の収集は `shutdown` のまま。
+    /// 期限つきの終了統括。見張りを `budget` で張ってから [`GhostRuntime::shutdown_leaving_makoto`] と
+    /// 同じ手順を走らせ、降ろした結果と打ち切りの結果（上限で SHIORI の待ちを解いたときだけ `Some`）を返す。
+    /// MAKOTO の応答を待つ期限は `budget.started` から数え、見張りを張る前に置く。
     pub fn shutdown_within(
         self,
         reason: areka_kanade::CloseReason,
         budget: WaitBudget,
     ) -> (Result<(), GhostShutdownError>, Option<ShioriCut>) {
+        let grace = self.makoto.limits().teardown_grace.min(budget.limit);
+        self.makoto.begin_teardown(budget.started + grace);
         let guard = self.shiori_probe.arm(budget);
-        let result = self.shutdown_waiting(reason, Some(budget));
+        let result = self.close_down(reason, Some(budget));
         (result, guard.finish())
     }
 
-    /// 終了統括。
+    /// 終了統括。MAKOTO の DLL が降りるのを、最後に上限つきで待つ。
     ///
-    /// 手順: `KanadeMsg::ForceQuit(reason)` 送出 → kanade join → `DispatcherMsg::Close`
+    /// 手順と失敗の扱いは [`GhostRuntime::shutdown_leaving_makoto`] のまま。降りなかった DLL は終わらせ、
+    /// 失敗には数えない。
+    pub fn shutdown(self, reason: areka_kanade::CloseReason) -> Result<(), GhostShutdownError> {
+        let makoto = Arc::clone(&self.makoto);
+        let result = self.shutdown_leaving_makoto(reason);
+        makoto.wait_unloaded(Instant::now() + makoto.limits().unload_limit);
+        result
+    }
+
+    /// MAKOTO の降ろしを始めるだけで待たない終了統括。
+    ///
+    /// 呼び手は [`GhostRuntime::makoto`] の写しを先に取り、後で待てる。待たなくても DLL は自分で降りる。
+    ///
+    /// 手順: MAKOTO の片付けに入る（応答を待つ期限を置く） → `KanadeMsg::ForceQuit(reason)` 送出 →
+    /// kanade join → MAKOTO の降ろしを始める → `DispatcherMsg::Close`
     /// 送出 → dispatcher join → shiori join（kanade の終了系列が `ShioriMsg::Close` を送出済みなので
     /// 明示送出なし） → start-relay join → 本体の受け側の送り口を閉じる → down-relay join →（ticker 起動時のみ）
     /// choice-wake-relay join → `TickerMsg::Close` 送出 → ticker join → prop-write-queue join →
@@ -89,12 +107,18 @@ impl GhostRuntime {
     /// 冪等: 各段の送出失敗（対象が既に自発停止済み。例えば quit talk 経由の kanade 自己終了）は
     /// `debug!` の上で次段へ進む。join の `Err`（panic）は `error!` の上で失敗集合へ収集し、
     /// 最後まで続ける。失敗集合が空なら `Ok()`、非空なら [`GhostShutdownError`] を返す。
-    pub fn shutdown(self, reason: areka_kanade::CloseReason) -> Result<(), GhostShutdownError> {
-        self.shutdown_waiting(reason, None)
+    pub fn shutdown_leaving_makoto(
+        self,
+        reason: areka_kanade::CloseReason,
+    ) -> Result<(), GhostShutdownError> {
+        let grace = self.makoto.limits().teardown_grace;
+        self.makoto.begin_teardown(Instant::now() + grace);
+        self.close_down(reason, None)
     }
 
-    /// 終了統括の本体。`budget` が在れば、外からの書きもその残りの時間までしか待たない。
-    fn shutdown_waiting(
+    /// 終了統括の本体。呼び手は、先に MAKOTO の片付けに入っておく。
+    /// `budget` が在れば、外からの書きもその残りの時間までしか待たない。
+    fn close_down(
         self,
         reason: areka_kanade::CloseReason,
         budget: Option<WaitBudget>,
@@ -119,7 +143,7 @@ impl GhostRuntime {
             shiori_probe: _,
             outside_writes,
             host_sink,
-            makoto: _,
+            makoto,
         } = self;
 
         let mut failures: Vec<(&'static str, areka_actor::ActorError)> = Vec::new();
@@ -136,6 +160,9 @@ impl GhostRuntime {
             tracing::error!(target: "ghost-shutdown", stage = "kanade", error = %err, "kanade actor join failed");
             failures.push(("kanade", err));
         }
+
+        // 最後の台詞の翻訳は kanade と一緒に終わっている。
+        makoto.start_unload();
 
         if dispatcher_tx.send(DispatcherMsg::Close).is_err() {
             tracing::debug!(
@@ -251,7 +278,7 @@ impl GhostRuntime {
 
     /// 分解結線用（テストが手動で解体する）。通常は [`GhostRuntime::shutdown`] を使う。
     /// メッセージ送出・join は行わず、保持している全 `Sender`／`ActorHandle` を呼び出し側へ渡す
-    /// （`mount` は破棄する）。
+    /// （`mount` は破棄する。MAKOTO の DLL は、kanade が止まって鎖が落ちると自分で降りる）。
     pub fn into_parts(self) -> GhostParts {
         let GhostRuntime {
             kanade_tx,

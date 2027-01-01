@@ -2,7 +2,7 @@
 //!
 //! 起動は `boot`／`boot_with_kanade_stop`／`boot_with_origin`／`boot_with_balloon`／`boot_with_hooks`、動作中の差し替えは
 //! `set_shell_dir`（シェルのフォルダ）・`set_balloon_dir`（バルーンの層）と `set_names`（名前）、終了は `shutdown`／
-//! `shutdown_within`／`into_parts`。
+//! `shutdown_leaving_makoto`／`shutdown_within`／`into_parts`。
 
 use areka_user_data::profile_areka_root;
 use std::path::{Path, PathBuf};
