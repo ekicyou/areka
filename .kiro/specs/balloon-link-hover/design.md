@@ -134,6 +134,7 @@ graph TD
 | `crates/areka/tests/reactor_real_run/tooltip.rs` | 899 | 902 | 実機の走りの宣言 |
 | `doc/testing.md` | 299 | 300 | 実機の走りの説明 |
 | `doc/ukadoc-coverage/ledger/shiori.toml` | 16,328 | 16,340 | 3 行（`:1150`・`:1800`・`:12095`） |
+| `doc/ukadoc-coverage/` の `briefing.md`・`report/shiori.md`・`report/summary.md`・`roadmap-draft.md` | — | — | 台帳の 3 行に合わせて、報告を作り直し、件数と spec の行を合わせる |
 | `doc/compat-architecture.md` | 1,224 | 1,250 | §8 に「ツールチップ（リンクの説明）」の節 |
 | `doc/anchor-compat.md` | 129 | 129 | `:116` の行 |
 | `book/src/usage-menu.md` | 273 | 290 | 「リンクの行き先をコピーする」の手前に 1 項 |
