@@ -297,3 +297,140 @@ $id = Split-Path -Leaf (git rev-parse --show-toplevel)
 # 申し込みが並んでいるだけ
 & "$env:AREKA_IMPL_WATCH_HOME\areka-impl-watch.exe" cancel --id $id
 ```
+
+## 実装とレビューの確かめの道具
+
+実装とレビューでくり返す確かめには、次の 3 本の道具を使う。どれも作業木の根で、`pwsh -NoProfile -File` の形で呼ぶ。例のパスは PowerShell の書き方である。Bash から呼ぶときは、`\` を `/` に替える。引数の細かい決まりは、各スクリプトの冒頭の説明に在る。
+
+| 使う場面 | 道具 |
+|---|---|
+| テストが誤りを捕まえるかを見る。コードを手で壊して戻さない | `tools/impl-check-break.ps1` |
+| 自分の変更が足した警告を見る。`cargo check` の出力を自分で絞り込まない | `tools/impl-check-warnings.ps1` |
+| 全体テストで赤になったテストが、毎回赤になるか、ときどき赤になるかを見る。`cargo test -p` で建て直さない | `tools/impl-check-rerun.ps1` |
+
+終了コードの意味は 3 本でそろえてある。
+
+| 終了コード | 壊して戻す道具 | 警告の道具 | 回し直しの道具 |
+|---|---|---|---|
+| 0 | テストが赤になった（誤りを捕まえた）。`-Restore` では、戻したか、残りが無かった | 新しい警告が無い | 記録に赤が無い、または回し直しがすべて緑 |
+| 2 | テストがすべて緑だった（誤りを捕まえなかった） | 新しい警告が在る | 回し直しで 1 回以上赤になった |
+| 1 とそのほか | 確かめられなかった。理由が 1 行目か項目の行に出る | 同じ | 同じ |
+
+出力は 10 行以内で、全文は `log: ` の行に出るフォルダ（`target\impl-check\` の下）に残る。
+
+### 1 か所を壊して、テストが赤になるかを見る
+
+先に、同じ引数に `--no-run` を足して建てる（引数の中に 2 つ目の `--` が在れば、その前に足す）。時間の上限（既定は 480 秒）は 2 回のビルドとテストの合計に掛かり、冷えたビルドは収まらないことがある。
+
+```powershell
+cargo test --locked -p <クレート> <テストの名前> --no-run
+pwsh -NoProfile -File tools/impl-check-break.ps1 -Path crates/<クレート>/src/lib.rs -Find "a + b" -Replace "a - b" -- -p <クレート> <テストの名前>
+```
+
+改行、引用符、`/` で始まる文字列を含むときは、ファイルで渡す。末尾の改行も比べるので、`-NoNewline` を付けて書く。
+
+```powershell
+@'
+fn join() -> &'static str {
+    "/a"
+'@ | Set-Content -NoNewline target\find.txt
+@'
+fn join() -> &'static str {
+    "/b"
+'@ | Set-Content -NoNewline target\replace.txt
+pwsh -NoProfile -File tools/impl-check-break.ps1 -Path crates/<クレート>/src/lib.rs -FindFile target\find.txt -ReplaceFile target\replace.txt -- -p <クレート> <テストの名前>
+```
+
+- 呼び手のツールの時間切れを、道具の上限より長くする。`-TimeoutSec` で上限を延ばすときは、バックグラウンドで呼ぶ。
+- 動いている間は、同じ作業木で別の cargo を走らせない（壊したコードを建ててしまう）。`cargo clean` もしない（元の写しが消える）。
+- 動いている間は、対象のファイルを編集しない。壊した後に編集した中身は `edited: ` の行に出るファイルに残るが、対象のファイルは壊す前の中身に戻り、道具は 1 で終わる。
+- `the tests stayed green, but nothing was rebuilt` で 1 になるのは、壊したクレートを使わないテストを指定したときと、テストが実行時に読むだけのファイルを壊したときである。前者はテストの指定を直す。後者はこの道具では確かめられない。
+
+#### 強制終了された後に戻す
+
+`cargo clean` より先に、次を走らせる。元の写しは `target\impl-check\pending\` に在り、消すと戻せない。
+
+```powershell
+pwsh -NoProfile -File tools/impl-check-break.ps1 -Restore
+```
+
+戻すと `recovered: <ファイル>`、残りが無ければ `nothing to restore` が出る。`-Restore` を忘れても、次の起動が壊す前に戻す。強制終了の後にテストのプロセスが残っていると、それが終わるまで次のリンクが失敗することがある。
+
+強制終了の後にファイルが編集されていると、道具はどちらも書き換えずに、`not restored: ...; compare the two, ...` を出して 1 で終わる。次の順に直す。
+
+1. 元の写しと今のファイルを比べる。今のファイルには、道具が壊した 1 か所と、その後の編集が入っている。
+
+   ```powershell
+   git diff --no-index target\impl-check\pending\original.bin <ファイル>
+   ```
+
+2. 編集を残すなら、壊した 1 か所だけを手で直す。`the copy is damaged or gone` と出たときも、写しを使わずに手で直す。編集が要らなければ、写しの中身を書き戻す。`Copy-Item` は使わない。古い更新時刻も写るので、cargo が建て直さず、壊したコードのテストが走り続ける。
+
+   ```powershell
+   Get-Content -AsByteStream -Raw target\impl-check\pending\original.bin | Set-Content -AsByteStream <ファイル>
+   ```
+
+3. 残りを消し、テストが緑になることを見る。
+
+   ```powershell
+   Remove-Item -Recurse target\impl-check\pending
+   cargo test --locked -p <クレート> <テストの名前>
+   ```
+
+### 新しい警告だけを見る
+
+生成された束縛のファイルの外に出た警告を、すべて新しい警告と数える。前の状態とは比べない。
+
+```powershell
+pwsh -NoProfile -File tools/impl-check-warnings.ps1 -Package dola
+pwsh -NoProfile -File tools/impl-check-warnings.ps1
+pwsh -NoProfile -File tools/impl-check-warnings.ps1 -Package areka-shiori-host -I686
+```
+
+1 行目は指定したクレートだけ、2 行目はワークスペース全体、3 行目は 32 ビット向けを検査する。どれもテストのコードを含む。
+
+- ワークスペース全体の検査は、ビルドの成果物が在れば約 1 分、無ければ約 16 分かかる。バックグラウンドで呼ぶ。
+- 生成された束縛のファイルの警告は数えない。全部が `excluded.txt` に残る。
+- cargo 自身の警告（`Cargo.toml` の書き方など）も数えない。`check.err.log` に残る。
+- `-Package` には、このリポジトリのクレートだけを渡す。crates.io のクレートは、cargo が警告を隠すので、警告が在っても 0 件になることがある。
+- 既定で無効の機能（feature）の中のコードは検査しない。
+
+### 全体テストで赤になったテストを回し直す
+
+全体テストは排他テストの机を取って回し（`doc/impl-watch.md`）、標準出力と標準エラーを `target\` の下の 1 つのファイルに保存する。次の 2 つの形は、全体テストの終了コードをそのまま返す。
+
+Bash:
+
+```bash
+mkdir -p target && pwsh -NoProfile -File tools/test-all.ps1 -Format -License > target/full-test.log 2>&1
+```
+
+PowerShell:
+
+```powershell
+cmd /d /c 'pwsh -NoProfile -File tools/test-all.ps1 -Format -License > target\full-test.log 2>&1'; exit $LASTEXITCODE
+```
+
+赤が在れば、保存したファイルと回数を渡す。1 本ずつ走るので、長くなるときはバックグラウンドで呼ぶ。
+
+```powershell
+pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log target\full-test.log -Times 5
+```
+
+- 全体テストを始めてから回し直しが終わるまで、同じ作業木で建て直さない。全体テストの後の建て直しは `rebuilt after the log` などの理由で断られるが、途中の建て直しは道具が見つけられない。
+- 2 回目の全体テストは別のファイルに保存する。同じファイルに書くと、1 回目の赤の記録が消える。
+- 並列で走るときだけ起きる赤は、回し直すと緑になりうる。すべて緑でも、原因が無くなったとは限らない。
+
+窓を出すテスト（名前が `gui_` で始まるテストなど）は、排他テストの机を持ち、`-DeskHeld` を付けたときだけ走る。画面に窓が出るので、帯の道具で包む。主の会話は `-Desk` で机を取る。番を待つので、バックグラウンドで呼ぶ。
+
+```powershell
+pwsh -NoProfile -File tools/real-run.ps1 -Desk "rerun gui tests" -- pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log target\full-test.log -Times 5 -DeskHeld
+```
+
+主の会話が机を持つときは、`-Desk` を省く。
+
+```powershell
+pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log target\full-test.log -Times 5 -DeskHeld
+```
+
+`real-run: ` で始まる行が出たときの 90 と 91 は、帯の道具の終了コードである（「[マウスかキーボードを奪う走りに帯を付ける](#マウスかキーボードを奪う走りに帯を付ける)」）。
