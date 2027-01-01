@@ -2,6 +2,8 @@
 
 pub(crate) mod door;
 pub mod enter;
+#[doc(hidden)]
+pub mod facts;
 pub mod inbox;
 pub(crate) mod name;
 pub mod policy;

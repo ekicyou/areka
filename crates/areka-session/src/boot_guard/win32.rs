@@ -322,7 +322,7 @@ impl PipeEnd {
     }
 
     /// 1 つ目の areka の受け口につなぐ。受け口が空くのは待たない。
-    fn connect(name: &str) -> Result<Self, SilentWhy> {
+    pub(crate) fn connect(name: &str) -> Result<Self, SilentWhy> {
         let broken = |failure: OsFailure| SilentWhy::Broken(failure.code);
         let done = new_event().map_err(broken)?;
         let stop = StopSignal::new().map_err(broken)?;

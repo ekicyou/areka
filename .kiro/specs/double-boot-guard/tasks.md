@@ -68,7 +68,7 @@
   - _Dispatch: standard — 失敗の理由を分ける Win32 の送り手を書く_
   - _Requirements: 3.1, 4.1, 7.3, 7.6, 10.2_
 
-- [ ] 1.6 測りの道具を作る
+- [x] 1.6 測りの道具を作る
   - 見張りを取って受け口を開けて待つ・頼みを 1 回送る・取ってすぐ落ちる・揃えたパスと名前を出す、の 4 つの動きを持つ道具を `areka-session` の examples に置く。受け口は、UI の基盤を作らずに答える
   - 送る動きには、送ってすぐ閉じる形も付ける。待つ動きは、相手がまだつながっているかを 1 行出す
   - 道具へ見せるのは、文書に載せない 1 つのモジュールの 4 つの動きだけにする
@@ -369,3 +369,4 @@
 - 1.3: 管理者かどうかを読めないときは管理者と数える（厳しい方の記述子になる。作れなければ 7.2 の扱い）。設計の「記録」の表に無い warn `boot_guard_elevation_unknown`・`boot_guard_release_failed` を足した。`try_take` は待ちをミリ秒に切り捨てるので、2.4 は 1 ミリ秒より短い残りで回り続けないようにする。`WaitNamedPipeW` は束縛していない。
 - 1.4: `peer_connected` は、読んでいないバイトが残る間は真のまま（頼みを読み切った後に見る）。`wait_client` は、書いて閉じた後の相手にも Ok を返すので、受け口の回しは次を待つ前にいつも `disconnect` を呼ぶ。`disconnect` の失敗も接続の待ちの失敗に数える（数えないと空回りする）。`Stopped` は 5 回の失敗に数えずに回しを終える。どの入出力も、期限を過ぎていれば始めない。設計の表に無い warn `boot_door_stop_failed` を足した。管理者のパイプは本物で開けていない（1.7 の W4）。
 - 1.5: `exchange` は口が空くのを待たず、使用中ならすぐ `Busy` を返す（送り直しは 2.4）。`NotPicked` は `sent: true` で返るので、2.4 は `maybe_accepted` を `sent` だけで決めない。頭だけ読んで答える受け口（長すぎる・目印違い）は、答えの後にいつも `wait_peer_close` で残りを読み捨ててから切る（2.3。読み捨てないと 2 つ目は答えを読めない）。答えの種類で決め、頭の版では決めない。本番の `EntryPorts` は 2.5 が作る。設計の表に無い debug `boot_foreground_not_yielded` を足した。束縛 `ImpersonateNamedPipeClient`・`ERROR_BAD_IMPERSONATION_LEVEL` は src の単体テストだけが使う（lib だけの組み立ての「使っていない」警告は後者の 1 件）。
+- 1.6: 道具は `target\debug\examples\guard_facts.exe`（`hold`・`ask`・`crash`・`name`）。`ask --close` は `callghost` の旗を付けて送り、`hold` はそれを見て 200 ミリ秒待ってから相手を見る。その後の `Broken(232)` は閉じた相手へ答えを書いた失敗で、想定どおり。
