@@ -102,7 +102,7 @@ impl LinkBoard {
 }
 
 /// 状態を書けたときに、書いた側が受け取るもの。
-#[cfg_attr(not(test), expect(dead_code, reason = "鎖がまだ無い"))]
+#[cfg_attr(not(test), expect(dead_code, reason = "片付けの手がまだ無い"))]
 pub(crate) struct Written {
     /// 書く前の状態。
     pub(crate) from: LinkState,
@@ -159,6 +159,29 @@ impl LinkCell {
         Ok(Written { from, kill })
     }
 
+    /// 番号 `seq` の仕事の結果を待つ。結果が無いまま DLL を使えなくなったら `None`。
+    ///
+    /// `links` は呼び手が取った鍵で、待つ間は放す。読み込みも往復も必ず終わりを書くので、上限は置かない。
+    fn wait_result(&self, mut links: MutexGuard<'_, Links>, seq: u64) -> Option<String> {
+        loop {
+            if let Some(script) = links.take_result(seq) {
+                return Some(script);
+            }
+            match links.state(self.id) {
+                LinkState::Loading | LinkState::Ready | LinkState::Calling => {}
+                LinkState::Unloading
+                | LinkState::Disabled
+                | LinkState::Abandoned
+                | LinkState::Gone => return None,
+            }
+            links = self
+                .board
+                .changed
+                .wait(links)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+
     /// 外から終わらせる手の置き場。
     pub(crate) fn kill_slot(&self) -> KillSlot {
         KillSlot(self.clone())
@@ -173,7 +196,6 @@ impl Links {
     }
 
     /// 番号 `seq` の仕事の結果を取り出す。状態より先に見れば、外れた DLL の結果も失わない。
-    #[cfg_attr(not(test), expect(dead_code, reason = "鎖がまだ無い"))]
     fn take_result(&mut self, seq: u64) -> Option<String> {
         self.result
             .take_if(|(arrived, _)| *arrived == seq)
@@ -206,7 +228,6 @@ impl KillSlot {
 pub struct AlreadyAbandoned;
 
 /// 接続のスレッドへ渡す仕事。
-#[cfg_attr(not(test), expect(dead_code, reason = "鎖がまだ無い"))]
 pub(crate) enum LinkJob {
     /// 台詞を 1 つ DLL へ通し、結果を [`LinkBoard`] へ置く。
     Execute {
@@ -217,14 +238,27 @@ pub(crate) enum LinkJob {
         source_id: String,
     },
     /// DLL を降ろして終わる。送り端が全部落ちたときも同じに扱う。
+    #[cfg_attr(not(test), expect(dead_code, reason = "片付けの手がまだ無い"))]
     Unload,
 }
 
 /// 起こした DLL 1 本。`jobs` を全部落とすと、スレッドは DLL を降ろして終わる。
-#[cfg_attr(not(test), expect(dead_code, reason = "鎖がまだ無い"))]
 pub(crate) struct Link {
     pub(crate) cell: LinkCell,
     pub(crate) jobs: Sender<LinkJob>,
+}
+
+impl Link {
+    /// 台詞を 1 つ DLL へ通し、結果を待つ。DLL を使えなければ `None`。
+    pub(crate) fn execute(&self, seq: u64, script: &str, source_id: &str) -> Option<String> {
+        let job = LinkJob::Execute {
+            seq,
+            script: script.to_owned(),
+            source_id: source_id.to_owned(),
+        };
+        self.jobs.send(job).ok()?;
+        self.cell.wait_result(self.cell.board.lock(), seq)
+    }
 }
 
 /// どの DLL の記録かを示す欄。
@@ -250,7 +284,6 @@ macro_rules! link_log {
 /// DLL 1 本を受け持つスレッドを起こす。読み込みを待たずに戻る。
 ///
 /// `idle_interval` は、手空きの保守と、相手の終わりを確かめる周期。
-#[cfg_attr(not(test), expect(dead_code, reason = "鎖がまだ無い"))]
 pub(crate) fn spawn_link(board: &Arc<LinkBoard>, plan: LinkPlan, idle_interval: Duration) -> Link {
     let cell = board.add();
     let name = format!("makoto-{}-{}", plan.side.as_str(), plan.order);

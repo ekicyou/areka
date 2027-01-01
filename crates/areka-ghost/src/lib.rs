@@ -17,6 +17,7 @@
 //! - [`dispatcher`] — 永続的な要求元と一時的な再生アクターの非対称吸収。
 //! - `dispatcher_hold`（crate 内） — dispatcher が持っている開始の扱い。
 //! - `helper_launch`（crate 内） — 補助のプロセスを起こして DLL を読ませるまでの手順。
+//! - `makoto_chain`（crate 内） — MAKOTO の鎖の入れ物。台詞をゴースト側、シェル側の順に通す。
 //! - `makoto_link`（crate 内） — MAKOTO の DLL 1 本を受け持つスレッドと状態、外から終わらせる手の置き場。
 //! - `makoto_peer`（crate 内） — MAKOTO の DLL 1 本の相手の口と、失敗の種類。
 //! - `makoto_wiring`（crate 内） — MAKOTO の鎖の材料。
@@ -50,6 +51,7 @@ mod dispatcher_hold;
 mod helper_launch;
 mod host_post_parse;
 mod host_request_sink;
+mod makoto_chain;
 mod makoto_link;
 mod makoto_peer;
 mod makoto_wiring;
@@ -82,7 +84,8 @@ mod makoto_test_support;
 #[cfg(test)]
 mod test_support;
 
-// MAKOTO の鎖の材料と、DLL の相手の口。
+// MAKOTO の鎖の入れ物と材料、DLL の相手の口。
+pub use makoto_chain::{MakotoHost, RetiredLinks, TeardownBegun};
 pub use makoto_link::{AlreadyAbandoned, KillSlot};
 pub use makoto_peer::{
     ExchangeFailure, KillPeer, LoadStage, MakotoConnector, MakotoLoadFailure, MakotoPeer,

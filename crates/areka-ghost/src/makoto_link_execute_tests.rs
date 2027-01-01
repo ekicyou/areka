@@ -363,3 +363,47 @@ fn a_result_nobody_took_is_replaced_by_the_next_one() {
     assert_eq!(result_of(&link.cell, 2), ("b".to_owned(), Ready));
     assert_eq!(link.cell.board.lock().take_result(1), None);
 }
+
+#[test]
+fn an_arrived_result_is_used_even_when_the_dll_is_no_longer_usable() {
+    for path in [
+        &[Disabled][..],
+        &[Unloading],
+        &[Abandoned],
+        &[Disabled, Gone],
+    ] {
+        let cell = cell();
+        for step in [Ready, Calling] {
+            assert!(cell.write(step).is_ok());
+        }
+        let arrived = Some((1, "a!".to_owned()));
+        assert!(cell.write_with(Ready, arrived).is_ok());
+        for step in path {
+            assert!(cell.write(*step).is_ok());
+        }
+        let results = run_bounded("wait_result", LIMIT, move || {
+            [1, 2].map(|seq| cell.wait_result(cell.board.lock(), seq))
+        });
+        assert_eq!(results, [Some("a!".to_owned()), None], "{path:?}");
+    }
+}
+
+#[test]
+fn a_dll_that_is_still_loading_is_waited_for() {
+    for ending in [Ready, Disabled, Gone] {
+        let cell = cell();
+        let (holding_tx, holding_rx) = channel();
+        let waiting = cell.clone();
+        let waiter = thread::spawn(move || {
+            let links = waiting.board.lock();
+            holding_tx.send(()).expect("test is alive");
+            waiting.wait_result(links, 1)
+        });
+        // 待つ側が鍵を持ってから書くので、待つ側が最初に見る状態は必ず `Loading` になる。
+        holding_rx.recv_timeout(LIMIT).expect("waiter started");
+        let arrived = (ending == Ready).then(|| (1, "a!".to_owned()));
+        assert!(cell.write_with(ending, arrived.clone()).is_ok());
+        let result = run_bounded("wait_result", LIMIT, || waiter.join().expect("waiter"));
+        assert_eq!(result, arrived.map(|(_, script)| script), "{ending:?}");
+    }
+}
