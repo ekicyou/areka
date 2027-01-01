@@ -49,3 +49,9 @@ mod shiori4_host_sink_e2e_test;
 // `sstp_query_test`（組つきの問い合わせが本番の結線で事実を持って返る e2e）。
 #[path = "ghost/sstp_query_test.rs"]
 mod sstp_query_test;
+// `makoto_fixture`（試験用の MAKOTO の DLL を置いたゴーストと、本物の補助のプロセスでの起動）はテスト支援モジュール。
+#[path = "ghost/makoto_fixture.rs"]
+mod makoto_fixture;
+// `makoto_helper_e2e_test`（本物の補助のプロセスと MAKOTO の DLL で、読み込みから変換、終了までを通す e2e）。
+#[path = "ghost/makoto_helper_e2e_test.rs"]
+mod makoto_helper_e2e_test;

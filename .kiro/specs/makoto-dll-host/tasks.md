@@ -250,7 +250,7 @@
   - _Requirements: 7.3_
 
 - [ ] 7. 確認と記録
-- [ ] 7.1 本物の補助のプロセスで、読み込みから変換、終了までを通しで確かめる
+- [x] 7.1 本物の補助のプロセスで、読み込みから変換、終了までを通しで確かめる
   - 試験用の DLL と設定ファイルを置いたゴーストを組む部品を作る。SHIORI は偽物とし、上限は環境変数でなく引数で渡す
   - 両側に 1 本ずつ置いた場合と、Shift_JIS で応答する場合を確かめる
   - 完了の状態: 設計の「通しのテスト」の 1 と 2 が緑になる。挨拶に両側の語が順に付き、両側のフォルダに降ろした印が書かれ、補助のプロセスが残らない
@@ -307,3 +307,4 @@
 - 5.2: `GhostRuntime` を終了の口を通さずに落とすと kanade が止まらず、鎖の DLL も areka の終わりまで残る（この spec より前からの作り。ふつうの道には無いことを読んで確かめた）。外への書き込みと DLL の両方が固まると、`shutdown` は約 5 秒かかりうる。OS の終了の 3 秒と猶予 1 秒の関係は、5.4 のテストで固定する。
 - 5.3: 降ろしの期限を鎖ごとに取り直す誤りは、実時間の上限を確かめないと捕まらないので、テストにせず読んで確かめた。
 - 6.2: 6.1 と 6.2 は結線していない。2027-01-02 の `main`（`c821e22f8`）に在るのは `config-parse-diagnostics` と `ghost-fmo` の文書だけで、コードは無い。後に着地する側が行う: `config-parse-diagnostics` は鍵 `makoto` を `(Ghost, Shell)` の `Folded` で登録し、`read_makoto_decl` を登録した鍵の表で読む。`ghost-fmo` は `MakotoHost::running(side)` を足し、`modulestate` に `makoto-ghost:running`・`makoto-shell:running` を入れ、FMO の片付けを `SessionEndDone::done` より前に置く（設計の「ほかの spec との順」）。完了の前に `main` をもう一度確かめる。
+- 7.1: 範囲外の不具合: `emo2_greeting_e2e_test` の 2 本は決まったフォルダ `target/test-roots/areka_emo2_greeting_ghost_shared` を共有するので、`ghost` のテストの exe を同時に何本も走らせると赤になることがある（1 本なら緑。新しいテストを外しても同じ）。
