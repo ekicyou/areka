@@ -9,12 +9,12 @@ use std::path::{Path, PathBuf};
 use areka_parsers::sakura::JUMP_TAG_CARRIER;
 use temp_path_kit::TempPath;
 
-use super::super::destination::{Destination, Target};
 use super::super::opener_test_support::{
     FakeOs, build_ghost_root, dest_of, ghost_root, open_context, write_descript,
 };
 use super::super::os_port::{OsCall, Verb};
 use super::{OpenContext, OpenFailure, expand_env, resolve};
+use areka_runtime::link_destination::{Destination, Target};
 
 /// 一時フォルダの最小のゴーストと、その文脈。
 struct Fixture {
@@ -488,7 +488,7 @@ fn named_shell_looks_inside_the_runner_ghost() {
     assert_eq!(
         resolve(&named("shell", "a"), &ctx_h, &os),
         Err(OpenFailure::NoMatch {
-            store: super::super::destination::Store::Shell,
+            store: areka_runtime::link_destination::Store::Shell,
             name: "a".to_owned()
         }),
         "表示中かどうかに関わらず、他のゴーストのシェルは引かない"

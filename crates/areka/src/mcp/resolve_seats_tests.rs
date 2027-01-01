@@ -1,6 +1,5 @@
 //! 2 体以上が動いているときの宛先の解きと、2 体の World で宛先の席にだけ届くことの決定論テスト。
 
-use crate::session_tests::events_named;
 use areka_session::ghost_session::ghost_seats::take_seat_session_for_test;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -11,7 +10,7 @@ use areka_mcp::tools::{ToolCall, ToolRequest};
 use areka_placement::seat::{GhostSeatIndex, GhostSeatNames};
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 
 use super::*;
 use crate::mcp::{dispatch, install};

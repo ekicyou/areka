@@ -15,9 +15,9 @@ use super::procedure_test_support::{
     script_updated_with_leftovers, spec,
 };
 use super::{EngineRun, GhostResources, OrderEnd, Raised, run_order};
-use crate::session_tests::events_named;
 use crate::update::refs::TargetEnd;
 use crate::update::{SummaryKind, TargetKind, UpdateReason};
+use log_capture_kit::events_named;
 
 const SEP: &str = "\u{1}";
 

@@ -370,3 +370,15 @@ mod projection_tests;
 #[cfg(test)]
 #[path = "zorder_drain_written_order_tests.rs"]
 mod written_order_tests;
+
+#[cfg(test)]
+#[path = "zorder_drain_branch_coverage_test_support.rs"]
+mod branch_coverage_test_support;
+
+#[cfg(test)]
+#[path = "zorder_drain_group_branch_coverage_tests.rs"]
+mod group_branch_coverage_tests;
+
+#[cfg(test)]
+#[path = "zorder_drain_inversion_branch_coverage_tests.rs"]
+mod inversion_branch_coverage_tests;

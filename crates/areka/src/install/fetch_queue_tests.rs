@@ -12,14 +12,13 @@ use std::sync::{Arc, Mutex};
 use areka_kanade::online::OnlineCounter;
 use areka_update::{Fetch, FetchError};
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 
 use super::*;
 use crate::install::fetch_url::MakeFetch;
 use crate::install::fetch_url_test_support::FakeFetch;
 use crate::install::queued_orders;
-use crate::session_tests::events_named;
 use areka_runtime::spine::{Progress, SPIN_WAIT, wait_until};
 use areka_session::exit_wait::{begin_close, register_gate};
 

@@ -53,7 +53,7 @@ pub struct NoBalloon {
 pub(crate) struct GhostInputs<'a> {
     /// argv[1]
     pub argv: Option<&'a Path>,
-    /// `--ghost` の指し先（場所・フォルダ名）。在れば記憶・列挙は読まない。
+    /// `--ghost` か `package_ghost` の指し先（場所・フォルダ名）。在れば記憶・列挙は読まない。
     pub pointed: Option<(&'a Path, &'a str)>,
     /// `--random`（記憶・唯一・既定の段を飛ばして列挙から無作為に選ぶ）。
     pub random: bool,
@@ -131,7 +131,7 @@ pub(crate) fn resolve_ghost(
             folder: None,
         });
     }
-    // 段 1b: `--ghost` の指し先（記憶・印・列挙に関わらず）。
+    // 段 1b: `--ghost` か `package_ghost` の指し先（記憶・印・列挙に関わらず）。
     if let Some((dir, folder)) = inputs.pointed {
         return Ok(GhostDecision {
             route: GhostRoute::Pointed,

@@ -10,7 +10,7 @@ publish = false # areka 本体の部品・areka の中でしか意味を持た�
 repository.workspace = true
 
 [features]
-# 本体のテストだけが使う支えを開ける・本体は dev-dependency でだけ付ける（spec: placement-crate-split 要件 3.3／3.5）。
+# ほかの crate のテストが使う支えも開ける・使う側は dev-dependency か自分の test-support でだけ付ける（spec: placement-crate-split 要件 3.3／3.5）。
 test-support = []
 
 [dependencies]
@@ -35,6 +35,7 @@ crash-report-kit = { path = "../crash-report-kit" }
 # 出荷クロージャに新規外部依存を持ち込まない（必須依存は tracing のみ＝既出）。
 # 依存方向の規律により [dependencies] へは決して置かない。
 log-capture-kit = { path = "../log-capture-kit" }
+alloc-count-kit = { path = "../alloc-count-kit" }
 # 検体ゴースト／バルーンを名前で引く唯一の窓口（spec: areka-P0-nar-install 要件 1）。
 # テスト・example が検体の在処を自前で綴らないための leaf・テスト専用であり、
 # log-capture-kit と同じく [dependencies] へは決して置かない。

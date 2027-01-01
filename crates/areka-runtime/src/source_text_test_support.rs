@@ -1,4 +1,4 @@
-//! `areka-runtime` と本体のテストが使う本文の下拵えとファイルの読み口。
+//! `areka-runtime` と上の層のテストが使う本文の下拵えとファイルの読み口。
 
 /// 説明文（`//` で始まる行）を落とし、コードだけの本文を返す（配置の定義の再公開）。
 pub use areka_placement::test_support::code_only;

@@ -828,3 +828,15 @@ mod compose_tests;
 #[cfg(test)]
 #[path = "assets_composite_tests.rs"]
 pub(crate) mod composite_tests;
+
+#[cfg(test)]
+#[path = "assets_measure_bake_log_tests.rs"]
+mod measure_bake_log_tests;
+
+#[cfg(test)]
+#[path = "assets_measure_bake_count_tests.rs"]
+mod measure_bake_count_tests;
+
+#[cfg(test)]
+#[path = "assets_measure_template_tests.rs"]
+mod measure_template_tests;

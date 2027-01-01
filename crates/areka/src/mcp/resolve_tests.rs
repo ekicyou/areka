@@ -13,12 +13,11 @@ use areka_kanade::{ExecutionSnapshot, ExecutionStatus, StatusQueryReply};
 use areka_mcp::tools::get_status::Args;
 use areka_mcp::tools::{Pending, ToolCall, ToolRequest};
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, warn_or_worse};
 
 use super::*;
 use crate::mcp::kanade_fake_test_support::{answer, body_and_error, ghost, rig};
 use crate::mcp::{McpLater, drain};
-use crate::session_tests::warn_or_worse;
 use areka_session::ghost_session::GhostSession;
 
 const ROOT: &str = r"C:\ssp\ghost\emily4";

@@ -8,8 +8,8 @@ use temp_path_kit::TempPath;
 
 use super::tests::put_ghost;
 use super::*;
-use crate::session_tests::{events_named, write_descript};
-use log_capture_kit::capture;
+use areka_session::descript_file_test_support::write_descript;
+use log_capture_kit::{capture, events_named};
 
 /// 一時の置き場（フォルダそのものがゴーストの置き場）にゴーストを置く。
 fn put_temporary_ghost(temp: &Path, folder: &str) -> PathBuf {

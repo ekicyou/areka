@@ -3,14 +3,13 @@ use std::rc::Rc;
 use areka_reactor::{RuntimeVersion, StartFailure, UnavailableReason};
 use areka_session::alert::{self, YesNo};
 use areka_session::readme::os_port::{OsCall, OsPort, Verb};
-use log_capture_kit::capture;
+use log_capture_kit::{capture, count};
 
 use super::{DOWNLOAD_URL, add_guide, dialog_suppressed, guide_text, guide_wanted, run_guide};
 use crate::menu::captions::CaptionMap;
 use crate::menu::plan::{self, MenuPlan, PlanEntry};
 use crate::menu::reactor_show::FallbackReason;
 use crate::menu::{Frame, ItemBody, MenuItem};
-use crate::session_tests::count;
 
 const TAIL: &str = "Windows App Runtime（2.6.4 以上）を入れていただければ、メニューは Windows 11 らしい装いになって、設定の画面なども使えるようになりますの。入れた後は、areka を起動し直してくださいましね。
 
@@ -252,7 +251,7 @@ fn add_guide_puts_the_guide_item_then_a_separator_first() {
     assert_eq!(plan.entries.len(), fixture().entries.len() + 2);
     assert_eq!(plan.item_count(), fixture().item_count() + 1);
     let (frame, _) = plan.action(guide_id).expect("案内の項目の動作");
-    assert_eq!(frame, Frame::Info);
+    assert_eq!(frame, Some(Frame::Info));
 }
 
 #[test]

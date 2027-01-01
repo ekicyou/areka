@@ -1,5 +1,6 @@
 //! 起動の並べ直しが、記憶から戻した組を動かさない場合の檻。印 `none`・覚えたときと同じ幅・
-//! 印の無い古い記憶では誰も動かさない。動かす場合と作り直しは本体の同名のファイルにある。
+//! 印の無い古い記憶では誰も動かさない。動かす場合と作り直しは
+//! `frame_chain_finalize_remembered_adjacent_tests.rs` にある。
 
 use super::persist_test_support::persist_world;
 use super::shared_test_support::{

@@ -11,12 +11,14 @@ use bevy_ecs::world::World;
 use temp_path_kit::TempPath;
 
 use super::{after_run, finish_after_run};
-use crate::session_tests::{publisher_of, reservation, unwritable, writable};
+use crate::file_tree_test_support::{unwritable, writable};
+use crate::memory_test_support::publisher_of;
 use areka_interface::boot_context::BootContext;
 use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_interface::seat_current::GhostRoute;
 use areka_session::alert::{AlertScene, WriteMoment};
 use areka_session::ghost_session::{GhostSeats, GhostSession};
+use areka_session::session_end::test_support::reservation;
 use areka_session::session_mark::{MarkVerdict, session_mark_verdict};
 
 /// 根 `tmp`・ゴースト A（記憶の経路）・置き場に単位 1 つ・最初の出所 `first` を組んだ World。

@@ -10,7 +10,7 @@ publish = false # areka 本体の部品・areka の中でしか意味を持た�
 repository.workspace = true
 
 [features]
-# 本体のテストだけが使う支えを開ける・本体は dev-dependency でだけ付ける。
+# 上の層のテストが使う支えを開ける・使う側は dev-dependency か自分の test-support でだけ付ける。
 test-support = ["areka-placement/test-support"]
 
 [dependencies]

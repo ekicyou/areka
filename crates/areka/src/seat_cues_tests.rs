@@ -11,12 +11,11 @@ use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_session::ghost_session::{RuntimeRebuild, rebuild_runtime_in_place};
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named, warns};
 
 use super::*;
 use crate::install::InstallOrigin;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::{events_named, warns};
 use crate::update::TargetKind;
 
 fn new_seat(world: &mut World) -> GhostSeatId {

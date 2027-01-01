@@ -454,9 +454,18 @@ impl Dialog {
     }
 }
 
+/// 画面に渡せる形の題名と本文。画面は NUL で文を打ち切るので空白に替え、題名は 1 行にする。
+fn shown_text(title: &str, body: &str) -> (String, String) {
+    (
+        title.replace(char::is_control, " "),
+        body.replace('\0', " "),
+    )
+}
+
 /// 告知の画面を 1 つ出す（持ち主の窓は渡さない）。出す間だけスレッドをモニタごとの v2 にする。
 /// 押されたボタン（IDOK・IDYES・IDNO・閉じたときの IDCANCEL）か、出せなかった HRESULT を返す。
 fn show_box(dialog: Dialog, title: &str, body: &str) -> windows_core::Result<i32> {
+    let (title, body) = shown_text(title, body);
     let (title, body) = (HSTRING::from(title), HSTRING::from(body));
     // OK だけの画面は閉じるボタンと Esc で閉じられるようにする（取り消しのボタンが無いと既定で効かない）。
     // はい／いいえの画面は閉じるボタンを効かなくする。最前面と前面は問いと警告の画面だけ。

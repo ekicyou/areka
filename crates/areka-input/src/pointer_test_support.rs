@@ -5,6 +5,11 @@ use std::sync::mpsc;
 use wintf::ecs::Point;
 use wintf::ecs::pointer::{DoubleClick, Phase, PointerState};
 
+/// 十字のカーソルの番号。
+pub const IDC_CROSS: windows_core::PCSTR = crate::bindings::IDC_CROSS;
+/// ヘルプのカーソルの番号。
+pub const IDC_HELP: windows_core::PCSTR = crate::bindings::IDC_HELP;
+
 /// Bubble 相の合成 `PointerState`（client 物理 px・DoubleClick・Ctrl 押下）を組む。
 pub fn bubble_pointer(
     x: i32,

@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use areka_ghost::{Aliases, ShellAlias};
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use temp_path_kit::TempPath;
 use tracing::Level;
 
@@ -16,8 +16,10 @@ use super::procedure_test_support::{
     supplement_nar, with_terms,
 };
 use super::*;
+use crate::file_tree_test_support::tree;
+use crate::install::judge::FailureWord;
 use crate::install::worker::carry_record;
-use crate::session_tests::{events_named, tree, write_descript};
+use areka_session::descript_file_test_support::write_descript;
 
 /// 偽の口の根の並びにエイリアスの層を付ける。
 fn with_aliases(ports: &mut FakePorts, aliases: Aliases) {

@@ -20,7 +20,7 @@ fn run(raw: &str) -> (Vec<u32>, Vec<CapturedEvent>) {
 }
 
 fn warns(events: &[CapturedEvent], event: &str) -> Vec<String> {
-    crate::session_tests::events_named(events, event)
+    log_capture_kit::events_named(events, event)
         .into_iter()
         .filter(|e| e.level == tracing::Level::WARN)
         .map(|e| e.field_str("element").unwrap_or_default().to_owned())
@@ -28,7 +28,7 @@ fn warns(events: &[CapturedEvent], event: &str) -> Vec<String> {
 }
 
 fn missing(events: &[CapturedEvent]) -> Vec<String> {
-    crate::session_tests::events_named(events, MISSING)
+    log_capture_kit::events_named(events, MISSING)
         .into_iter()
         .filter(|e| e.level == tracing::Level::WARN)
         .map(|e| e.field("surface").unwrap_or_default().to_owned())

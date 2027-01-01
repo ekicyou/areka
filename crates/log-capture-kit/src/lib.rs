@@ -156,6 +156,11 @@
 //! - [`expect_one`] — メッセージに語を含むイベントが**ちょうど 1 件**在ることを主張して返す。
 //! - [`events_containing`] — メッセージに語を含むイベントを、届いた順に全部返す（0 件なら空）。
 //! - [`ExpectField::expect_field`] — フィールドの Debug 表現を引き、欠落を失敗にする。
+//! - [`events_named`]・[`levels_of`]・[`position_of`]・[`count`]・[`refusals`] — `event` 欄の値で
+//!   記録を引き、記録・水準・位置・件数・断りの中身を返す。
+//! - [`warn_or_worse`]・[`warns`]・[`level_count`] — 水準で記録を引く。
+//! - [`assert_ignored_warning`] — 実行されなかったタグを `raw_ignored` の記録が名指すことを主張する。
+//! - [`capture_logs`] — 戻り値の無い処理の記録を、[`LineFormat::LevelTargetFields`] の行で返す。
 //! - [`ensure_interest_probes`] — 常駐の仕掛けを窓を開かずに確立する（冪等）。[`capture`] が
 //!   内部で呼ぶので、通常は消費側が直接呼ぶ必要は無い。
 //! - `capture_under_filter`（feature `env-filter`）— `RUST_LOG` 相当の directive を実際に
@@ -219,6 +224,7 @@ mod expect;
 mod filter;
 mod global;
 mod probe;
+mod read;
 
 pub use capture::{CaptureWindowMarker, capture};
 pub use event::{
@@ -229,3 +235,7 @@ pub use expect::{ExpectField, events_containing, expect_one};
 pub use filter::capture_under_filter;
 pub use global::install_global_capture_all;
 pub use probe::ensure_interest_probes;
+pub use read::{
+    assert_ignored_warning, capture_logs, count, events_named, level_count, levels_of, position_of,
+    refusals, warn_or_worse, warns,
+};

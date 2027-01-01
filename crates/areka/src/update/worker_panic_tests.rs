@@ -17,11 +17,10 @@ use areka_runtime::spine::{Progress, join_bounded, join_thread_bounded, wait_rec
 use areka_update::{Fetch, FetchError};
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 
 use super::*;
-use crate::session_tests::events_named;
 use crate::update::update_test_support::close;
 use crate::update::{SummaryKind, TargetKind, TargetSpec, UpdateOrder, UpdateReason, register};
 

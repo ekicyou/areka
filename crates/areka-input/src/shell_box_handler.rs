@@ -9,7 +9,8 @@
 //! - 移動: 選択肢の行の上は強調だけでシェルへ送らない。箱の中で行の上でない移動は滞在を記録して
 //!   から既存の道へ落とす。
 //! - 押下: 箱の中の押下はすべて中断の入口（`user_break.rs` の `on_box_press`）を通す。左押下が
-//!   選択の確定なら既存の選択の送り口で送り、結論がシェルへの操作なら既存の道へ。
+//!   選択の確定なら既存の選択の送り口で送り、結論がシェルへの操作なら既存の道へ。右押下がリンクの
+//!   上なら `PressedLink` に控え、シェルへは送らない。
 //! - シェルの窓から出たら滞在を無しにし、強調も外す（`balloon_exit.rs` と同じ後始末）。
 //!
 //! 箱の外（`shown_boxes` の四角の外）は何もしない＝箱が無いときと同じ通知。
@@ -39,6 +40,7 @@ use super::shell_box::{
     next_box_hover,
 };
 use super::user_break::on_box_press;
+use crate::link_press::{LinkAt, link_at};
 use areka_placement::seat::{GhostSeatId, in_seat_map, in_seat_map_mut, seat_ghost_name};
 use areka_placement::spawn::CharWindowMarker;
 use areka_runtime::frame::RuntimeWiring;
@@ -52,6 +54,8 @@ pub(super) struct BoxPoint {
     pub(super) rows: Vec<ChoiceHitRow>,
     /// スコープに押せる範囲（選択肢かアンカー）が出ているか（`hit_active`）。
     pub(super) active: bool,
+    /// 座標が、話し終えた後の箱の矢印の画素か（左クリックが矢印になり、リンクに当たらない所）。
+    pub(super) on_marker: bool,
 }
 
 /// 箱の場所の鍵。
@@ -78,7 +82,7 @@ fn read_point(
         tracing::error!(
             event = "balloon_runtime_borrow_failed",
             scope,
-            "runtime try_borrow 失敗（箱の写し）: 箱の前段を素通り"
+            "runtime try_borrow 失敗（箱の写し）: 箱が無いものとして扱う"
         );
         return None;
     };
@@ -91,6 +95,7 @@ fn read_point(
         hit,
         rows,
         active: rt.hit_active(&actor),
+        on_marker: false,
     })
 }
 
@@ -209,25 +214,79 @@ fn apply_highlight(
     }
 }
 
-/// 押下の前段。`true` なら箱の選択肢の確定か箱での中断（またはその抑止）で、シェルへは送らない。
+/// 押下の前段。`true` なら箱の選択肢の確定か箱での中断（またはその抑止）かリンクの右の押下で、
+/// シェルへは送らない。
 pub(super) fn on_box_pointer_pressed(
     world: &mut World,
     entity: Entity,
     state: &PointerState,
 ) -> bool {
-    let Some((seat, scope, runtime, point)) = locate(world, entity, state) else {
+    let Some((seat, scope, runtime, mut point)) = locate(world, entity, state) else {
         return false;
     };
     // 矢印: 話し終えた後の左押下が押された箱の矢印に当たれば、
     // 送りだけをして消費する（中断・選択・`OnMouseClick` へ流さない）。矢印かどうかは送り手でなく点で決める。
     let at = (state.client_point.x as f32, state.client_point.y as f32);
+    let finished = finished_talking(world, seat);
     if state.left_down
-        && finished_talking(world, seat)
+        && finished
         && press_box_arrow(world, &runtime, scope, point.hit.as_ref(), at)
     {
         return true;
     }
+    point.on_marker = state.right_down
+        && finished
+        && on_box_arrow(world, &runtime, scope, point.hit.as_ref(), at);
     press_with_point(world, seat, scope, state, point)
+}
+
+/// シェルの窓の、離した点の下の箱のリンク。
+pub(crate) fn box_link_under(
+    world: &World,
+    window: Entity,
+    state: &PointerState,
+) -> Option<LinkAt> {
+    let (seat, scope, runtime, mut point) = locate(world, window, state)?;
+    let at = (state.client_point.x as f32, state.client_point.y as f32);
+    point.on_marker = finished_talking(world, seat)
+        && on_box_arrow(world, &runtime, scope, point.hit.as_ref(), at);
+    link_in_point(seat, scope, &point, at)
+}
+
+/// 写しの点の下のリンク。
+fn link_in_point(
+    seat: GhostSeatId,
+    scope: usize,
+    point: &BoxPoint,
+    (x, y): (f32, f32),
+) -> Option<LinkAt> {
+    let hit = point.hit.as_ref().filter(|_| !point.on_marker)?;
+    let place = box_place(scope, &hit.name);
+    link_at(seat, place, point.active, &point.rows, x, y)
+}
+
+/// 点（シェルの窓のクライアント物理 px）が箱の矢印の画素か。文字の層を借りられなければ `true`
+/// （リンクとして扱わない）。
+fn on_box_arrow(
+    world: &World,
+    runtime: &RefCell<TextLayerRuntime>,
+    scope: usize,
+    hit: Option<&ShownBox>,
+    at: (f32, f32),
+) -> bool {
+    let Some(hit) = hit else {
+        return false;
+    };
+    let Ok(rt) = runtime.try_borrow() else {
+        tracing::error!(
+            event = "balloon_runtime_borrow_failed",
+            scope,
+            "runtime try_borrow 失敗（箱の矢印の下のリンク）: リンクとして扱わない"
+        );
+        return true;
+    };
+    rt.marker_at_point(world, &box_place(scope, &hit.name), at)
+        .is_some()
 }
 
 /// 点（シェルの窓のクライアント物理 px）が押された箱の矢印に当たれば、その向きへ
@@ -267,7 +326,7 @@ fn press_box_arrow(
 }
 
 /// 押下 1 回の本体。箱の中の押下はすべて中断の入口を通す（直前の押下の記憶を普通のバルーンの
-/// 窓と共有しているため・左ダブルクリックに限らない）。
+/// 窓と共有しているため・左ダブルクリックに限らない）。右の押下は、その後で下のリンクを控える。
 pub(super) fn press_with_point(
     world: &mut World,
     seat: GhostSeatId,
@@ -300,7 +359,15 @@ pub(super) fn press_with_point(
         verdict = ?verdict,
         "箱の中の押下の結論"
     );
-    verdict != BoxPressVerdict::ShellOp
+    let link = state
+        .right_down
+        .then(|| link_in_point(seat, scope, &point, (x, y)))
+        .flatten();
+    let recorded = link.is_some();
+    if let Some(link) = link {
+        world.insert_resource(link.key);
+    }
+    recorded || verdict != BoxPressVerdict::ShellOp
 }
 
 /// 選択の確定を送る。`BalloonWiring` が無ければ記録して `false`。
@@ -399,8 +466,8 @@ pub fn register_box_leave_system(world: &mut World) {
 
 #[cfg(test)]
 #[path = "shell_box_handler_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(test)]
 #[path = "shell_box_margin_tests.rs"]
-mod margin_tests;
+pub(super) mod margin_tests;

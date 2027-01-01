@@ -14,12 +14,11 @@ use areka_session::exit_wait::{WorkGate, register_gate};
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use areka_session::ghost_session::register_systems;
 use bevy_ecs::prelude::{IntoScheduleConfigs, On, Remove};
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use wintf::AppExit;
 
 use super::*;
 use crate::body_register::register_body;
-use crate::session_tests::events_named;
 
 /// 本番と同じ登録の World。ゴーストの窓が閉じるたびに知らせを 1 件送り、受け手は受けたことを記録に残す。
 fn world_telling_on_window_close() -> World {
