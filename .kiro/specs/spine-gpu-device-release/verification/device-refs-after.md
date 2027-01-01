@@ -68,3 +68,12 @@ scene#0 after teardown: d2d=1
 direct#0 after teardown: d2d=1
 direct#1 after teardown: d2d=1
 ```
+
+## 完了の時に取り込んだテスト
+
+`main` の PR#951 で入った `crates/areka-input/src/link_hover_tests.rs` も、受け取りの仕事を起こす。`a_settled_choice_sends_nothing` は、仕事を残したまま終わっていた。終わりで送信端を捨て、`finish_ui_task` を呼ぶ形へ直した。数え方は上と同じである（使い捨てのコードは戻した）。
+
+| 場面 | 直しの前 | 直しの後 |
+|---|---|---|
+| バルーン | 9 | 1 |
+| シェルの箱 | 22 | 1 |
