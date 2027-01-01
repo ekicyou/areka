@@ -495,15 +495,6 @@ impl ActorTextState {
                     quiet,
                 );
             }
-            Ok(Some(Note::StylesheetKeyword)) => {
-                self.warn_once(
-                    actor,
-                    "height",
-                    &tokens[1..],
-                    "スタイルシートの大きさの語は語彙のみ——大きさを変えない",
-                    quiet,
-                );
-            }
             Ok(Some(Note::MarkerMethodFallback)) => {
                 self.warn_marker_method_once(actor, tokens[0], &tokens[1..], quiet);
             }

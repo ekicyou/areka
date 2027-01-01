@@ -294,18 +294,17 @@ fn the_record_returns_after_the_talk_starts_again() {
     );
 }
 
-/// 語彙のみの項目・スタイルシートの語も同じ 1 度化を通る。
+/// 語彙のみの項目も同じ 1 度化を通る。
 #[test]
 fn the_vocabulary_only_records_are_also_capped_at_one() {
     let ((), events) = capture(|| {
         let mut state = TextLayerState::default();
         for _ in 0..2 {
             state.apply_cue(&font("0", &["outline", "1"]));
-            state.apply_cue(&font("0", &["height", "x-large"]));
         }
     });
 
-    assert_eq!(warns(&events, "\\f の指定を適用できない"), 2);
+    assert_eq!(warns(&events, "\\f の指定を適用できない"), 1);
 }
 
 // ----------------------------------- 上下付きが有効なまま文字が追記された
@@ -706,15 +705,11 @@ fn the_disable_tag_is_a_bulk_reset_too() {
 #[test]
 fn no_failure_path_is_swallowed_without_a_record() {
     // （腕の綴り, その腕が通る記録）——`Ok(None)` だけが「失敗でないので記録なし」。
-    const ARMS: [(&str, Option<&str>); 6] = [
+    const ARMS: [(&str, Option<&str>); 5] = [
         ("Ok(None) => {}", None),
         ("Ok(Some(Note::Unowned)) =>", Some("tracing::debug!")),
         (
             "Ok(Some(Note::VocabularyOnly { key })) =>",
-            Some("self.warn_once("),
-        ),
-        (
-            "Ok(Some(Note::StylesheetKeyword)) =>",
             Some("self.warn_once("),
         ),
         (

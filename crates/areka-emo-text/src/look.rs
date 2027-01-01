@@ -521,10 +521,6 @@ pub enum Note {
         /// どの項目か（`"sub"`／`"sup"`／`"outline"`）。
         key: &'static str,
     },
-    /// スタイルシートの大きさキーワード（`xx-small`〜`xx-large`・`larger`・`smaller`）——
-    /// 語彙として受理するが**大きさは変えない**。
-    /// 呼び手は `warn!` を 1 台詞に 1 度残す。
-    StylesheetKeyword,
     /// 印の描画方法のキー（`cursormethod`・`anchormethod` など 5 個）の、計算に背景の色が要る描画方法——
     /// 受け取って `none` と同じに塗る。呼び手は `warn!` を 1 台詞に 1 度残す。
     MarkerMethodFallback,
@@ -574,7 +570,7 @@ impl FontTagIssue {
 /// 診るべき `\f` の分類（[`classify_font_tag`]）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FontClass {
-    /// 受け取るだけで見た目を変えない（語彙だけ・所有外・スタイルシートの語）。
+    /// 受け取るだけで見た目を変えない（語彙だけ・所有外）。
     Ignored,
     /// 知らないキー・キーなし。
     UnknownKey,
@@ -588,9 +584,7 @@ pub fn classify_font_tag(args: &[String]) -> Option<FontClass> {
     let mut look = layers.default.clone();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match apply_font_tag(&mut look, &layers, &args) {
-        Ok(Some(Note::VocabularyOnly { .. } | Note::Unowned | Note::StylesheetKeyword)) => {
-            Some(FontClass::Ignored)
-        }
+        Ok(Some(Note::VocabularyOnly { .. } | Note::Unowned)) => Some(FontClass::Ignored),
         Ok(_) => None,
         Err(issue) => match issue.failure() {
             FontTagFailure::UnknownKey | FontTagFailure::NoKey => Some(FontClass::UnknownKey),
@@ -613,13 +607,21 @@ pub(crate) const REASON_HEIGHT_NOT_POSITIVE: &str = "大きさが正の有限値
 /// `\f[name]` に候補が 1 つも無い（値なし、または候補がすべて空文字列）。
 pub(crate) const REASON_NO_CANDIDATE: &str = "フォント名の候補が無い";
 
-/// スタイルシートの大きさキーワード——**語彙として受理するだけ**で大きさを変えない。
+/// スタイルシートの大きさの 9 語と、語ごとの基準・倍率（分子, 分母）。語は**小文字の完全一致のみ**。
 ///
-/// CSS の絶対サイズ 7 語（`xx-small`〜`xx-large`）と相対サイズ 2 語（`larger`／`smaller`）。
-/// ukadoc は「スタイルシートのサイズ指定も可能」としか述べず、どの語が何ピクセルになるかを
-/// 定めないので、areka は換算そのものを見送る。語は 6 語の規律と同じ**小文字の完全一致のみ**。
-pub(crate) const STYLESHEET_SIZE_KEYWORDS: [&str; 9] = [
-    "xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "larger", "smaller",
+/// ukadoc は「スタイルシートのサイズ指定も可能」としか述べず、語も大きさも定めないので、
+/// CSS に合わせた（絶対の 7 語は CSS Fonts Module Level 4 の対応表、`larger`／`smaller` は
+/// CSS2 の段の比 1.2）。
+const STYLESHEET_SIZES: [(&str, HeightSpec); 9] = [
+    ("xx-small", HeightSpec::OfDefault(3.0, 5.0)),
+    ("x-small", HeightSpec::OfDefault(3.0, 4.0)),
+    ("small", HeightSpec::OfDefault(8.0, 9.0)),
+    ("medium", HeightSpec::OfDefault(1.0, 1.0)),
+    ("large", HeightSpec::OfDefault(6.0, 5.0)),
+    ("x-large", HeightSpec::OfDefault(3.0, 2.0)),
+    ("xx-large", HeightSpec::OfDefault(2.0, 1.0)),
+    ("larger", HeightSpec::OfCurrent(6.0, 5.0)),
+    ("smaller", HeightSpec::OfCurrent(5.0, 6.0)),
 ];
 
 /// 真偽値で切り替える項目が受ける 6 語（**小文字の完全一致のみ**）。
@@ -715,9 +717,10 @@ fn single_value<'a>(key: &str, values: &[&'a str]) -> Result<&'a str, FontTagIss
 /// - 真偽 5 項目 `bold`／`italic`／`underline`／`strike`／`outline`——6 語で当該項目だけを
 ///   動かす。`outline` は状態だけ更新して表示は変えない。
 /// - 上下付き `sub`／`sup`——同じ 6 語で解釈し、後から指定した方が先を外す。
-/// - 値を持つ 3 キー——`height`（相対はそのとき効いている大きさ・百分率は既定の大きさが基準）・
-///   `color`（解析は [`crate::color::parse_color`]）・`name`（候補列は
-///   記述順のまま）。いずれも**当該項目以外は触らない**。
+/// - 値を持つ 3 キー——`height`（相対と `larger`／`smaller` はそのとき効いている大きさ、
+///   百分率と絶対の 7 語は既定の大きさが基準）・
+///   `color`（解析は [`crate::color::parse_color`]）・`name`（候補列は記述順のまま）。
+///   いずれも**当該項目以外は触らない**。
 /// - 選択肢とアンカーの印の 31 個のキー（`cursor…`・`anchor…`）——[`TextLook::marker`] の 1 項目だけを動かす。
 /// - 所有外のキー——見た目を変えず [`Note::Unowned`]。
 ///
@@ -831,11 +834,12 @@ fn apply_script(
     }))
 }
 
-/// `\f[height,…]` の値の読み——**大きさをどう決めるか**の 6 通り。
+/// `\f[height,…]` の値の読み——**大きさをどう決めるか**の 7 通り。
 ///
 /// 「基準は何か」を型で分けておくのが肝で、[`HeightSpec::Relative`] は**そのとき効いている
 /// 大きさ**、[`HeightSpec::Percent`] は**既定の見た目の大きさ**という別の基準を持つ。
 /// 両者を同じ「数値」に潰すと基準の取り違えが型に映らない。
+#[derive(Clone, Copy)]
 enum HeightSpec {
     /// `N`——em を image px で直に指定。
     Absolute(f32),
@@ -847,8 +851,10 @@ enum HeightSpec {
     Default,
     /// `disable`——大きさだけを無効表示層へ。
     Disable,
-    /// スタイルシートの大きさキーワード——語彙のみ（大きさを変えない）。
-    Keyword,
+    /// 既定の見た目の大きさ × 分子 ÷ 分母。
+    OfDefault(f32, f32),
+    /// そのとき効いている大きさ × 分子 ÷ 分母。
+    OfCurrent(f32, f32),
 }
 
 /// 大きさの値 1 つを [`HeightSpec`] へ（読めなければ `None`）。
@@ -862,8 +868,8 @@ fn parse_height(value: &str) -> Option<HeightSpec> {
         "disable" => return Some(HeightSpec::Disable),
         _ => {}
     }
-    if STYLESHEET_SIZE_KEYWORDS.contains(&value) {
-        return Some(HeightSpec::Keyword);
+    if let Some((_, spec)) = STYLESHEET_SIZES.iter().find(|(word, _)| *word == value) {
+        return Some(*spec);
     }
     if let Some(body) = value.strip_suffix('%') {
         return body.parse().ok().map(HeightSpec::Percent);
@@ -877,7 +883,7 @@ fn parse_height(value: &str) -> Option<HeightSpec> {
 /// `\f[height,…]`——大きさだけを動かす。
 ///
 /// 結果が正の有限値にならなければ**大きさを変えず**理由を返す。この検査は
-/// 6 通りすべての出口に 1 つだけ置く——`0` の直指定も、相対指定で 0 以下へ落ちた場合も、
+/// 7 通りすべての出口に 1 つだけ置く——`0` の直指定も、相対指定で 0 以下へ落ちた場合も、
 /// `inf`／`NaN` も、同じ 1 か所で止まる。
 fn apply_height(
     current: &mut TextLook,
@@ -895,7 +901,9 @@ fn apply_height(
         HeightSpec::Percent(percent) => layers.default.height * percent / 100.0,
         HeightSpec::Default => layers.default.height,
         HeightSpec::Disable => layers.disable.height,
-        HeightSpec::Keyword => return Ok(Some(Note::StylesheetKeyword)),
+        // 掛けてから割る。倍率を先に小数にすると `large` と `120%` がずれる。
+        HeightSpec::OfDefault(n, d) => layers.default.height * n / d,
+        HeightSpec::OfCurrent(n, d) => current.height * n / d,
     };
     if !next.is_finite() || next <= 0.0 {
         return Err(issue(key, values, REASON_HEIGHT_NOT_POSITIVE));

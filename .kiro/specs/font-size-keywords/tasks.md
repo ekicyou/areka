@@ -12,7 +12,7 @@
   - _Dispatch: mechanical — 調べる物と分かれ目を設計が決めている_
   - _Requirements: 1.1, 2.1, 2.2_
 
-- [ ] 2. 9 語で大きさを変え、「効かない」の知らせをなくす（crate をまたぐ統合のタスク）
+- [x] 2. 9 語で大きさを変え、「効かない」の知らせをなくす（crate をまたぐ統合のタスク）
   - 語ごとの基準と倍率の表を 1 つ置き、絶対の 7 語は既定の大きさ、`larger`・`smaller` は今の大きさに、倍率の分子を掛けてから分母で割る。表の注記に、ukadoc に記述が無いことと CSS に合わせたことを書く（spec の名前と要件の番号は書かない）。
   - 「効かない」の印を消し、警告を残す腕と、`ignored` に分ける腕を除く。関係する注記も設計の一覧のとおりに直す。
   - 設計の T1〜T8 のテストを書き直し・追加する。今の動きを期待している T9・T10・T13 も直し、`strict` の再生で 9 語の記録が出ないことを確かめる T14 を足す。
@@ -46,3 +46,6 @@
 
 - タスク 1: 案 A で進める。行番号・件数・テストの置き場は `research.md` の最後の節が正しく、`design.md` の値は古い。
 - タスク 1: 表 `diagnostic-rows` を再生するテストは `crates/areka-session/src/log_history_strict_judges_tests.rs` に在る。T14 もここに置き、`cargo test -p areka-session` で確かめる。
+- タスク 2: `areka` クレートのテスト `the_shiori_setproperty_request_sets_the_tooltips_like_the_script_tag` は、x86_64 の `areka-shiori-host.exe` が無いと落ちる。`cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` の後に通る。
+- タスク 2: `areka` クレートの `talk_alloc_tests` のうち 3 本（`a_second_talk_through_shiori_…`・`a_second_balloon_timeout_through_shiori_…`・`a_second_choice_talk_through_shiori_leaves_no_live_bytes`）が、本番のコードを変える前の走りで 1 度落ち、変えた後の走りでは通った。原因は調べていない。本 spec の変更とは関わりが無い（範囲外）。
+- full suite: left to /kiro-complete
