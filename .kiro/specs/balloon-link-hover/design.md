@@ -359,7 +359,7 @@ pub(super) fn step(world: &mut World, sights: Vec<LinkSight>, drag_ended: &HashS
 
 - ボタンが押されたままなだけでは `spent` にせず、放すまで時計を止める。前のリンクを押した指が上がる前に次の台詞が同じ所へ選択肢を出しても、その選択肢の 1 回は残る（2.1・2.9）。
 - `now_ms` は、滞在の在る席だけで、1 刻みに 1 回読む。
-- `window_hidden(窓)`（`crates/areka-input/src/lib.rs`）は、`WindowHidden` が在るか、`BalloonWindowMarker` の窓で `presenter().target_visible(balloon_target(スコープ))` が `Some(false)` なら真を返す。`\b[-1]` と自動で閉じる相は絵を隠すだけで、`WindowHidden` を付けず、当たりの行と `PointerState` も残すので、`WindowHidden` だけでは分からない。表示層に相手が居ない `None` は隠れていないと見なす。
+- `window_hidden(窓)`（`crates/areka-input/src/lib.rs`）は、`WindowHidden` が在るか、表示層が窓の絵を隠している（バルーンの窓は `balloon_target(スコープ)`、キャラクターの窓は `shell_target(スコープ)` の `target_visible` が `Some(false)`）なら真を返す。`\b[-1]` と自動で閉じる相は絵を隠すだけで、`WindowHidden` を付けず、当たりの行と `PointerState` も残すので、`WindowHidden` だけでは分からない。表示層に相手が居ない `None` は隠れていないと見なす。
 - 止まったと見なす時間は `MouseWiring.hover_ms` で、`OnMouseHover` と同じ。
 - 送れない場面では時計が `Paused` になり、終わった刻みから数え直す（2.10）。`entered` が偽なら数え直さない。メニューが開いている間に別のリンクが下へ来た場合がこれに当たり、2.5 に従う。
 - 期限が来たら、`spent` を真にしてから機会を始める。
@@ -436,7 +436,7 @@ pub(super) struct LinkSeen { client: (i64, i64), pressed: bool, spent: bool }
 | 記録の名前 | `shell_tooltip_*` | `link_tooltip_*` |
 
 - 新しい滞在の時計は `spent` が偽で始まる。リンクが替わると `spent` が偽になり、番は終わる。番の側で鍵を比べる必要は無い。
-- 窓が隠れたかは、`window_hidden(窓)` が真か、`CharWindowMarker` と `BalloonWindowMarker` のどちらも無いかで決める。キャラクターの窓での結果は今と同じである。見張りは表示の相より前に回るので、バルーンが隠れたことは次の刻みで分かる。
+- 窓が隠れたかは、`window_hidden(窓)` が真か、`CharWindowMarker` と `BalloonWindowMarker` のどちらも無いかで決める。キャラクターの窓では、`\s[-1]` で絵だけを隠したときも隠れたと見る（完了のときに足した。それまでは当たり判定のツールチップが残った）。見張りは表示の相より前に回るので、バルーンが隠れたことは次の刻みで分かる。
 - 消すきっかけの順（`end_cause`）は変えない。きっかけを答えより先に見るので、滞在が終わった後に届いた答えも行き先も出ない（4.3）。番を捨てると受け口も消え、後の滞在には使われない。
 
 ##### 文字の準備
