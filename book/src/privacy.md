@@ -4,7 +4,7 @@ areka が利用者の情報をどう扱うかを書いたページです。The E
 
 ## 最後に直した日と当てはまる版
 
-最後に直した日: 2026-12-28
+最後に直した日: 2027-01-01
 
 このポリシーは、zip・winget・Microsoft Store のどれで入れた areka にも当てはまります。入れ方で違う点は、その場所に書きます。
 
@@ -31,6 +31,7 @@ areka は、次の情報を利用者の PC のファイルに書きます。
 | --- | --- | --- |
 | 記憶 | 次の起動のために覚えておくこと。前回のゴースト、ゴーストの位置と大きさ、設定の値など | 消すまで |
 | 記録 | 動いている間に起きたこと。ゴーストの台詞、利用者が選んだ選択肢の文字、フォルダとファイルの場所、開いた URL と通信先の URL、メールのリンクの宛先と文、ゴーストのプログラムが記録に残すように頼んだ文など | 何も設定しなければ、今日を含めて 7 日分。それより古いファイルは、areka を起動したときと、動いている間に日付が変わったときに消される。areka を起動しなければ、消されずに残る。`--option readonly` を付けた起動でも消されない。日数は、右クリックメニューの「設定…」の「記録を残す日数」で変えられる。「設定…」の窓は、Windows App Runtime（Microsoft の部品）が入っている PC で開く |
+| スタートメニューのショートカット | **【0.4.5 から】** `areka.exe` の場所。zip か winget で入れた areka で、右クリックメニューの「スタートメニューに登録」を選んだときだけ書かれる | 同じ項目をもう一度選んでチェックを外すまで |
 | エラーの知らせ | areka の内部でエラーが起きたときの、areka の版・日時・エラーの文など | 消すまで |
 | 取り寄せたファイル | ゴーストの台本（話す内容と動きを書いた指示）に従って URL から取り寄せた、インストール用のファイル | インストールの後に消される。消せなかった物は、7 日を過ぎた後、次に取り寄せるときに消される |
 
@@ -96,7 +97,7 @@ This section is the English version of this page. It explains how areka handles 
 
 ### Last updated and covered versions
 
-Last updated: 2026-12-28
+Last updated: 2027-01-01
 
 This policy applies to areka whether you installed it from the zip file, with winget, or from the Microsoft Store. Where these differ, the difference is stated.
 
@@ -123,6 +124,7 @@ areka writes the following information to files on your PC.
 | --- | --- | --- |
 | Saved state | What areka remembers for the next start, such as the last ghost, the position and size of ghosts, and the values of settings | Until you delete it |
 | Log | What happened while areka was running, such as the lines ghosts spoke, the text of the choices you selected, locations of folders and files, URLs that were opened or contacted, the addresses and text of mail links, and text that a ghost's program asked areka to log | 7 days including today, unless you change it. Older files are deleted when areka starts, and when the date changes while it is running. If you do not start areka, they are not deleted and remain. A start with `--option readonly` does not delete them either. You can change the number of days with "記録を残す日数" (Days to keep logs) under "設定…" (Settings) in the right-click menu. The "設定…" window opens on a PC that has Windows App Runtime (a component from Microsoft) installed |
+| Start menu shortcut | **[Since 0.4.5]** The location of `areka.exe`. Written only when areka was installed from the zip file or with winget and you choose "スタートメニューに登録" (Add to Start menu) in the right-click menu | Until you choose the same item again and clear its check mark |
 | Error reports | When an internal error occurs in areka, the version of areka, the date and time, the error message, and similar details | Until you delete them |
 | Downloaded files | Installation files downloaded from a URL by following a ghost's script (instructions for what it says and does) | Deleted after installation. A file that could not be deleted is removed at the next such download once it is more than 7 days old |
 
