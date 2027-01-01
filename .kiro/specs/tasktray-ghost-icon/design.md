@@ -44,8 +44,8 @@
 - SSTP の要求の読み・宛先とレベルの決め方・断りの順（`sstp-receive`）。1.10 では、その決まりの上で命令 1 つをつなぐだけにする。
 
 ### Allowed Dependencies
-- `areka-runtime` → `areka-ghost`（`TalkRunner`）。
-- `areka`（本体）→ `areka-interface`（`ScriptCueSinks`）・`areka-ghost`（`BootCueSink`・`TalkMeta`）・`dola`・`areka-runtime`・`areka-session`・`areka-placement`（席の表）・`areka-sakura`（`talk_path`）・`areka-reactor`。
+- `areka-runtime` → `areka-talk`（`TalkRunner`）。
+- `areka`（本体）→ `areka-interface`（`ScriptCueSinks`）・`areka-ghost`（`BootCueSink`）・`areka-talk`（`TalkMeta`・`GhostPlace`）・`dola`・`areka-runtime`・`areka-session`・`areka-placement`（席の表）・`areka-sakura`（`talk_path`）・`areka-reactor`。
 - `areka-reactor` は areka のほかのクレートの型（席・ゴースト・台本）を知らない。渡すのはパスと読み手の関数だけ。
 - 依存のクレートを足さない。
 
@@ -144,24 +144,25 @@ crates/areka/tests/reactor_real_run/
 └── tray_script_run.rs        # 実機の確かめ（tray.rs から #[path] でつなぐ）
 ```
 
-### 直すファイル（行数は 2026-12-31 の実測）
-- `crates/areka-runtime/src/lib.rs`（821） — `pub mod tray_icon_cue;`。
-- `crates/areka-runtime/src/consumer_ledger.rs`（468） — 担当 `TrayIconSink`（正典の URL つき）と行 `("set", Some("tasktrayicon"), TrayIconSink)`。
-- `crates/areka-runtime/src/consumer_ledger_test_support.rs`（197） — 見本 1 行。
+### 直すファイル（行数は 2027-01-01 の実測・`main` の `d206c1c90`）
+- `crates/areka-runtime/src/lib.rs`（831） — `pub mod tray_icon_cue;`。
+- `crates/areka-runtime/src/consumer_ledger.rs`（472） — 担当 `TrayIconSink`（正典の URL つき）と行 `("set", Some("tasktrayicon"), TrayIconSink)`。
+- `crates/areka-runtime/src/consumer_ledger_test_support.rs`（234） — 見本 1 行。
 - `crates/areka-runtime/src/strict_judges_tests.rs`（244） — `set,tasktrayicon` に担当が在り、`set,trayicon` に無いこと。
 - `crates/areka-runtime/src/script_restriction_tests.rs` — 担当の種類を全部並べる分岐に、新しい担当を 1 行。
 - `crates/areka/src/seat_cues.rs`（279） — 汲まずに捨てる差し替えの合図の記録。
-- `crates/areka/src/seat_cues_test_support.rs`（71）・`seat_cues_tests.rs`（445） — 登録された受け口の数（3 → 4）と、足した線。
+- `crates/areka/src/seat_cues_test_support.rs`（86）・`seat_cues_tests.rs`（444） — 登録された受け口の数（3 → 4）と、足した線。
 - `crates/areka/src/reactor/mod.rs`（33） — 新しい 3 つの登録。
-- `crates/areka/src/reactor/seat_icons.rs`（142） — 組んだ元の値を `SeatIcon` に書き、送るのは `compose` の結果にする。断る理由の字は `IconUnusable` の側へ移す。
-- `crates/areka/src/reactor/icon_image.rs`（102）・`icon_image_tests.rs`（205） — `resolve_script` と断る理由 2 つ。
-- `crates/areka-reactor/src/reactor_thread/tray_picture.rs`（240）・`tray_picture_tests.rs`（319）・`reactor_thread/mod.rs`（595）・`lib.rs`（32） — `probe_icon` とその公開。
-- `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（323） — 受け口 13 → 14。
+- `crates/areka/src/reactor/seat_icons.rs`（142） — 組んだ元の値を `SeatIcon` に書き、送るのは `compose` の結果にする。断る理由の字は、今の `UnusablePicture` への変換をそのまま使う。
+- `crates/areka/src/reactor/icon_image.rs`（102）・`icon_image_tests.rs`（237） — `resolve_script` と断る理由 2 つ。
+- `crates/areka-reactor/src/reactor_thread/tray_picture.rs`（271）・`tray_picture_tests.rs`（327）・`reactor_thread/mod.rs`（674）・`lib.rs`（34） — `probe_icon` とその公開。
+- `crates/areka/src/body_register_consumer_ledger_tests.rs` — 受け口 13 → 14。担当外を記録する受け口の数 11 → 12（新しい受け口も `debug` を残すため）。
+- `crates/areka/src/body_register_order_tests.rs`・`body_register.rs` — `Input` の段の 1 つ目の組に、インストールの後の系を 1 つ足す（6 → 7）。`body_register.rs` は並びの説明だけを直す。
 - `crates/areka/tests/reactor_real_run/tray.rs`（802） — `tray_script_run.rs` をつなぐ 2 行だけ。`tray_restart.rs` は、立ち上げ直しと拡大率の道具の見える範囲だけを広げてよい。
 - `book/src/usage.md`・`book/src/authors.md`・`doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/sakura-script.toml` — 要件 9。`doc/ukadoc-coverage/report/` は道具（`ukadoc-survey` の `report`・`report-summary`）で作り直す。
 - `sstp-receive` が先に着地しているときだけ: `crates/areka-sstp/src/execute.rs`（`Command` の値）・`crates/areka/src/sstp/execute.rs`（`match` の腕）とその兄弟のテスト。
 
-`crates/areka/src/main.rs` と `body_register.rs` は直さない（登録は、`register_body` が今も呼ぶ `reactor::register` の中で行うため）。`areka-session` も直さない（`runtime_sinks` は、登録された受け口を数を問わずに並べるため）。`seat_icons_tests.rs` も直さず、今の動きが変わっていないことの確かめに使う（7.1）。どのファイルも 1,000 行を超えない。
+`crates/areka/src/main.rs` は直さず、`body_register.rs` の登録の呼び出しも変えない（登録は、`register_body` が今も呼ぶ `reactor::register` の中で行うため）。`areka-session` も直さない（`runtime_sinks` は、登録された受け口を数を問わずに並べるため）。`seat_icons_tests.rs` も直さず、今の動きが変わっていないことの確かめに使う（7.1）。どのファイルも 1,000 行を超えない。
 
 ## System Flows
 
@@ -405,6 +406,7 @@ pub(super) fn register(world: &mut World);
 - `("set", "tasktrayicon")` の組だけを拾い、ほかは `debug` で読み飛ばす。開けない荷物の `set` に警告を出すのは今までどおり `ZOrderCueSink` で、この受け口は `debug` だけにする。
 - `begin_talk` で `TalkMeta.runner` を控える。`Clone` を持たず、`clone_box` は控えを既定に戻す（`ReadmeCueSink` と同じ）。`bind_boot` は、受けた起動の鍵を送り口へ渡す（`WindowOpenCueSink` と同じ）。
 - 出どころ（`ScriptOrigin`）は見ない。
+- パラレルの流れ（`\![parallel]`）の中のタグは効かない。流れで当てる命令の一覧（`areka-sakura` の `APPLIED_COMMANDS`）に足さないので、組み立てが警告 `parallel_tag_discarded` を残して読み捨て、この受け口には届かない。
 - ファイル・World・OS には触らない。送り口が `Unsent::Closed` を返したら警告を残して台本を続ける。
 
 **SSTP の `SetTrayIcon`**（`sstp-receive` が先に着地しているときだけ・1.10）
@@ -457,10 +459,7 @@ pub(crate) enum IconUnusable {
     /// 合図に置き場が付いていない（台本の側だけが返す）。
     NoPlace { written: String },
 }
-impl IconUnusable {
-    /// 記録の欄 `file` と `reason` の値。
-    pub(crate) fn describe(&self) -> (String, String);
-}
+// 記録の欄 `file` と `reason` の値は、今の `From<IconUnusable> for UnusablePicture` に 2 つの理由を足して作る。
 
 /// 台本が指す絵を解く。`exists` は在るかどうかの問い合わせ（本番は `Path::exists`）。
 pub(crate) fn resolve_script(
@@ -570,7 +569,7 @@ fn drain(world: &mut World);
 /// 絵が読めるかの確かめを差し替えられる本体。
 fn drain_with(world: &mut World, probe: impl FnMut(&Path) -> Result<(), String>);
 ```
-- Trigger: `Input` 段・`dispatch_pointer_events` の後。`WakingSender` が次の刻みを起こす。窓も窓の表も読まないので、隠れている席でも同じに動く。
+- Trigger: `Input` 段の `InputSlot::BeforeChoiceDrain` の組で、`install::desk::drain` の後（組の最後）。本体の系は必ずどれかの組に入れ、前後を名前で決める今の決まりに従う。`WakingSender` が次の刻みを起こす。窓も窓の表も読まないので、隠れている席でも同じに動く。
 - 合図が無ければ、席にも土台にも触らずに戻る（7.6）。
 - 席ごとの手順: `FirstExit` が在れば `Exiting` で捨てる → 席の表 `GhostSeats` にセッションが無いか、席に `SeatIcon` が無ければ `GhostGone` で捨てる → `File` なら `resolve_script` と `probe` → `ScriptIcon::apply` → `changed` なら `send_current` と記録。
 - 解く段・確かめる段・当てる段は別の関数に分ける。確かめる時間が長すぎたときに、確かめる段だけを背景のスレッドへ移せるようにするためである（「Windows でしか測れない値」の W1）。
@@ -623,7 +622,7 @@ pub fn probe_icon(
 
 ## Testing Strategy
 
-代役は 3 つ使う。通知領域は今の `FakeTray`、絵が読めるかは `drain_with` に渡す関数、在るかどうかは `resolve_script` に渡す関数である。席の「ゴーストが居る」は `GhostSession::for_test` を `GhostSeats` に入れて作る。
+代役は 3 つ使う。通知領域は今の `FakeTray`、絵が読めるかは `drain_with` に渡す関数、在るかどうかは `resolve_script` に渡す関数である。席の「ゴーストが居る」は、`GhostSession::for_test` を `areka-session` の `test-support` の関数（`seat_for_test`・`seat_slot_for_test`、2 体のときは `seat_session`）で席に据えて作る。
 
 ### Unit Tests
 - `tray_icon_cue_tests.rs`: 読み分けの表の全行（1.3・3.4・3.8・4.1〜4.4・6.1〜6.6）。`raw_args` の形で `["tasktrayicon"]` と `["tasktrayicon",""]` が別の結果になること。`--interval=random,5` の `5` が文言にならないこと。
@@ -641,7 +640,7 @@ pub fn probe_icon(
 - セッションの居ない席に届いた合図が `ghost_gone` で捨てられ、アイコンが変わらないこと（3.5・5.3）。
 - 窓を持たない席で当たること（1.7）。合図の無い刻みで仕事が 0 であること（7.6）。
 - `sstp-receive` が先に着地しているとき: `SetTrayIcon` の合図の中身・204・400・420（1.10）。
-- 直しの要る今のテストは、受け口の数（登録された受け口 3 → 4・台帳のテスト 13 → 14）・担当を並べる分岐の 1 行だけである（8.6）。
+- 直しの要る今のテストは、受け口の数（登録された受け口 3 → 4・台帳のテスト 13 → 14・担当外を記録する受け口 11 → 12）・担当を並べる分岐の 1 行・`Input` の段の 1 つ目の組の並び（6 → 7）だけである（8.6）。数は 2027-01-01 のもので、先に着地した spec で変わっていれば、その数に 1 を足す。
 
 ### E2E（Windows 11 の実機・`tray_script_run.rs`）
 1. `.ico` と PNG で差し替え、文言を見る。空のファイル名と `--reset` で戻す。
@@ -676,8 +675,8 @@ W1 の 2 つの上限は、測る前に置いた目安で、根拠になる計�
 
 - `book/src/usage.md`（「通知領域のアイコン」の節）: 絵と文言の説明に「ゴーストの台本で替わることがある」を足し、「「areka/ゴーストの名前」と出ます」を「ふだんは」と分かる書き方に直す（9.1）。
 - `book/src/authors.md`（「通知領域のアイコンの絵」の節）: 台本で絵と文言を差し替える書き方・空のファイル名と `--reset` での戻し方・動く絵が動かないことを足す（9.1）。
-- `doc/compat-architecture.md`: 通知領域のアイコンの文言の行の近くに、差し替えの行を足す。書くのは、テキストの省略・断ったときに何も替えないこと・効いている期間・再生の指定・`--` で始まる字の扱い（9.2）。
-- 網羅台帳: 行の `status` は `degraded` にする（動くが、絵が動かない分だけ正典と違うため）。`owner` の登記は、この文書だけのウェーブでは行わず、実装のときに行う。値は、descript の `icon` の行と同じく、残りを持つ `tasktray-icon-animation` にする（9.3）。
+- `doc/compat-architecture.md`: 通知領域のアイコンの文言の行の近くに、差し替えの行を足す。書くのは、テキストの省略・断ったときに何も替えないこと・効いている期間・再生の指定・`--` で始まる字の扱い・パラレルの流れの中では効かないこと（9.2）。
+- 網羅台帳: 行の `status` は `degraded` にする（動くが、絵が動かない分だけ正典と違うため）。`owner` の登記は、この文書だけのウェーブでは行わず、実装のときに行う。値は、descript の `icon` の行と同じく、残りを持つ `tasktray-icon-animation` にする（9.3）。あわせて `doc/ukadoc-coverage/roadmap-draft.md` の `tasktray-icon-animation` の `owner_count` を 1 → 2 にし、`reason` の件数と中身も合わせる。
 
 ## 話し合いで決めたことと、残る危険
 
@@ -688,5 +687,10 @@ W1 の 2 つの上限は、測る前に置いた目安で、根拠になる計�
 3. **指定の大文字と小文字**（6 章）: 小文字ちょうどだけを再生の指定・`--reset` と見る。`--Reset` は知らない指定として断る。
 4. **余りの引数**: 差し替えを断らず、警告だけ残す。
 5. **読めるかの確かめ**: 主スレッドで始める。背景へ移すかは「W1 の判断の決まり」に従う。
+
+次は、2027-01-01 の実装前の確かめで開発者が承認した。
+
+6. **合図を汲む系の場所**: `Input` の段の 1 つ目の組の最後（インストールの後）に置く。ゴーストの切り替えの後に置く案は、利用者に見える結果が同じで、並びの指定だけが増えるので採らない。
+7. **パラレルの流れの中のタグ**: 効かないままにし、互換の記録に書く。効かせるには、流れ専用の受け口の列も直すことになる。
 
 ほかの危険: `consumer_ledger.rs`・`seat_cues.rs` とその数のテストは、受け口を足すほかの spec（`tasktray-balloon`・`tasktray-minimize` など）と重なる。後に着地する側が数を直す。
