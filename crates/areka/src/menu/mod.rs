@@ -24,6 +24,7 @@
 //! [`tray_open`]（通知領域のアイコンの右クリックからメニューを開く入口）・
 //! [`close_all_frame`]（「すべて終了」枠の供給関数）・
 //! [`os_notification_frame`]（「通知を受け取る」枠の供給関数）・
+//! [`start_menu_frame`]（「スタートメニューに登録」枠の供給関数）・
 //! [`thumbnail`]（指している行のサムネイル）。
 
 pub(crate) mod balloon_frame;
@@ -51,6 +52,7 @@ pub(crate) mod runtime_guide;
 pub(crate) mod settings_frame;
 pub(crate) mod shell_frame;
 pub(crate) mod shortcut;
+pub(crate) mod start_menu_frame;
 mod thumbnail;
 pub(crate) mod tray_open;
 pub(crate) mod trigger;
