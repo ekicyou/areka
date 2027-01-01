@@ -1278,6 +1278,7 @@ pub const WS_EX_LAYERED: i32 = 524288;
 pub const WS_EX_TOOLWINDOW: i32 = 128;
 pub const WS_EX_TOPMOST: i32 = 8;
 pub const WS_EX_TRANSPARENT: i32 = 32;
+pub const WS_MAXIMIZE: i32 = 16777216;
 pub const WS_OVERLAPPEDWINDOW: i32 = 13565952;
 pub const WS_POPUP: u32 = 2147483648;
 pub const WS_VISIBLE: i32 = 268435456;
