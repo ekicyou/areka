@@ -378,7 +378,7 @@ fn open_gate_runs_engine_inside_write_stage_with_label() {
         .expect("鍵")
         .take()
         .expect("run が取得口を呼んだ");
-    let ((), events) = capture(|| {
+    let (_, events) = capture(|| {
         waits.wait(WaitBudget {
             started: Instant::now(),
             limit: SPIN_WAIT,
@@ -436,7 +436,7 @@ fn gate_closed_while_making_fetch_skips_run_and_releases_gate() {
     assert_eq!(abandoned[0].field_str("label"), Some(label.as_str()));
 
     let waits = waits.lock().expect("鍵").take().expect("取得口を作った");
-    let ((), events) = capture(|| {
+    let (_, events) = capture(|| {
         waits.wait(WaitBudget {
             started: Instant::now(),
             limit: SPIN_WAIT,

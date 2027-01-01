@@ -154,12 +154,13 @@ pub fn begin_close(world: &mut World) -> ClosingWaits {
 }
 
 impl ClosingWaits {
-    /// 書いている最中の門だけを、`budget` の残りの時間だけ待つ。
+    /// 書いている最中の門だけを、`budget` の残りの時間だけ待ち、全部書き終えたかを返す。
     ///
     /// 期限は `budget.started + budget.limit`（今から数え直さない）。前の段と同じ出発点を渡せば、
     /// 合わせて上限を超えない。
-    pub fn wait(self, budget: WaitBudget) {
+    pub fn wait(self, budget: WaitBudget) -> bool {
         let deadline = budget.started + budget.limit;
+        let mut all_written = true;
         for work in self.0 {
             let waited_from = Instant::now();
             let mut s = work.gate.lock();
@@ -177,6 +178,7 @@ impl ClosingWaits {
             }
             let label = work.label.as_deref().unwrap_or("");
             if s.writing {
+                all_written = false;
                 tracing::warn!(
                     event = "exit_wait_timeout",
                     name = work.name,
@@ -193,6 +195,7 @@ impl ClosingWaits {
                 );
             }
         }
+        all_written
     }
 }
 

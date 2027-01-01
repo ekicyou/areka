@@ -350,6 +350,11 @@ pub fn wait_reaping(
         .map(|mut c| c.take_all_reaping())
         .unwrap_or_default();
     let waited = reaper.wait(budget);
+    if !waited.cut.is_empty() {
+        world
+            .get_resource_or_init::<SeatClosing>()
+            .note_reaping_cut();
+    }
     let unclean = waited
         .finished
         .iter()
@@ -368,6 +373,13 @@ pub fn wait_reaping(
         }
     }
     failed
+}
+
+/// 降ろし中の席の待ちを打ち切ったことがあるか（打ち切られた席は後から記憶を書きうる）。
+pub fn reaping_cut(world: &World) -> bool {
+    world
+        .get_resource::<SeatClosing>()
+        .is_some_and(SeatClosing::reaping_cut)
 }
 
 /// 「すべて終了」で隠れている席を降ろす: 終了のイベントは知らせるだけで、返事の台本は再生しない。

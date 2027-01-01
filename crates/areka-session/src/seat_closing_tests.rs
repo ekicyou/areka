@@ -321,3 +321,37 @@ fn the_app_is_closing_while_close_all_is_in_progress() {
     assert!(is_app_closing(&world));
     assert!(!world.contains_resource::<FirstExit>());
 }
+
+#[test]
+fn the_cut_answer_is_true_only_after_a_seat_wait_was_cut() {
+    let budget = |limit| areka_kanade::WaitBudget {
+        started: std::time::Instant::now(),
+        limit,
+    };
+    let roomy = std::time::Duration::from_secs(3600);
+    let mut world = World::new();
+    let gone = bare_seat(&mut world, "a");
+
+    wait_reaping(&mut world, budget(roomy));
+    assert!(!reaping_cut(&world), "待つ席が無い");
+
+    let mut reaper = SeatReaper::default();
+    reaper.reap_with(gone, "a".to_owned(), || Ok(()));
+    world.insert_non_send(reaper);
+    wait_reaping(&mut world, budget(roomy));
+    assert!(!reaping_cut(&world), "期限のうちに降ろし終えた");
+
+    let (release, blocked) = mpsc::channel::<()>();
+    let mut reaper = SeatReaper::default();
+    reaper.reap_with(gone, "a".to_owned(), move || {
+        let _ = blocked.recv();
+        Ok(())
+    });
+    world.insert_non_send(reaper);
+    wait_reaping(&mut world, budget(std::time::Duration::ZERO));
+    let _ = release.send(());
+    assert!(reaping_cut(&world), "打ち切った");
+
+    wait_reaping(&mut world, budget(roomy));
+    assert!(reaping_cut(&world), "後の空の待ちで忘れない");
+}

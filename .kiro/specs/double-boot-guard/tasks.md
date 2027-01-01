@@ -166,7 +166,7 @@
   - _Dispatch: standard — 探す順は設計にあり、今の呼び出しの入口へつなぐ_
   - _Requirements: 3.2, 3.3, 3.4, 3.5, 3.7, 10.2_
 
-- [ ] 3.4 終わりの待ちが、記憶を全部書き終えたかを答えるようにする
+- [x] 3.4 終わりの待ちが、記憶を全部書き終えたかを答えるようにする
   - 背景の仕事を待つ関数が、書き終えたら真、待ちきれなければ偽を返す。必ず使わせる印は付けず、今の呼び手はそのまま通す
   - 降ろし中の席の待ちを打ち切ったかを覚え、後から読めるようにする。今の待ちの答えの型は変えない
   - 試験: 書き終えたら真、待ちきれなければ偽。席の待ちを打ち切ったときだけ、打ち切りの答えが真になる
@@ -379,3 +379,4 @@
 - 3.1: 印 `SteadySeat` は `bind_seat_wiring` で外す（SHIORI だけの読み直しは `reseat_session` を通らない）。切り替えで前のゴーストを降ろしてから次を起こすまでの間は古い印が残るので、5.4 は `is_steady` だけでなく `call_blocked`（呼び手が切り替えの途中）も見る。「すべて終了」の後は交代モードが切と見え、`front_seat` が隠れた席を返しうるが、箱は閉じている。
 - 3.2: `sync_door` は席の状態を写すだけ。`quit_app` を通らずに `run()` が戻ると箱は開いたままなので、`ExitStarted` を受ける側は席の状態を見ずに必ず `shut()` する。門が 1 つも無いと `begin_close` は何もしないので、`let_go` の最後の `shut()` も要る。`boot_request_dropped` の「どこまで扱ったか」の欄は `progress`（箱の中のままなら `not_taken`）。窓口と `let_go` も同じ名前を使う。
 - 3.3: `call_blocked` は `front_seat` が `None` のとき偽なので、5.4 は `front_seat` を別に待つ。`Running`・`DisplaySwitched` は `call_blocked` が真でも答える。`not_found`・`closing`・`no_front_seat` は返すだけで、warn `boot_request_ghost_served` は 5.4 が残す。`serve_ghost_point` はパスをたどり並びを読むので、刻みごとに呼ばず、先に `call_blocked` を見る。届かないネットワークのパスでは UI スレッドが待つことがある。
+- 3.4: `ClosingWaits::wait` の真は「書いている途中の仕事が残っていない」の意味で、書き込みの成功までは答えない（失敗も終わりと数える）。`reaping_cut` は一度真になると戻らない。5.2 で決めること: OS のセッションの終了の `end_session_from` は自分の `closing.wait` の答えを捨てるので、そこで待ちきれなくても、後の `main` の待ちは門が無く真と答える。`shutdown_all_seats` の打ち切り（`shiori_cut`）も `reaping_cut` に入らない。

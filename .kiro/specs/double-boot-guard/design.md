@@ -165,6 +165,7 @@ crates/areka/tests/boot_handoff_real_run.rs    # 本物の areka を 2 つ起こ
 | `crates/areka-session/src/alert.rs`（558） | `AlertScene::BootUnanswered` と文 | 597 |
 | `crates/areka-session/src/exit_wait.rs`（200） | `ClosingWaits::wait` が、全部書き終えたかを `bool` で返す。`begin_close` が、門を閉じた後・知らせ `ExitStarted` を送る前に `sync_door` を呼ぶ 1 行 | 206 |
 | `crates/areka-session/src/seat_closing.rs`（596） | `whole_app_ending`・`sync_door` を呼ぶ 4 行・`wait_reaping` が打ち切った席の有無を `SeatClosing` に覚え、`reaping_cut(world) -> bool` で答える（`wait_reaping` の答えの型は変えない） | 629 |
+| `crates/areka-interface/src/seat_closing.rs` | `SeatClosing` に、席の待ちを打ち切ったかの欄と読み書きの関数を足す | +12 |
 | `crates/areka-session/src/ghost_switch_notice.rs` | `SteadySeat` を付ける 1 行 | +5 |
 | `crates/areka-session/src/write_failure.rs`（288） | `fatal` が `quit_app` の直後に `sync_door` を呼ぶ 1 行 | 289 |
 | `crates/areka-session/src/ghost_seats.rs` | `front_seat`（終わりかけを除いた先頭の席）・`is_steady`・`bind_seat_wiring` で `SteadySeat` を外す 1 行（SHIORI だけの読み直しは `reseat_session` を通らないので、どの道も通るここに置く） | +22 |
