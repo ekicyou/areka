@@ -137,7 +137,7 @@
   - _Dispatch: standard — スレッドと取っ手の寿命を 1 つにまとめる_
   - _Requirements: 1.1, 5.7, 5.8, 6.4, 6.6, 7.1, 7.2, 7.5, 8.1, 10.2_
 
-- [ ] 3. ゴーストの席の側（`areka-session`）
+- [x] 3. ゴーストの席の側（`areka-session`）
 - [x] 3.1 席ごとの「定常に入った」印と、先頭のゴーストの選び方を足す
   - 定常の知らせを受けた席に印を付け、その席でゴーストを起こし直すとき（切り替え・再読み込み）に外す。付けたときに次の刻みを起こす。上の層へ渡す知らせは足さない
   - 先頭のゴーストは、交代モードでは表示中の席だけ、そうでなければ最も先に起きた席とし、どちらも終わりかけの席を除く。今ある選び方の関数は変えない
@@ -176,7 +176,7 @@
   - _Dispatch: mechanical — 今ある待ちに答えを 2 つ足すだけで、形は設計が与える_
   - _Requirements: 6.6, 6.7_
 
-- [ ] 3.5 (P) 「動いている areka が答えない」の告知の場面を足す
+- [x] 3.5 (P) 「動いている areka が答えない」の告知の場面を足す
   - 今の告知の仕組みに場面を 1 つ足し、題名・本文・7 つの理由の文を `design.md` の「UnansweredAlert」のとおりにする
   - 頼みが受け取られたかもしれないときだけ、本文に 1 文を足す
   - 試験: 7 つの理由の文が設計と一致し、`AREKA_NO_ALERT` で抑えたときは画面を出さずに記録だけになる
@@ -380,3 +380,4 @@
 - 3.2: `sync_door` は席の状態を写すだけ。`quit_app` を通らずに `run()` が戻ると箱は開いたままなので、`ExitStarted` を受ける側は席の状態を見ずに必ず `shut()` する。門が 1 つも無いと `begin_close` は何もしないので、`let_go` の最後の `shut()` も要る。`boot_request_dropped` の「どこまで扱ったか」の欄は `progress`（箱の中のままなら `not_taken`）。窓口と `let_go` も同じ名前を使う。
 - 3.3: `call_blocked` は `front_seat` が `None` のとき偽なので、5.4 は `front_seat` を別に待つ。`Running`・`DisplaySwitched` は `call_blocked` が真でも答える。`not_found`・`closing`・`no_front_seat` は返すだけで、warn `boot_request_ghost_served` は 5.4 が残す。`serve_ghost_point` はパスをたどり並びを読むので、刻みごとに呼ばず、先に `call_blocked` を見る。届かないネットワークのパスでは UI スレッドが待つことがある。
 - 3.4: `ClosingWaits::wait` の真は「書いている途中の仕事が残っていない」の意味で、書き込みの成功までは答えない（失敗も終わりと数える）。`reaping_cut` は一度真になると戻らない。5.2 で決めること: OS のセッションの終了の `end_session_from` は自分の `closing.wait` の答えを捨てるので、そこで待ちきれなくても、後の `main` の待ちは門が無く真と答える。`shutdown_all_seats` の打ち切り（`shiori_cut`）も `reaping_cut` に入らない。
+- 3.5: 理由の文は `alert::unanswered_reason(&GaveUpWhy)` が作る。`Busy` と `Broken` は「答えなし」の文に数える。終了コード 1 と記録 `boot_guard_gave_up` は 5.3 の仕事。
