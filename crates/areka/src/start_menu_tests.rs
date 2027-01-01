@@ -146,3 +146,213 @@ fn panic_on_the_sta_thread_becomes_an_error() {
     assert!(result.is_err());
     assert_eq!(on_sta(|| Ok(7)).unwrap(), 7);
 }
+
+/// 起動オプション付きのショートカットを、利用者が作る物と同じ口で書く。
+fn write_link_with_arguments(path: &Path, exe: &Path, arguments: &str) {
+    on_sta(|| {
+        let link = shell_link()?;
+        let file: IPersistFile = link.cast()?;
+        let path = HSTRING::from(path);
+        // SAFETY: `link` と `file` は生きている口。渡す文字列は NUL で終わり、呼び出しの間ずっと生存する。
+        unsafe {
+            link.SetPath(&HSTRING::from(exe)).ok()?;
+            link.SetArguments(&HSTRING::from(arguments)).ok()?;
+            file.Save(Some(path.as_ptr()), false).ok()?;
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// `tmp` を置き場とし、その中の実在する `areka.exe` を今の exe とする。
+fn start_menu_in(tmp: &TempPath) -> StartMenuLink {
+    let exe = tmp.child("areka.exe");
+    std::fs::write(&exe, b"").unwrap();
+    StartMenuLink {
+        programs: tmp.path().to_path_buf(),
+        exe,
+    }
+}
+
+/// 無ければ「無い」、今の exe を指せば、その exe が消えた後も「今の exe」。
+#[test]
+fn state_tells_absent_and_the_current_exe() {
+    let tmp = TempPath::under_target("start-menu-state-ours");
+    let menu = start_menu_in(&tmp);
+    assert_eq!(menu.path(), tmp.child("areka.lnk"));
+    assert_eq!(menu.state().unwrap(), LinkState::Absent);
+
+    on_sta(|| write_link(&menu.path(), &menu.exe)).unwrap();
+    assert_eq!(menu.state().unwrap(), LinkState::Ours);
+    std::fs::remove_file(&menu.exe).unwrap();
+    assert_eq!(menu.state().unwrap(), LinkState::Ours);
+}
+
+/// 置き場のフォルダが無いのも「無い」で、フォルダは作られない。
+#[test]
+fn state_without_the_folder_is_absent() {
+    let tmp = TempPath::under_target("start-menu-state-no-folder");
+    let menu = StartMenuLink {
+        programs: tmp.child("missing"),
+        ..start_menu_in(&tmp)
+    };
+    assert_eq!(menu.state().unwrap(), LinkState::Absent);
+    assert!(!menu.programs.exists());
+}
+
+/// 別の場所の `areka.exe` は、在っても無くなっていても同じに見分ける。
+#[test]
+fn state_tells_another_areka_even_after_it_vanished() {
+    let tmp = TempPath::under_target("start-menu-state-other");
+    let menu = start_menu_in(&tmp);
+    let folder = tmp.child("old");
+    let other = folder.join("areka.exe");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(&other, b"").unwrap();
+    on_sta(|| write_link(&menu.path(), &other)).unwrap();
+    assert_eq!(menu.state().unwrap(), LinkState::OtherAreka);
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(menu.state().unwrap(), LinkState::OtherAreka);
+}
+
+/// 別の名前のファイルと、起動オプションの付いた今の exe は「ほかの物」。
+#[test]
+fn state_tells_foreign_links() {
+    let tmp = TempPath::under_target("start-menu-state-foreign");
+    let menu = start_menu_in(&tmp);
+    let other = tmp.child("other.exe");
+    std::fs::write(&other, b"").unwrap();
+    on_sta(|| write_link(&menu.path(), &other)).unwrap();
+    assert_eq!(menu.state().unwrap(), LinkState::Foreign);
+
+    write_link_with_arguments(&menu.path(), &menu.exe, "--ghost emo2");
+    assert_eq!(
+        on_sta(|| read_link(&menu.path())).unwrap(),
+        (menu.exe.clone(), "--ghost emo2".into())
+    );
+    assert_eq!(menu.state().unwrap(), LinkState::Foreign);
+}
+
+/// でたらめなバイトと、在るかどうかを調べられない置き場は失敗になる。
+#[test]
+fn state_of_an_unreadable_link_is_an_error() {
+    let tmp = TempPath::under_target("start-menu-state-broken");
+    let menu = start_menu_in(&tmp);
+    std::fs::write(menu.path(), b"not a shortcut").unwrap();
+    assert!(menu.state().is_err());
+
+    let unknown = StartMenuLink {
+        programs: "a\0b".into(),
+        ..menu
+    };
+    assert!(unknown.state().is_err());
+}
+
+/// 見分ける順は、起動オプション・今の exe・名前。綴りの大文字と小文字は区別しない。
+#[test]
+fn classify_compares_spelling_without_case() {
+    let exe = Path::new(r"Z:\none\Areka\areka.exe");
+    let renamed = Path::new(r"Z:\none\mascot.exe");
+    for (target, has_args, exe, expected) in [
+        (r"z:\NONE\areka\AREKA.EXE", false, exe, LinkState::Ours),
+        (r"z:\NONE\areka\AREKA.EXE", true, exe, LinkState::Foreign),
+        (r"Z:\none\MASCOT.exe", false, renamed, LinkState::Ours),
+        (r"Z:\old\AREKA.exe", false, exe, LinkState::OtherAreka),
+        (
+            r"\\server\share\areka.exe",
+            false,
+            exe,
+            LinkState::OtherAreka,
+        ),
+        (r"Z:\old\AREKA.exe", true, exe, LinkState::Foreign),
+        (r"Z:\none\Areka\areka2.exe", false, exe, LinkState::Foreign),
+        (r"Z:\areka.exe\other.exe", false, exe, LinkState::Foreign),
+    ] {
+        assert_eq!(
+            classify(target.as_ref(), has_args, exe),
+            expected,
+            "{target} {has_args}"
+        );
+    }
+}
+
+/// `place` の後の資源と、残った warn の理由。
+fn placed(
+    programs: io::Result<PathBuf>,
+    exe: Option<&Path>,
+) -> (Option<StartMenuLink>, Vec<String>) {
+    let mut world = World::new();
+    let ((), events) = log_capture_kit::capture(|| place(&mut world, programs, exe));
+    let reasons = events
+        .iter()
+        .filter(|e| e.level == tracing::Level::WARN)
+        .map(|e| {
+            assert_eq!(e.field_str("event"), Some("start_menu_unavailable"));
+            e.field("reason").unwrap().to_owned()
+        })
+        .collect();
+    (world.remove_resource(), reasons)
+}
+
+/// 置き場と exe の片方でも欠ければ、据えずに理由を 1 件だけ残す。
+#[test]
+fn place_needs_both_the_folder_and_the_exe() {
+    let programs = || Ok(PathBuf::from(r"Z:\none\Programs"));
+    let lost = || Err(io::Error::other("場所の試験の失敗"));
+    let exe = Path::new(r"Z:\none\areka.exe");
+
+    let (link, reasons) = placed(programs(), Some(exe));
+    let link = link.unwrap();
+    assert_eq!(link.programs, programs().unwrap());
+    assert_eq!(link.exe, exe);
+    assert!(reasons.is_empty(), "{reasons:?}");
+
+    for (programs, exe, why) in [
+        (lost(), Some(exe), "場所の試験の失敗"),
+        (programs(), None, "areka.exe"),
+        (lost(), None, "場所の試験の失敗"),
+    ] {
+        let (link, reasons) = placed(programs, exe);
+        assert!(link.is_none());
+        assert_eq!(reasons.len(), 1, "{reasons:?}");
+        assert!(reasons[0].contains(why), "{reasons:?}");
+    }
+}
+
+/// 別の綴りで起動した exe も、読み直したショートカットと一致する綴りで据わる。
+#[test]
+fn place_spells_the_exe_as_the_link_reads_back() {
+    let tmp = TempPath::under_target("start-menu-spelling");
+    let folder = tmp.child("LongFolderName");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("areka.exe"), b"").unwrap();
+    let started_as = tmp.child("LONGFOLDERNAME").join("AREKA.EXE");
+
+    let (menu, _) = placed(Ok(tmp.path().to_path_buf()), Some(&started_as));
+    let menu = menu.unwrap();
+    assert!(
+        menu.exe.ends_with(r"LongFolderName\areka.exe"),
+        "{:?}",
+        menu.exe
+    );
+    on_sta(|| write_link(&menu.path(), &menu.exe)).unwrap();
+    assert_eq!(on_sta(|| read_link(&menu.path())).unwrap().0, menu.exe);
+}
+
+/// `\\?\` はドライブと共有でだけ外れ、共有は `\\` で始まる形に戻る。
+#[test]
+fn verbatim_prefix_is_removed_for_drives_and_shares() {
+    for (path, expected) in [
+        (r"\\?\C:\work\areka.exe", Some(r"C:\work\areka.exe")),
+        (
+            r"\\?\UNC\srv\share\bin\areka.exe",
+            Some(r"\\srv\share\bin\areka.exe"),
+        ),
+        (r"\\?\Volume{0}\areka.exe", None),
+        (r"C:\work\areka.exe", None),
+    ] {
+        // `Path` の比べは綴りの違いを吸収するので、文字で比べる。
+        let plain = without_verbatim(path.as_ref()).map(PathBuf::into_os_string);
+        assert_eq!(plain, expected.map(OsString::from), "{path}");
+    }
+}

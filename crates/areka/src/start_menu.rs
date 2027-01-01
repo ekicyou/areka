@@ -1,13 +1,15 @@
 //! 利用者のスタートメニューに置くショートカットを読み書きし、置き場のフォルダを調べる。
 //!
 //! Shell の COM は STA を勧めているが UI スレッドは MTA なので、呼ぶたびに短命のスレッドを
-//! 1 本起こして待つ（[`on_sta`]）。この module の `unsafe` はこのファイルに閉じる。
+//! 1 本起こして待つ（[`on_sta`]）。本番の `unsafe` はこのファイルに閉じる。
 
 use std::ffi::OsString;
 use std::io;
 use std::os::windows::ffi::OsStringExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
+use areka_session::boot_config::exe_location;
+use bevy_ecs::prelude::*;
 use windows_core::{HSTRING, Interface, PWSTR};
 
 use crate::bindings::{
@@ -23,6 +25,113 @@ const TARGET_LEN: usize = 260;
 /// `.lnk` の見出しの `LinkFlags`（MS-SHLLINK）の最初のバイトの位置と、その中の起動オプション在りの印。
 const LINK_FLAGS_AT: usize = 20;
 const HAS_ARGUMENTS: u8 = 0x20;
+
+/// 利用者のスタートメニューの `areka.lnk` の置き場と、指させる exe。
+#[derive(Resource, Clone)]
+pub(crate) struct StartMenuLink {
+    pub programs: PathBuf,
+    pub exe: PathBuf,
+}
+
+/// `areka.lnk` の今の状態。読めないときは [`StartMenuLink::state`] が `Err` を返す。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LinkState {
+    /// 無い。
+    Absent,
+    /// 起動オプションなしで今の exe を指す。
+    Ours,
+    /// 起動オプションなしで別の場所の `areka.exe` を指す。
+    OtherAreka,
+    /// ほかの物。
+    Foreign,
+}
+
+/// 置き場と exe の場所を調べて World に据える。
+pub(crate) fn install(world: &mut World) {
+    place(world, programs_dir(), exe_location());
+}
+
+/// 両方そろえば据え、片方でも欠ければ理由を 1 件残して据えない。
+fn place(world: &mut World, programs: io::Result<PathBuf>, exe: Option<&Path>) {
+    let reason = match (programs, exe) {
+        (Ok(programs), Some(exe)) => {
+            let exe = as_link_spells(exe);
+            world.insert_resource(StartMenuLink { programs, exe });
+            return;
+        }
+        (Err(e), _) => format!("プログラムのフォルダの場所: {e}"),
+        (Ok(_), None) => "areka.exe の場所が分からない".to_owned(),
+    };
+    tracing::warn!(
+        event = "start_menu_unavailable",
+        reason = %reason,
+        "[start_menu] スタートメニューに登録できない"
+    );
+}
+
+/// ショートカットを読み直したときに返る綴りにそろえる。引けなければ元のまま。
+///
+/// 短い名前（`PROGRA~1`）のまま登録すると、`GetPath` が長い名前を返して今の exe と一致しない。
+fn as_link_spells(exe: &Path) -> PathBuf {
+    std::fs::canonicalize(exe)
+        .ok()
+        .and_then(|real| without_verbatim(&real))
+        .unwrap_or_else(|| exe.to_path_buf())
+}
+
+/// `canonicalize` が付ける `\\?\` を外す。共有の `\\?\UNC\` は `\\` に直し、ほかの形は `None`。
+fn without_verbatim(path: &Path) -> Option<PathBuf> {
+    let mut parts = path.components();
+    let Some(Component::Prefix(prefix)) = parts.next() else {
+        return None;
+    };
+    let mut head = OsString::new();
+    match prefix.kind() {
+        Prefix::VerbatimDisk(drive) => head.push(format!("{}:", drive as char)),
+        Prefix::VerbatimUNC(server, share) => {
+            for part in [r"\\".as_ref(), server, r"\".as_ref(), share] {
+                head.push(part);
+            }
+        }
+        _ => return None,
+    }
+    head.push(parts.as_path());
+    Some(head.into())
+}
+
+impl StartMenuLink {
+    /// ショートカットのパス。
+    pub(crate) fn path(&self) -> PathBuf {
+        self.programs.join("areka.lnk")
+    }
+
+    /// ショートカットの今の状態を読む。無いときはスレッドも COM も使わない。
+    pub(crate) fn state(&self) -> io::Result<LinkState> {
+        let path = self.path();
+        match std::fs::symlink_metadata(&path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(LinkState::Absent),
+            found => found?,
+        };
+        let (target, arguments) = on_sta(|| read_link(&path))?;
+        Ok(classify(&target, !arguments.is_empty(), &self.exe))
+    }
+}
+
+/// 綴りだけで見分け、指す先のファイルには触れない。
+fn classify(target: &Path, has_args: bool, exe: &Path) -> LinkState {
+    if has_args {
+        LinkState::Foreign
+    } else if target.as_os_str().eq_ignore_ascii_case(exe) {
+        LinkState::Ours
+    } else if target
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("areka.exe"))
+    {
+        LinkState::OtherAreka
+    } else {
+        LinkState::Foreign
+    }
+}
 
 /// 短命の STA スレッドで `work` を走らせて待つ。スレッドと COM の失敗も、中の panic も `Err` で返す。
 fn on_sta<T: Send>(work: impl FnOnce() -> io::Result<T> + Send) -> io::Result<T> {
