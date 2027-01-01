@@ -112,7 +112,7 @@
 | `Frontend` を使うほかのテスト（`receivers_follow_tests.rs`・`same_script_append_tests.rs`・`same_script_everywhere_tests.rs`） | 同上 | 回さない | 仕事は残る。文字の相（`run_text_phase`）を回さないので、装置は握らない見込み。要計測 |
 | `areka-input/src/link_press_balloon_tests.rs`（`Rig`・12 本） | `spawn_emo_text`（55 行） | 回さない | **残る見込み・要計測**（`gpu_balloon_world` が `present_frame` で描く。`balloon_test_support.rs:356`） |
 | `areka-input/src/balloon_choice_settle_tests.rs` の最後の 1 本 | `spawn_emo_text`（37 行） | 回さない | **残る見込み・要計測**（185 行で `gpu_balloon_world` へ渡して描く。設計の検証で見つけた） |
-| `areka-emo-text/src/actor_lookahead_tests.rs`（`Rig`）のうち、世界を `com_world()`（実 GPU）へ差し替えて `present_frame` で描く 3 ファイル: `actor_choice_marker_tests.rs`（9 本）・`actor_reveal_motion_margin_tests.rs`（12 本）・`actor_typeset_choice_tests.rs`（6 本） | `spawn_emo_text` | 台本の途中だけ。`Rig` と `Talk` が落ちた後は回さない | **残る見込み・要計測**。描かないテストも中に在る |
+| `areka-emo-text/src/actor_lookahead_tests.rs`（`Rig`）のうち、世界を `com_world()`（実 GPU）へ差し替えて `present_frame` で描く 3 ファイル: `actor_choice_marker_tests.rs`（9 本。`c2eb114ce` から、同じ `Scene` を使う子のファイル `actor_anchor_marker_tests.rs` と `actor_anchor_marker_pixels_tests.rs` が加わった）・`actor_reveal_motion_margin_tests.rs`（12 本）・`actor_typeset_choice_tests.rs`（6 本） | `spawn_emo_text` | 台本の途中だけ。`Rig` と `Talk` が落ちた後は回さない | **残る見込み・要計測**。描かないテストも中に在る |
 | `areka-emo-text/tests/attach_wiring_test.rs`・`draw_readback_test.rs`（2 本）・`typeset_drop_space_readback_test.rs`・`viewbox_scroll_test.rs` | `spawn_emo_text` | **`close()` の後に回す** | 残らない。途中で失敗したときだけ残る |
 
 `areka-emo-text` のほかの GPU のテストは、仕事を起こさずに `TextLayerRuntime` を直に使う。`actor_fade_tests.rs` と `actor_reveal_motion_tests.rs` は `Rig` も使うが、描くテストでは `Rig` でなく別の `TextLayerRuntime` を使う。どちらにもこの形の漏れは無い。

@@ -2,7 +2,7 @@
 
 計測の記号（M1〜M6）と手順は、`design.md` の「計測」の節に在る。記録は `verification/` に置く。使い捨てのテストと採取のスクリプトはコミットしない。
 
-- [ ] 1. 着地後の設計の確かめ直し
+- [x] 1. 着地後の設計の確かめ直し
   - `/kiro-impl` の進行役が自分で行う。下請けに出さない。ほかの全タスクは、このタスクの後に始める。
   - 最新の `main` を取り込む。`design.md` の「検証した時点の main のコミット」から後の変更と、設計が名指すファイルと関数を突き合わせる。
   - 行番号や件数のずれは、文書を直して進める。型や関数の形・処理の順・要件に響くずれが在れば、`/kiro-validate-design spine-gpu-device-release` を実行し、議題を開発者に示して止まる。
@@ -112,3 +112,5 @@
   - _Requirements: 6.1, 6.2, 6.3, 6.4_
 
 ## Implementation Notes
+
+- 1: `d206c1c90` から `c2eb114ce` まで（3 コミット。PR#943・#944・#945）を、設計が名指すファイルと関数に突き合わせた。型や関数の形・処理の順・要件に響くずれは無い。件数のずれが 1 つ在る。`actor_choice_marker_tests.rs` の `Scene` を使う子のテストのファイルが 2 つ増えた（`actor_anchor_marker_tests.rs`・`actor_anchor_marker_pixels_tests.rs`）。`Scene` の欄の順を直せば、2 つにも効く。`research.md` の 4 章の表を直した。
