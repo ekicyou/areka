@@ -539,7 +539,7 @@ Opus
 | `desktop-change-events`（**12-22 起票**・`/kiro-discovery`・検体 `claudia` の辞書から） | その他・区分 C | 画面の構成・機器の抜き差し・壁紙の変化を知らせる 5 つ（`OnDisplayChange`・`OnDisplayChangeEx`・`OnDeviceArrival`・`OnDeviceRemove`・`OnDesktopWallpaperChange`） | 26 タスク・実装を始められる | 版に縛らない | `system-property-values`・`os-state-events` | − |
 | `now-playing-events`（**12-22 起票**・`/kiro-discovery`・検体 `claudia` の辞書から） | その他・区分 C | 再生中の曲と動画を知らせる `OnMusicPlay`・`OnMusicPlayEx`・`OnVideoPlayEx` | 35 タスク・実装を始められる | 版に縛らない | なし | − |
 | `roadmap-tools`（**12-25 起票**・`/kiro-discovery`・小物ツールの聞き取りから） | その他・区分 A | 書いてある本数と実数の突き合わせ・表の行の書き換え・触るファイルの重なり | S | 版に縛らない | なし | − |
-| `full-test-speedup`（**12-27 起票**・`/kiro-discovery`） | その他・区分 A | 全体テストの所要を短くする。1 本ごとの所要を測る・負荷の低いテストを並べて走らせる・重いテストを軽くする・遅いテストを知らせる。確かめる中身と本数は減らさない | M（見立て・要件で決める） | 版に縛らない・`tools/test-all.ps1` | なし（`areka-test-parallel-flakes` の件を先に読む） | − |
+| `full-test-speedup`（**12-27 起票**・`/kiro-discovery`） | その他・区分 A | 全体テストの所要を短くする。1 本ごとの所要を測る・負荷の低いテストを並べて走らせる・重いテストを軽くする・遅いテストを知らせる・テストを流す時機を分ける（毎回／関係するときだけ／`/release` の前）。テストと確かめる中身は全部残す | M（見立て・要件で決める） | 版に縛らない・`tools/test-all.ps1` | なし（`areka-test-parallel-flakes` の件を先に読む） | − |
 | `alloc-talk-cage-flakes`（**12-26 起票**・`/kiro-discovery`・`real-run-parts` の完了の全体テストから） | バグ・区分 A | トークの前後で確保が残らないことを数える試験 `alloc_talk_*` が、まれに赤になる。区間の境をまたぐ確保と解放の持ち主を突き止めて直す | S | 版に縛らない | なし | − |
 | `spine-gpu-device-release`（**12-27 起票**・`/kiro-discovery`・`menu-thumbnail-preview` の完了の棚卸から） | バグ・区分 B | 背骨の足場 `SpineHarness` を使うテストが、足場を捨てた後も GPU の装置を放さない（1 本ごとに約 150 MB・終わりに最大 6.5 GB）。握っている物を突き止めて直し、本番の片付けでも残るかを確かめる | 調べの後に決める | 版に縛らない | なし | − |
 | `execute-http-tags`（**12-31 起票**・`/kiro-discovery`・ゴースト「梵鐘2.0」の辞書から） | その他・区分 C | 台本から HTTP で取得する `\![execute,http-get,…]` ほか `http-*` の 7 種と、完了・失敗のイベント。応答は `ghost/master/var` に保存する | M〜L（15〜25） | 版に縛らない・`consumer_ledger.rs` に行を足す spec と同じウェーブに置かない | なし | − |
@@ -2335,7 +2335,7 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 - [x] real-run-parts -- 実機の試験で使う小物の部品集を作り、最初の部品として、マウスとキーボードを奪う走りの間だけ画面の上端に出す「触らないで」の警告の帯を入れる（区分 A・版に縛らない・XS〜S）。Dependencies: none
 - [x] impl-check-tools -- 実装係とレビュー係の確かめの道具 3 つ（壊して赤を見て戻す・新しい警告だけ・赤のテストの回し直し）（区分 A・版に縛らない・S）。Dependencies: none
 - [ ] roadmap-tools -- ロードマップの道具 3 つ（本数の突き合わせ・表の行の書き換え・触るファイルの重なり）を作る（区分 A・版に縛らない・S）。Dependencies: none
-- [ ] full-test-speedup -- 全体テスト（`tools/test-all.ps1`）の遅いテストを調べ、並べ方と重いテストを直して所要を短くする（区分 A・版に縛らない）。Dependencies: none
+- [ ] full-test-speedup -- 全体テスト（`tools/test-all.ps1`）の遅いテストを調べ、流す時機と並べ方を分け、重いテストを直して所要を短くする（区分 A・版に縛らない）。Dependencies: none
 
 ### 選択欄を開いたときの時計のカーソル（2026-12-25 `/kiro-discovery` で起票）
 
