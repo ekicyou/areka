@@ -676,6 +676,16 @@ mod tests {
             Assert-Break 1 '*nothing was broken*no test ran*' ($addToSub + '-p', 'dep', '--', 'no_such_test')
             Assert-NotBroken
         }
+        'break compile before' = {
+            Write-DepTest '#[cfg(not(debug_assertions))] compile_error!("release");'
+            Assert-Break 1 '*nothing was broken*compile failed*' ($addToSub + '--release', '-p', 'dep')
+            Assert-NotBroken
+        }
+        'break abnormal before' = {
+            Write-DepTest 'std::process::exit(3)' '#[ignore]'
+            Assert-Break 1 '*nothing was broken*ended abnormally*' ($addToSub + '-p', 'dep', '--', '--include-ignored')
+            Assert-NotBroken
+        }
         'break compile'        = {
             Assert-Break 1 @('*failed: compile failed: error*', 'restored: * same as before') @(
                 '-Path', 'crates\dep\src\lib.rs', '-Find', 'a + b', '-Replace', '"a"', '--', '-p', 'dep')
