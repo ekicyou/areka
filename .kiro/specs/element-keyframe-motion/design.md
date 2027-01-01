@@ -53,10 +53,10 @@ areka-parsers ─→ areka-emo-atlas ─→ areka-emo-compose ─→ areka-emo-p
 ```
 
 - `areka-emo-compose` から `dola` への依存は在る（`keyframe-definition` が足した）。この設計は、そこへ `DolaRuntime` と頼みの型の利用を足すだけである。
-- `motion/` の中の向きは `issue → playback → layer → place → span → margin → ledger`。左の物だけを使える。
+- `motion/` の中の向きは `issue → playback → layer → place → span → margin → sight → ledger`。左の物だけを使える。
 - `motion/` は時計を読まない。時刻・種・1em・見えているかは引数で受ける。
 - `areka-emo-present` は dola に依存しないままにする。
-- `areka-runtime` の `frame/switch.rs`・`scope_add.rs`・`attach.rs` は変えない（台帳を捨てる所を置かない。理由は「主な決め」の 5）。
+- `areka-runtime` の `frame/scope_add.rs` は変えない。`frame/switch.rs` と `attach.rs` には台帳を捨てる所を置かず（理由は「主な決め」の 5）、`balloon_author_dpi` を書く 1 行だけを足す（「相」の 4）。
 - 前提: `keyframe-definition` のコードは `main` に在り、使う型の名前と形はこの設計と同じである。`AppliedKeyframe` の中身は `def()` と `options()` で読む。
 - `text-reveal-keyframe` と分け合う物: 値 1 つを重ねる関数 `stack`（`areka-emo-compose/src/keyframe/stack.rs`）。この spec が先に着くので、同 spec の設計の形のまま、この spec が作る。
 
@@ -125,7 +125,7 @@ graph TB
 | 2 | 相の置き場 | `osuwari_follow::publish_beside` の後、`run_text_scale_phase` の直前 | 表示の指令・差し替え・倍率・1em がこのフレームの値に決まった後で、箱の同期より前 | 取り出しの直後（時間つきの窓が同じ絵を出し直すと、値を 2 度求める） |
 | 3 | dola の使い方 | 動き 1 つに、同じ種の `DolaRuntime` を 1〜2 個。長さは（px, em, 割合）の成分のまま渡す | 見えている動きだけを刻める。基準が替わっても、相手ごとに違っても、再生し直さない | 1 つの実行系に全部入れる案（見えない動きが起こし続け、無作為の間が 2 つの変数で揃わない）。1em が替わるたびに作り直す案 |
 | 4 | A→B→A | 取り出しの相で、畳む前の列から数える | 指令の型を変えず、直すのは 1 か所 | seriko が番号を載せる案（テストを含めて 100 ファイルほど直す） |
-| 5 | 台帳を捨てる時 | `Arc<ShellKeyframes>` が前のフレームと同じ実体でなければ、そのスコープの台帳を作り直す | 読み込みのたびに新しい `Arc` ができる（`keyframe-definition` の決め）ので、定義の身元の `SetId` が別の読み込みと混ざらない。切り替えも読み直しも 1 つの比べで分かる。`switch.rs`（988 行）を触らない。ゴーストの切り替えは `RuntimeWiring` ごと消える | 差し替えの完了で消す案（新しい絵が先に出るので、完了を待つと 1 フレーム古い動きが残りうる） |
+| 5 | 台帳を捨てる時 | `Arc<ShellKeyframes>` が前のフレームと同じ実体でなければ、そのスコープの台帳を作り直す | 読み込みのたびに新しい `Arc` ができる（`keyframe-definition` の決め）ので、定義の身元の `SetId` が別の読み込みと混ざらない。切り替えも読み直しも 1 つの比べで分かる。`switch.rs`（988 行）に台帳を捨てる所を置かずに済む。ゴーストの切り替えは `RuntimeWiring` ごと消える | 差し替えの完了で消す案（新しい絵が先に出るので、完了を待つと 1 フレーム古い動きが残りうる） |
 | 6 | 余白の細かさ | サーフェスごとに「動いた絵を囲む矩形」を値の範囲から求め、外形からはみ出す幅の最大を採る | 要件 12.1・12.2。着せ替えの組み合わせは試さず、起こりうる絵を全部足す | 時刻を刻んで全部の姿を試す案（周期の違う動きの重なりを数え落とす） |
 | 7 | dola の直し | 点の間の値が変わらない区間（同じ値の 2 点・`steps()`・`linear()` の平らな所）の終わりを `At` で答える | 要件 13.1・13.8・決定 18 | `step-end` だけに絞る案（`steps(4)` の段の間も値は変わらないので、要件 13.1 に反する） |
 | 8 | `text-reveal-keyframe` の `KeyframeTrack`（経過だけから値を求める dola の口）を使うか | 使わない。重ねる関数 `stack` だけを分け合う | `KeyframeTrack` は、2 回以上回る動きの無作為の間を拒む（経過だけから決まらないため）。この spec では、揺れの間も分け合う動きの間も無作為で書ける（要件 1.2・9.4）。次に起きる時刻も答えない（要件 13.1・13.2）。式は dola の中で 1 つのままである。同 spec が 1 回の中の段階を求める関数を切り出し、2 つの口が同じ関数と `PointTrack` を呼ぶ | 無作為の間が在る動きだけ `DolaRuntime` にする案（再生の道が 2 つになり、起きる時刻を別に求める式も要る） |
@@ -169,6 +169,8 @@ crates/areka-emo-compose/src/
     ├── span_tests.rs           # (260)
     ├── margin.rs               # (280) サーフェスの表を 1 度ずつ歩き、シェルに要る余白を求める
     ├── margin_tests.rs         # (450)
+    ├── sight.rs                # 最後に描いた姿から、どれだけ変わって見えるかの見積もり（飛ばす時刻を決める）
+    ├── sight_tests.rs
     ├── ledger.rs               # (420) ShellMotions。始まり・引き継ぎ・捨てる・1 度だけの記録
     ├── ledger_tests.rs         # (600) 要件 1・5・7・10・15
     └── ledger_carry_tests.rs   # (500) 要件 8・9
@@ -181,8 +183,9 @@ crates/areka-runtime/src/
 ├── frame/drain_fold_tests.rs   # (180) 出直しの控え
 ├── frame/keyframe_motion.rs    # (260) 相
 ├── frame/keyframe_motion_tests.rs   # (450) 見えているか・起こす回数・1em
-├── frame_keyframe_motion_tests.rs   # (550) 台本の並びをフレームごとに見る（要件 11・17.3）
-└── frame_keyframe_motion_quiet_tests.rs # (300) 動きの無いシェルの起床・描き直し・確保の回数
+├── frame/keyframe_motion_frames_tests.rs # (550) 台本の並びをフレームごとに見る（要件 11・17.3）
+├── frame/keyframe_motion_quiet_tests.rs  # (300) 動きの無いシェルの起床・描き直し・確保の回数
+└── frame/keyframe_motion_*_tests.rs      # ほかに、題ごとの balloon・beside・count・hand・rest・skip・switch・wake
 crates/areka-runtime/examples/overflow-probe/
 └── motion.rs                   # (150) 最初のタスク。終わらない動きを毎フレーム当てる段
 .kiro/specs/element-keyframe-motion/verification/
@@ -204,7 +207,8 @@ crates/areka-runtime/examples/overflow-probe/
 | `areka-emo-present/src/presenter.rs`（255）・`target.rs`（272）・`hub.rs`（392）・`show.rs`（544） | 宣言と公開。欄 `shown_serial` と、その始めの値、表示が成り立った所で進める 3 行。`presenter/replace.rs` の `DetachedState` で番号を引き継ぐ | 550 以下 |
 | `areka-runtime/src/frame/drain_resnap.rs`（976） | `DrainFold`・`MAX_DRAIN_PER_FRAME`・`drain_present_commands` を `drain_fold.rs` へ移し、名前を引き直す | 907 |
 | `areka-runtime/src/frame.rs`（623） | 宣言・相の呼び出し・頭の順の説明 | 642 |
-| `areka-runtime/src/frame/wiring.rs`（475） | 欄 `keyframe_motion` 1 つ | 482 |
+| `areka-runtime/src/frame/wiring.rs`（475） | 欄 `keyframe_motion` と `balloon_author_dpi` | 482 |
+| `areka-runtime/src/frame/switch.rs`（988）・`attach.rs` | `balloon_author_dpi` を書く 1 行ずつ | 990 以下 |
 | `areka-runtime/src/frame/phase_cost.rs`（151）・`phase_cost_tests.rs`（164） | 相の名前 `keyframe_motion` を足し、23 を 24 にする | 同じ |
 | `areka-runtime/src/frame/scale_text.rs`（404） | `arm_wake_at` を `pub(super)` にする | 同じ |
 | `areka-runtime/src/lib.rs`（821） | テストの宣言。`entropy_seed` を `pub(crate)` にする | 831 |
@@ -707,7 +711,7 @@ impl EmoPresenter {
 #### 相（`frame/keyframe_motion.rs`）
 
 ```rust
-pub(super) struct KeyframeMotionPhase { motions: ShellMotions, issues: Vec<MotionIssue>, scopes: Vec<u32> }
+pub(super) struct KeyframeMotionPhase { motions: ShellMotions, issues: Vec<MotionIssue>, scopes: Vec<u32>, device: Option<Tick> }
 
 pub(super) fn run_keyframe_motion_phase(
     wiring: &mut RuntimeWiring,
@@ -724,7 +728,7 @@ pub(super) fn run_keyframe_motion_phase(
 5. `motion_subject` が無いスコープでは `margin` を呼ばない（渡せなかったことを台帳は知らない）。`margin` が値を返せば `set_target_overflow` へ渡す。見えていない間も行う。
 6. `advance` が値を返せば `set_target_looks` へ渡す。`Err` なら `looks_failed` を呼ぶ。描けない間は起こさず、次に相が走ったときに渡し直す（失敗の記録は口が残している）。計画の無いまま渡し、口が描いて計画が戻ったフレームでは、次のフレームを 1 度だけ頼む（そのフレームで替わったサーフェスの動きを始めるため）。値が画面と同じで口が描かなければ計画は戻らないので、頼まない（頼むと毎フレーム起き続ける）。
 7. 返った記録を、上の「issue」の強さで残す。
-8. 全部のスコープの `next` をまとめ（`set_target_looks` が `Err` を返したスコープは数えない）、`EveryFrame` なら `wake`、`At(t)` なら `arm_wake_at(t, now)`、`Never` なら何もしない。
+8. スコープごとに `next` を見て（`set_target_looks` が `Err` を返したスコープは頼まない）、`EveryFrame` なら `wake`、`At(t)` なら `arm_wake_at(t, now)`、`Never` なら何もしない。
 
 隠す印 `WindowHidden` は、交代の進行役が `frame_system` より前に付け外しし（`ghost_swap/director.rs`）、窓を出すのは後の `UISetup` である。そのため、印が外れたフレームの相で渡した値は、窓が出るより先に絵に載る（要件 10.4）。最小化から戻るときは OS が先に窓を出すので、戻った知らせが起こすフレームから今の値になる。同じ印を外すほかの所も、この相より前に回ることをコードで確かめた。入れ替えの入り切りはメニューから `Input` の段で動き（`areka/src/menu/mod.rs`）、スコープを足すのは同じ相の並びの頭で、席を据えるときはまだ何も出していない。
 
@@ -761,9 +765,9 @@ pub(super) fn run_keyframe_motion_phase(
 
 **フレーム**（`areka-runtime`）
 - `drain_fold_tests`: A → B → A・A → `Hide` → A・間にほかの指令・同じ番号の再指定・2 つの対象（8.5, 8.9, 10.2）。
-- `frame_keyframe_motion_tests`: `\s` と動きを同じフレームに重ねる並び・`alpha` が 0% で始まる動きの最初のフレーム・シェルの切り替え・`\b` で 1em が変わらないことを、フレームごとの `Looks` と余白で見る（3.3, 10.4, 10.5, 11.1, 11.2, 11.4, 12.2, 17.3）。
+- `keyframe_motion_frames_tests`: `\s` と動きを同じフレームに重ねる並び・`alpha` が 0% で始まる動きの最初のフレーム・シェルの切り替え・`\b` で 1em が変わらないことを、フレームごとの `Looks` と余白で見る（3.3, 10.4, 10.5, 11.1, 11.2, 11.4, 12.2, 17.3）。
 - `keyframe_motion_tests`: `Covered`・`Gone` で口を呼ばない、止まっている間の起床 0 回・描き直し 0 回、`At` の預け直し、2 つのスコープの片方だけが描き直される、計画を組み直さない（10.1〜10.3, 13.1〜13.5, 17.6）。
-- `frame_keyframe_motion_quiet_tests`: 動きの無いシェル・定義だけのシェル・`--name` だけのシェルで、起床・描き直し・確保の回数と記録と画素が、相の無いときと同じ（16.1〜16.4, 17.6）。
+- `keyframe_motion_quiet_tests`: 動きの無いシェル・定義だけのシェル・`--name` だけのシェルで、起床・描き直し・確保の回数と記録と画素が、相の無いときと同じ（16.1〜16.4, 17.6）。
 - 今の `frame_overflow_parity_tests` の並びに、動きの在るシェルで `\![move]`・位置の記憶・箱の位置が変わらない確かめを足す（6.5〜6.7, 14.1, 14.2）。
 
 **実機**（`verification/README.md` に結果を書く。行えない項目は「確かめていない」と書く）
