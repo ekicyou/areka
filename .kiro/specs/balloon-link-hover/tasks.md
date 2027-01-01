@@ -107,7 +107,7 @@
   - _Requirements: 4.6, 4.7, 4.8, 6.1_
 
 - [ ] 4. 実機の確かめ
-- [ ] 4.1 リンクのツールチップの実機の走りを作る
+- [x] 4.1 リンクのツールチップの実機の走りを作る
   - 今あるツールチップの走りと同じ作りで、`gui_tooltip_link_hover_` で始まる `#[ignore]` のテストを足し、`doc/testing.md` に回し方を書く。今の 2 項の本数と、`gui_tooltip_` で絞ったときに回る範囲も直す
   - 測る点は `design.md` の「実機」に並ぶ全部とする。カーソルは、リンクへ入った後にもう 1 px 動かす。y が負の画面が無いときは「測れない」と残す
   - 完了: 走りが組み上がり、測れる点と測れない点が記録の頭に出る作りになっている。ふだんの `cargo test` では動かない
@@ -151,3 +151,4 @@
 - 3.1: tick の起こしを預けるファイルを足したら、`crates/areka/src/tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS` へ 1 行足す。入力のクレートのテストでは見つからないので、後のタスクも `cargo test -p areka --bin areka -- --skip talk_alloc --skip alloc_talk` を最後に 1 回回す。確保のテストと全体テストは `/kiro-complete` に任せる。
 - 3.2: `link_hover_tests.rs` は 938 行ある。後のタスクのテストは別の兄弟のファイルへ置く。`step` の `drag_ended` は、`char_watch` が集めた `&HashSet<Entity>` をそのまま受け取る形にし、`design.md` も合わせた。
 - 3.4: `TurnTarget::Link` の `references` は付随する引数だけを持つ（題は入れない）。リンクの番のテストは `tooltip_turn_link_tests.rs`（`link_hover::tests` の子）にある。3.6 では、2 つの窓に同じ刻みに `PointerState` が在り、片方がリンクの番の窓である場面も 1 つ固定する。
+- 4.1: 実機の走りは `unmeasured` では落ちない。合否は緑かどうかでなく、`target\reactor-link-hover\` の記録を読んで決める（`\v` の前の 8 秒が足りないと `unmeasured(raised_before_it_opened)` になる）。
