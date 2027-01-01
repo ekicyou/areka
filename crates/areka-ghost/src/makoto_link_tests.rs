@@ -1,9 +1,9 @@
 //! DLL 1 本の状態（先に書いた側が決める）・終わらせる手の置き場・接続のスレッド・偽の相手のテスト。
 
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{TryRecvError, channel};
 use std::sync::{Arc, Barrier};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use areka_shiori_client::{Charset, CharsetNegotiator};
 use log_capture_kit::CapturedEvent;
@@ -161,9 +161,7 @@ fn a_gone_link_is_forgotten_and_its_old_cells_still_answer() {
     assert_eq!(old.state(), Gone, "a new link must not reuse the place");
 }
 
-#[test]
-fn a_lock_poisoned_by_a_panicking_holder_stays_usable() {
-    let cell = cell();
+fn poison(cell: &LinkCell) {
     let board = Arc::clone(&cell.board);
     let holder = thread::spawn(move || {
         let _held = board.links.lock().expect("first holder");
@@ -171,11 +169,48 @@ fn a_lock_poisoned_by_a_panicking_holder_stays_usable() {
     });
     assert!(holder.join().is_err());
     assert!(cell.board.links.is_poisoned());
+}
+
+#[test]
+fn a_lock_poisoned_by_a_panicking_holder_stays_usable() {
+    let cell = cell();
+    poison(&cell);
 
     assert_eq!(cell.state(), Loading);
     assert!(cell.kill_slot().install(no_op_kill()).is_ok());
     assert!(cell.write(Ready).is_ok());
     assert_eq!(cell.state(), Ready);
+}
+
+#[test]
+fn waiting_on_a_poisoned_lock_ends_only_at_the_deadline_or_when_gone() {
+    let cell = cell();
+    poison(&cell);
+    let other = cell.board.add();
+    let ending = cell.clone();
+    let (stop, stopped) = channel::<()>();
+    let waker = thread::spawn(move || {
+        while stopped.try_recv() == Err(TryRecvError::Empty) {
+            let _ = other.write(Ready).or_else(|_| other.write(Calling));
+            thread::yield_now();
+        }
+        assert!(ending.write(Gone).is_ok());
+    });
+
+    let until = Instant::now() + Duration::from_millis(50);
+    cell.wait_gone(until);
+    assert!(
+        Instant::now() >= until,
+        "another link's write ended the wait"
+    );
+    assert_eq!(cell.state(), Loading);
+
+    drop(stop);
+    let until = Instant::now() + LIMIT;
+    cell.wait_gone(until);
+    assert_eq!(cell.state(), Gone);
+    assert!(Instant::now() < until, "the end did not end the wait");
+    waker.join().expect("waker");
 }
 
 #[test]

@@ -1,9 +1,10 @@
 //! MAKOTO の DLL 1 本を受け持つスレッドと、その状態、外から終わらせる手の置き場。
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use areka_actor::spawn_actor;
 use areka_shiori_client::CharsetNegotiator;
@@ -119,6 +120,13 @@ pub(crate) struct LinkCell {
     id: u64,
 }
 
+/// 番号だけを書く。状態を読むと鍵を取るので、鍵を持ったまま書式化すると止まる。
+impl fmt::Debug for LinkCell {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("LinkCell").field(&self.id).finish()
+    }
+}
+
 impl LinkCell {
     /// 今の状態。
     pub(crate) fn state(&self) -> LinkState {
@@ -178,6 +186,23 @@ impl LinkCell {
                 .board
                 .changed
                 .wait(links)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+
+    /// DLL が [`LinkState::Gone`] になるのを、`until` まで待つ。
+    pub(crate) fn wait_gone(&self, until: Instant) {
+        let mut links = self.board.lock();
+        while links.state(self.id) != LinkState::Gone {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            // `wait_timeout_while` は、鍵を持ったまま panic した持ち手がいると、最初の知らせで戻る。
+            (links, _) = self
+                .board
+                .changed
+                .wait_timeout(links, left)
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
         }
     }

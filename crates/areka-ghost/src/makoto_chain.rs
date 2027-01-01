@@ -2,10 +2,11 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
 
 use areka_kanade::shiori::real::IDLE_INTERVAL;
 
-use crate::makoto_link::{Link, LinkBoard, spawn_link};
+use crate::makoto_link::{Link, LinkBoard, LinkCell, spawn_link};
 use crate::makoto_wiring::{LinkPlan, MakotoLimits, MakotoSide};
 
 /// 片側ずつの DLL。写しは同じ DLL を指し、最後の写しが落ちると DLL が降りる。
@@ -56,7 +57,9 @@ impl MakotoHost {
         script
     }
 
-    /// 片側へ DLL を入れ、読み込みを始める。待たずに戻る。
+    /// 片側の中身を入れ替え、前の中身の降ろしを始める。待たずに戻る。
+    ///
+    /// 翻訳の最中の台詞は前の中身のまま終え、前の DLL はその後で降りる。次の台詞から新しい中身を使う。
     ///
     /// # Errors
     /// 片付けに入った後は断る。片付けの手がまだ無いので、今は返さない。
@@ -65,19 +68,20 @@ impl MakotoHost {
         side: MakotoSide,
         plans: Vec<LinkPlan>,
     ) -> Result<RetiredLinks, TeardownBegun> {
+        let mut sides = self.lock_sides();
         let links = plans
             .into_iter()
             .map(|plan| spawn_link(&self.board, plan, IDLE_INTERVAL))
             .collect();
-        let mut sides = self.lock_sides();
         let place = match side {
             MakotoSide::Ghost => &mut sides.ghost,
             MakotoSide::Shell => &mut sides.shell,
         };
         let retired = std::mem::replace(place, links);
         drop(sides);
-        drop(retired);
-        Ok(RetiredLinks {})
+        Ok(RetiredLinks {
+            cells: retired.iter().map(|link| link.cell.clone()).collect(),
+        })
     }
 
     /// 持ち手が panic しても中身は送り端の並びなので、そのまま使い続ける。
@@ -90,7 +94,19 @@ impl MakotoHost {
 
 /// 入れ替えで外した DLL。落としても降ろしは続く。
 #[derive(Debug)]
-pub struct RetiredLinks {}
+pub struct RetiredLinks {
+    /// 仕事の送り端は持たない。持つと、待っている間に DLL が降りない。
+    cells: Vec<LinkCell>,
+}
+
+impl RetiredLinks {
+    /// 外した DLL が全部終わるのを、`until` まで待つ。間に合わなかった DLL も終わらせず、降ろしを続けさせる。
+    pub fn wait(self, until: Instant) {
+        for cell in &self.cells {
+            cell.wait_gone(until);
+        }
+    }
+}
 
 /// 片付けに入った後なので、鎖を入れ替えられない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

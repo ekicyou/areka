@@ -1,4 +1,4 @@
-//! 鎖の順序・途中の失敗・空の台詞・0 本・読み込みを待つこと・鎖を落としたときのテスト。
+//! 鎖の順序・途中の失敗・空の台詞・0 本・読み込みを待つこと・入れ替え・鎖を落としたときのテスト。
 
 use std::thread;
 use std::time::Duration;
@@ -6,6 +6,7 @@ use std::time::Duration;
 use areka_shiori_client::{Charset, CharsetNegotiator};
 
 use super::*;
+use crate::makoto_link::LinkState::{Gone, Loading, Unloading};
 use crate::makoto_peer::ExchangeFailure;
 use crate::makoto_test_support::{FakeCall, FakeDll};
 use crate::makoto_wiring::MakotoSide::{Ghost, Shell};
@@ -42,7 +43,12 @@ fn answering(reply: Result<&'static str, ExchangeFailure>) -> FakeDll {
     FakeDll::new(move |_| reply.clone().map(|text| text.as_bytes().to_vec()))
 }
 
-fn fill(host: &Arc<MakotoHost>, side: MakotoSide, first_order: usize, dlls: &[&FakeDll]) {
+fn fill(
+    host: &Arc<MakotoHost>,
+    side: MakotoSide,
+    first_order: usize,
+    dlls: &[&FakeDll],
+) -> RetiredLinks {
     let plans = (first_order..)
         .zip(dlls)
         .map(|(order, dll)| LinkPlan {
@@ -56,7 +62,7 @@ fn fill(host: &Arc<MakotoHost>, side: MakotoSide, first_order: usize, dlls: &[&F
             connect: dll.connector(),
         })
         .collect();
-    host.swap(side, plans).expect("not torn down");
+    host.swap(side, plans).expect("not torn down")
 }
 
 fn translate(host: &Arc<MakotoHost>, script: &'static str) -> String {
@@ -183,4 +189,90 @@ fn every_dll_is_told_the_source_and_unloads_when_the_chain_is_dropped() {
         .collect();
     told.sort();
     assert_eq!(told, [["ghost", "OnBoot"], ["shell", "OnBoot"]]);
+}
+
+#[test]
+fn a_swap_returns_at_once_and_the_next_script_uses_the_new_dlls_on_that_side_only() {
+    let [a, b, c, d] = ["A", "B", "C", "D"].map(appending);
+    let host = host();
+    fill(&host, Ghost, 1, &[&a]);
+    fill(&host, Shell, 2, &[&b]);
+    assert_eq!(translate(&host, "x"), "xAB");
+
+    a.hang_at(FakeCall::Unload);
+    c.hang_at(FakeCall::Load);
+    let retired = fill(&host, Ghost, 1, &[&c]);
+    a.wait_hanging();
+    c.wait_hanging();
+    assert_ne!(retired.cells[0].state(), Gone);
+    drop(retired);
+    let releasing = thread::spawn(move || c.release());
+    assert_eq!(translate(&host, "y"), "yCB");
+    releasing.join().expect("released");
+    a.release();
+
+    fill(&host, Shell, 2, &[&d]).wait(Instant::now() + LIMIT);
+    assert_eq!(translate(&host, "z"), "zCD");
+    fill(&host, Ghost, 1, &[]).wait(Instant::now() + LIMIT);
+    assert_eq!(translate(&host, "w"), "wD");
+    for (dll, calls) in [(a, 1), (b, 2)] {
+        assert_eq!(dll.count(FakeCall::Exchange), calls);
+        assert_eq!(dll.count(FakeCall::Unload), 1);
+    }
+}
+
+#[test]
+fn a_script_in_flight_finishes_on_the_dlls_it_started_with() {
+    let [a, b, c, d, e] = ["A", "B", "C", "D", "E"].map(appending);
+    let host = host();
+    fill(&host, Ghost, 1, &[&a, &b]);
+    fill(&host, Shell, 3, &[&c]);
+    a.hang_at(FakeCall::Exchange);
+    let in_flight = thread::spawn({
+        let host = Arc::clone(&host);
+        move || translate(&host, "x")
+    });
+    a.wait_hanging();
+    let retired = [fill(&host, Ghost, 1, &[&d]), fill(&host, Shell, 2, &[&e])];
+    a.release();
+    assert_eq!(in_flight.join().expect("translated"), "xABC");
+    for side in retired {
+        side.wait(Instant::now() + LIMIT);
+    }
+    for dll in [a, b, c] {
+        assert_eq!(dll.count(FakeCall::Unload), 1);
+    }
+    assert_eq!(translate(&host, "y"), "yDE");
+}
+
+#[test]
+fn waiting_for_the_removed_dlls_ends_when_all_are_gone_or_at_the_deadline() {
+    for (stuck_at, left) in [(FakeCall::Load, Loading), (FakeCall::Drop, Unloading)] {
+        let (quick, slow) = (appending("A"), appending("B"));
+        slow.hang_at(stuck_at);
+        let host = host();
+        fill(&host, Ghost, 1, &[&quick, &slow]);
+        let retired = fill(&host, Ghost, 1, &[]);
+        let cells = retired.cells.clone();
+        slow.wait_hanging();
+        cells[0].wait_gone(Instant::now() + LIMIT);
+        assert_eq!(cells[0].state(), Gone);
+
+        let wait_until = |until| {
+            let retired = RetiredLinks {
+                cells: cells.clone(),
+            };
+            run_bounded("wait", LIMIT / 2, move || retired.wait(until));
+        };
+        wait_until(Instant::now());
+        let until = Instant::now() + Duration::from_millis(50);
+        wait_until(until);
+        assert!(Instant::now() >= until, "did not wait for {retired:?}");
+        assert_eq!(cells[1].state(), left);
+        assert_eq!(slow.count(FakeCall::Kill), 0);
+
+        slow.release();
+        retired.wait(Instant::now() + LIMIT);
+        assert!(cells.iter().all(|cell| cell.state() == Gone));
+    }
 }
