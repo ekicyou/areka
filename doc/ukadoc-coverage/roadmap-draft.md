@@ -647,7 +647,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 94
+count = 95
 snapshot_on = "2027-01-01"
 ```
 
@@ -1348,6 +1348,13 @@ stage = "B"
 bundle = "インストール"
 owner_count = 1
 wave = "C56-㉕"
+
+[[spec]]
+name = "balloon-link-hover"
+stage = "A"
+bundle = "会話"
+owner_count = 3
+wave = "C56-⑩"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの
@@ -1360,7 +1367,7 @@ spec 台帳で、この表はそれを写した写真である。
 
 | 順位 | 束 | 候補 spec 名の案 | 依存する既存 spec | 波の案 |
 | ---: | --- | --- | --- | --- |
-| 1 | 会話 | `areka-P0-talk-script-canon` | `areka-P0-balloon-lifecycle-events`（C4-⑩・3 件）／`balloon-break-position`（C52-⑥・1 件）／`sakura-time-directives`（W16・4 件）／`balloon-canon-residue`（W14・1 件）／`areka-P0-anchor-tag-canon`（C5-①・3 件）／`sakura-time-critical`（C4 の候補・1 件）／`areka-P0-kero-balloon`（完了・2 件）／`areka-P0-cursor-tag-canon`（完了・1 件）／`areka-P0-choice-timeout-directive`（C1-②・1 件）／`areka-P0-choice-script-prefix`（C4-⑭・1 件） | 第 1 波（先頭ウェーブ） |
+| 1 | 会話 | `areka-P0-talk-script-canon` | `areka-P0-balloon-lifecycle-events`（C4-⑩・3 件）／`balloon-break-position`（C52-⑥・1 件）／`sakura-time-directives`（W16・4 件）／`balloon-canon-residue`（W14・1 件）／`areka-P0-anchor-tag-canon`（C5-①・3 件）／`sakura-time-critical`（C4 の候補・1 件）／`areka-P0-kero-balloon`（完了・2 件）／`areka-P0-cursor-tag-canon`（完了・1 件）／`areka-P0-choice-timeout-directive`（C1-②・1 件）／`areka-P0-choice-script-prefix`（C4-⑭・1 件）／`balloon-link-hover`（C56-⑩・3 件） | 第 1 波（先頭ウェーブ） |
 | 2 | 窓の配置と重なり | `areka-P0-window-placement-canon` | `currentghost-property-tree`（W15・2 件）／`surfaces-basepos`（W13 任意／W14・2 件）／`sakura-time-directives`（W16・1 件）／`areka-P0-move-canon`（v0.0.3・3 件）／`areka-P0-window-link-directives`（完了・7 件）／`zorder-property`（W15・1 件）／`areka-P0-scope-zorder-pinning`（完了・3 件）／`areka-P0-windowposition-limit`（完了・3 件）／`areka-P0-balloon-offset-dpi`（完了・2 件）／`areka-P0-sylphya-set-ledger`（完了・1 件）／`descript-window-keys`（v0.1.0・6 件）／`stay-on-top-directives`（v0.1.0・3 件）／`shell-scale-linkage`（v0.1.0・7 件）／`mcp-scope-rect-property`（v0.1.0・2 件）／`defaultx-canon`（C39-③・36 件）／`currentghost-property-others`（いつか・5 件）／`scope-currentmonitor-property`（v0.4.0・4 件）／`balloon-script-offset-align`（C28-④・2 件）／`window-snap`（C43-③・8 件） | 第 1 波（先頭ウェーブ） |
 | 3 | 名前の記憶 | `areka-P0-user-name-memory` | `currentghost-property-tree`（W15・1 件）／`areka-P0-package-mount`（完了・2 件）／`areka-P0-sylphya`（完了・2 件）／`areka-P0-sakura-dialogue-tags`（完了・1 件）／`areka-P0-baseware-root-layout`（A1 後段・1 件） | 第 1 波（先頭ウェーブ） |
 | 4 | 起動と挨拶 | `areka-P0-boot-greeting-canon` | `areka-P0-charset-canon`（完了・2 件）／`areka-P0-package-mount`（完了・1 件）／`areka-P0-baseware-root-layout`（A1 後段・3 件） | 第 1 波（先頭ウェーブ） |

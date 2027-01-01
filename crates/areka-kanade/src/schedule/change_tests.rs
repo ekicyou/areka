@@ -4,16 +4,19 @@
 //! 台詞が最後まで流れる・`\-` で終わる・期限を超える、のいずれでも降ろす相へ進み、切替の帳簿
 //! （停止通知の切替の中身の源）に `OnGhostChanging` の台本が残ることを `step` 経由で固定する。
 //! 再生中に届いた要求の保留（最後まで・中断で消化／終了の保留が勝つ／`\-` の予約・到達で捨てる）も固定する。
+//! 選択肢の待ちの間に届いた `OnChoiceHover`・`OnAnchorHover` の返事（置き換え・`\C`・204）も固定する。
 
 use super::*;
-use crate::change::ChangeOrigin;
-use crate::msg::{CloseReason, ShioriCall};
+use crate::change::{ChangeOrigin, ShioriMethod};
+use crate::msg::{CloseReason, KanadeConfig, ShioriCall};
 use crate::schedule::log_capture::{CapturedEvent, capture, logged_once};
+use crate::schedule::steady::test_support::steady_with_ledger;
 use crate::schedule::translate_test_support::{
-    change_request, config as cfg, only_get, pass_translate,
+    CHOICE_ID, assert_no_choice_events_follow, change_request, config as cfg, only_get,
+    pass_translate,
 };
-use crate::schedule::{ActiveTalk, step};
-use areka_talk::{TalkDone, TalkEndReason};
+use crate::schedule::{ActiveTalk, ChoicePhase, step};
+use areka_talk::{AppendHead, TalkDone, TalkEndReason};
 use dola::time::testing::at_ms;
 use tracing::Level;
 
@@ -564,6 +567,100 @@ fn dropped_notice_then(actions: &[Action]) -> &[Action] {
     );
     assert!(is_notice(&actions[0]), "通知は先頭");
     &actions[1..]
+}
+
+// ---- 選択肢の待ちの間に届いた、リンクの上の止まりの返事 ----
+
+const LINK_HOVERS: [&str; 2] = ["OnChoiceHover", "OnAnchorHover"];
+
+/// `\C` で始まる台本だけを追記と読む設定。
+fn append_cfg() -> KanadeConfig {
+    KanadeConfig {
+        read_append: |script| script.starts_with(r"\C").then(AppendHead::default),
+        ..cfg()
+    }
+}
+
+/// トーク 3 番の選択肢の待ち（期限は 32,000）の間に `id` を送り、`outcome` が返ったところまで進める。
+fn hover_while_waiting(id: &'static str, outcome: ShioriOutcome) -> (State, Vec<Action>) {
+    let waiting = steady_with_ledger(TalkId(3), 6, &[CHOICE_ID], ChoicePhase::Waiting);
+    let raise = Input::RaiseEvent {
+        id: id.to_string(),
+        references: vec!["題".to_string(), CHOICE_ID.to_string()],
+        method: ShioriMethod::Get,
+    };
+    let (s, actions) = step(waiting, raise, &append_cfg());
+    assert_eq!(only_get(&actions).0, id);
+    let replied = Input::ShioriReply {
+        outcome,
+        origin: id,
+    };
+    pass_translate(step(s, replied, &append_cfg()), &append_cfg())
+}
+
+#[test]
+fn link_hover_script_replaces_the_talk_and_the_choice_wait() {
+    for id in LINK_HOVERS {
+        let script = r"\0迷ってる？\e";
+        let (s, actions) = hover_while_waiting(
+            id,
+            ShioriOutcome::Value(script.to_string(), areka_talk::SecurityLevel::Local),
+        );
+        assert!(
+            matches!(actions.as_slice(), [Action::StartTalk(t)]
+                if t.talk_id == TalkId(6) && t.script == script && t.meta.choice_carry.is_none()),
+            "{id}: 返った台本を、待ちを引き継がずに再生する"
+        );
+        assert!(
+            matches!(&s.phase, Phase::Steady { talk: Some(t) } if t.talk_id == TalkId(6)),
+            "{id}: 今の台詞が置き換わる"
+        );
+        assert!(s.choice.is_none(), "{id}: 前の待ちは残らない");
+        assert_no_choice_events_follow(s, &append_cfg());
+    }
+}
+
+#[test]
+fn link_hover_append_script_carries_the_choice_wait_over() {
+    for id in LINK_HOVERS {
+        let (s, actions) = hover_while_waiting(
+            id,
+            ShioriOutcome::Value(
+                r"\C迷ってる？\e".to_string(),
+                areka_talk::SecurityLevel::Local,
+            ),
+        );
+        assert!(
+            matches!(actions.as_slice(), [Action::StartTalk(t)]
+                if t.talk_id == TalkId(6) && t.meta.choice_carry.is_some()),
+            "{id}: 待ちを引き継いで再生する"
+        );
+        let ledger = s.choice.as_ref().expect("引き継いだ待ちが在るはず");
+        assert_eq!(ledger.talk_id, TalkId(6), "{id}: 待ちは新しいトークを指す");
+        assert_eq!(ledger.candidates, [CHOICE_ID], "{id}: 候補は前のまま");
+        assert!(matches!(ledger.phase, ChoicePhase::Waiting));
+    }
+}
+
+#[test]
+fn link_hover_without_a_script_keeps_the_choice_wait_and_its_deadline() {
+    for id in LINK_HOVERS {
+        let (s, actions) = hover_while_waiting(id, ShioriOutcome::NoContent);
+        assert!(actions.is_empty(), "{id}: 204 では何もしない");
+        assert!(
+            matches!(&s.phase, Phase::Steady { talk: Some(t) } if t.talk_id == TalkId(3)),
+            "{id}: 今の台詞のまま"
+        );
+        let tick = |s, ms| step(s, Input::Tick { now: at_ms(ms) }, &append_cfg());
+        let (s, actions) = tick(s, 31_999);
+        assert_eq!(sent_events(&actions), ["OnSecondChange"], "{id}: 期限の前");
+        let (_, actions) = tick(s, 32_000);
+        assert_eq!(
+            sent_events(&actions),
+            ["OnChoiceTimeout"],
+            "{id}: 時間切れは元の期限に来る"
+        );
+    }
 }
 
 #[path = "change_cancel_tests.rs"]

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::actor::spawn_kanade_with_stop_sink;
+use crate::change::ShioriMethod;
 use crate::msg::{
     CloseReason, HoverEdge, KanadeMsg, MouseEventKind, MouseInput, ShioriCall, ShioriFailure,
     ShioriOutcome,
@@ -254,9 +255,13 @@ fn a_dropped_receiver_is_only_logged() {
     assert_eq!(count(&events, "resource_query_reply_dropped"), 1);
 }
 
-/// 本物の殻で、止まりの知らせに続けた照会が `OnMouseHover` の後に届き、台本の形の答えでも再生が始まらない。
-#[test]
-fn the_query_reaches_shiori_after_on_mouse_hover_and_starts_no_script() {
+/// 本物の殻へ `event` と `resource` の照会を続けて送り、最後に SHIORI へ届いた GET 2 本（綴りと Reference）を
+/// 届いた順に返す。台本の形の答えが字のまま返り、再生が始まらないことも確かめる。
+fn last_two_gets(
+    event: KanadeMsg,
+    resource: &'static str,
+    references: Vec<String>,
+) -> [(String, Vec<String>); 2] {
     const ANSWER: &str = r"\0\s[0]なに？\e";
     let (shiori_tx, shiori_rx) = mpsc::channel::<ShioriMsg>();
     let (sakura_tx, sakura_rx) = mpsc::channel::<TalkCommand>();
@@ -268,9 +273,10 @@ fn the_query_reaches_shiori_after_on_mouse_hover_and_starts_no_script() {
                     let outcome = match call {
                         ShioriCall::Get { id, references, .. } => {
                             let id = id.as_str().to_owned();
-                            let outcome = match id.as_str() {
-                                "tooltip" => value(ANSWER),
-                                _ => ShioriOutcome::NoContent,
+                            let outcome = if id == resource {
+                                value(ANSWER)
+                            } else {
+                                ShioriOutcome::NoContent
                             };
                             gets.push((id, references));
                             outcome
@@ -292,16 +298,10 @@ fn the_query_reaches_shiori_after_on_mouse_hover_and_starts_no_script() {
     let (reply, reply_rx) = reply_channel();
     for msg in [
         KanadeMsg::Boot,
-        KanadeMsg::Mouse(MouseInput {
-            scope: 1,
-            x: 12,
-            y: -34,
-            region: Some("Head".to_owned()),
-            kind: MouseEventKind::Hover(HoverEdge::Rest),
-        }),
+        event,
         KanadeMsg::ReferencedResourceQuery(ReferencedResourceQuery {
-            id: TOOLTIP,
-            references: references(),
+            id: ResourceId::Fixed(resource),
+            references,
             reply,
         }),
         KanadeMsg::Close,
@@ -314,24 +314,58 @@ fn the_query_reaches_shiori_after_on_mouse_hover_and_starts_no_script() {
         Some(ResourceOutcome::Value(ANSWER.to_owned()))
     );
     kanade.join().expect("kanade が止まる");
-    let gets = fake.join().expect("偽 SHIORI は panic しない");
-    let [.., (hover, hover_refs), (query, query_refs)] = gets.as_slice() else {
-        panic!("GET が足りない: {gets:#?}");
-    };
-    assert_eq!(
-        (hover.as_str(), query.as_str()),
-        ("OnMouseHover", "tooltip")
-    );
-    assert_eq!(query_refs, &references());
-    assert_eq!(
-        hover_refs[..6],
-        query_refs[..],
-        "座標・スコープ・当たり判定名の並びは OnMouseHover と同じ"
-    );
+    let mut gets = fake.join().expect("偽 SHIORI は panic しない");
     assert!(
         !sakura_rx
             .try_iter()
             .any(|command| matches!(command, TalkCommand::Start(_))),
         "リソースの答えは再生されない"
+    );
+    gets.split_off(gets.len().saturating_sub(2))
+        .try_into()
+        .expect("GET が 2 本以上届く")
+}
+
+/// 本物の殻で、止まりの知らせに続けた照会が `OnMouseHover` の後に届き、台本の形の答えでも再生が始まらない。
+#[test]
+fn the_query_reaches_shiori_after_on_mouse_hover_and_starts_no_script() {
+    let rest = KanadeMsg::Mouse(MouseInput {
+        scope: 1,
+        x: 12,
+        y: -34,
+        region: Some("Head".to_owned()),
+        kind: MouseEventKind::Hover(HoverEdge::Rest),
+    });
+    let [(hover, hover_refs), (query, query_refs)] = last_two_gets(rest, "tooltip", references());
+    assert_eq!(
+        (hover.as_str(), query.as_str()),
+        ("OnMouseHover", "tooltip")
+    );
+    assert_eq!(query_refs, references());
+    assert_eq!(
+        hover_refs[..6],
+        query_refs[..],
+        "座標・スコープ・当たり判定名の並びは OnMouseHover と同じ"
+    );
+}
+
+/// 本物の殻で、リンクの照会が `OnChoiceHover` の後に同じ Reference で届き、台本の形の答えでも再生が始まらない。
+#[test]
+fn the_link_query_reaches_shiori_after_on_choice_hover_and_starts_no_script() {
+    let link = ["題", "https://example.com/", "", "引数"]
+        .map(str::to_owned)
+        .to_vec();
+    let event = KanadeMsg::RaiseEvent {
+        id: "OnChoiceHover".to_owned(),
+        references: link.clone(),
+        method: ShioriMethod::Get,
+        reply: None,
+    };
+    assert_eq!(
+        last_two_gets(event, "balloon_tooltip", link.clone()),
+        [
+            ("OnChoiceHover".to_owned(), link.clone()),
+            ("balloon_tooltip".to_owned(), link),
+        ]
     );
 }

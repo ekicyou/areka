@@ -1148,25 +1148,28 @@ absent のまま変わらない。
 """
 
 [entry."ukadoc:list_shiori_event:OnAnchorHover:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "balloon-link-hover"
 priority = "A1"
 values = ["掛け合い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
-無いと失うもの: 台詞の中のリンクの上でカーソルが止まったことに気づけず、そこに何があるかを補えない。
+壊れ方: 該当なし。areka は \\_a のアンカーの上でカーソルが止まったとき、このイベントを GET で SHIORI へ送る。
+普通のバルーンと、シェルの中のバルーンの箱の両方で送る。送るのは 1 回の滞在（リンクに入ってから出るまで）に
+多くて 1 回で、止まったと見なす時間は OS の「マウスを止めたと見なす時間」（既定 400 ミリ秒）。カーソルが
+動いてリンクの上に入ったときだけ数え、カーソルの下にリンクが後から出ただけでは送らない。ボタンを押した
+リンクは出るまで送らず、メニューが開いている間・窓が隠れている間・終了や切り替えの間は送らない。
+Reference は 0＝範囲の文字、1＝ID、2 以降＝付随する引数（書いた順・無ければ位置なし）。ID が On や
+script: で始まっても、送るのはこのイベントだけで、行き先は開かない。返った台本は OnMouseHover の返事と
+同じに再生する（今の台詞と選択肢の待ちは置き換わり、\\C で始まる台本は待ちを引き継ぐ）。204 なら何も変えない。
+止まったと見なす時間・回数・数えない場面・返った台本と選択肢の待ちの関係には正典が黙っており、
+SSP では測っていない。Reference の並びは正典のとおり。
+ログ: 機会ごとに debug のログ（link_hover_opportunity）が 1 行出る。送れなかったときは reason=not_sent。
+実装: 滞在の判定と送出は crates/areka-input/src/link_hover.rs、許可の表は
+crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS。
+テスト: crates/areka-input/src/link_hover_tests.rs・crates/areka-kanade/src/schedule/change_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnAnchorHover:1
 """
 
 [entry."ukadoc:list_shiori_event:OnAnchorSelect:1"]
@@ -1798,25 +1801,29 @@ OnChoiceEnter だからである（機構そのものを説明する OnChoiceSel
 """
 
 [entry."ukadoc:list_shiori_event:OnChoiceHover:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "balloon-link-hover"
 priority = "A1"
 values = ["掛け合い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
-無いと失うもの: 選択肢の上で迷って手が止まったことに気づけず、迷いに寄り添う一言が出ない。
+壊れ方: 該当なし。areka は \\q の選択肢の上でカーソルが止まったとき、このイベントを GET で SHIORI へ送る。
+普通のバルーンと、シェルの中のバルーンの箱の両方で送る。送るのは 1 回の滞在（リンクに入ってから出るまで）に
+多くて 1 回で、止まったと見なす時間は OS の「マウスを止めたと見なす時間」（既定 400 ミリ秒）。カーソルが
+動いてリンクの上に入ったときだけ数え、カーソルの下にリンクが後から出ただけでは送らない。ボタンを押した
+リンクは出るまで送らず、メニューが開いている間・窓が隠れている間・終了や切り替えの間は送らない。
+選び終えて左クリックが当たらなくなった選択肢では送らない。
+Reference は 0＝題、1＝ID、2 以降＝付随する引数（書いた順・無ければ位置なし）。ID が On や
+script: で始まっても、送るのはこのイベントだけで、行き先は開かない。返った台本は OnMouseHover の返事と
+同じに再生する（今の台詞と選択肢の待ちは置き換わり、\\C で始まる台本は待ちを引き継ぐ）。204 なら何も変えない。
+止まったと見なす時間・回数・数えない場面・返った台本と選択肢の待ちの関係には正典が黙っており、
+SSP では測っていない。Reference の並びは正典のとおり。
+ログ: 機会ごとに debug のログ（link_hover_opportunity）が 1 行出る。送れなかったときは reason=not_sent。
+実装: 滞在の判定と送出は crates/areka-input/src/link_hover.rs、許可の表は
+crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS。
+テスト: crates/areka-input/src/link_hover_tests.rs・crates/areka-kanade/src/schedule/change_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnChoiceHover:1
 """
 
 [entry."ukadoc:list_shiori_event:OnChoiceSelect:1"]
@@ -12093,24 +12100,19 @@ note = """
 """
 
 [entry."ukadoc:list_shiori_resource:balloon_tooltip:1"]
-status = "vocabulary-only"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "balloon-link-hover"
 priority = "A1"
 values = ["掛け合い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。名前は語彙として登記してあるが areka は引きに行かないので、この値を前提に
-した動きはその場面で何も起きない。既定の見え方に置き換わるわけでもないため、利用者からは何も
-起きていないようにしか見えない。
-ログ: 1 行も出ない。語彙の表は名前を並べてあるだけで、実行時にそれを読んで照会を組み立てる場所が
-無い（この表を読んでいるのはテストだけである）。引ける名前を決める表は username 1 つしか載せて
-いないので、引かれなかったことを書き留める判定にも届かない。
-根拠の場所: crates/areka-sylphya/src/vocab/shiori_resource.rs の SHIORI_RESOURCE_IDS に名前は
-載っているが、crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS には無い。
-内容: 選択肢の上にマウスを乗せたときに出す小さな吹き出しの文字。選択肢の文言と ID が
-参照値で渡る。
-無いと失うもの: 選択肢にカーソルを乗せても補いの一言が出ず、選ぶ前に中身をうかがえない。
+実装済み。リンク（\\q の選択肢と \\_a のアンカー）の上でカーソルが止まったとき、OnChoiceHover か OnAnchorHover の後に 1 回だけ問い合わせる。Reference はそのイベントと同じ。返った文字はツールチップで出し、台本としては再生しない（\\n と改行の文字だけを改行にする）。答えが無いか空なら、リンクに書かれた行き先を出す（areka 独自）。行き先も無ければ何も出さない。
+壊れ方: 無い。エラー応答・時間切れ・送られなかったときも行き先を出す。答えが届く前にリンクを出たら何も出さない。ツールチップの土台が起動中か使えない間は問い合わせない。正典はアンカーについて書いておらず、尋ねるのは色のリソースの文に合わせた areka の決め。SSP は測っていない。
+ログ: 問い合わせの失敗は link_tooltip_query_failed（warn）、表示の失敗は link_tooltip_show_failed（warn）。機会ごとの結果は link_tooltip_opportunity（debug）。
+実装: 許可の表は crates/areka-kanade/src/schedule/resources.rs の ALLOWED_RESOURCE_IDS、問い合わせと表示は crates/areka-input/src/tooltip_turn.rs。
+テスト: crates/areka-kanade/src/actor_resources_referenced_tests.rs・crates/areka-input/src/tooltip_turn_link_tests.rs。
+正典: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#balloon_tooltip:1
 """
 
 [entry."ukadoc:list_shiori_resource:balloonhistorybutton.caption:1"]
