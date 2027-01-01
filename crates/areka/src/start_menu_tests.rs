@@ -356,3 +356,195 @@ fn verbatim_prefix_is_removed_for_drives_and_shares() {
         assert_eq!(plain, expected.map(OsString::from), "{path}");
     }
 }
+
+/// フォルダの中身の名前。
+fn names_in(folder: &Path) -> Vec<OsString> {
+    let mut names: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    names.sort();
+    names
+}
+
+/// 置き場には何も無く、exe だけが別のフォルダに在る。
+fn empty_start_menu(tmp: &TempPath) -> StartMenuLink {
+    let programs = tmp.child("programs");
+    std::fs::create_dir(&programs).unwrap();
+    StartMenuLink {
+        programs,
+        ..start_menu_in(tmp)
+    }
+}
+
+/// 別の場所の `areka.exe` を指すショートカットを置き、その中身を返す。
+fn put_link_to_another_areka(tmp: &TempPath, menu: &StartMenuLink) -> Vec<u8> {
+    let old = tmp.child("old");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::write(old.join("areka.exe"), b"").unwrap();
+    on_sta(|| write_link(&menu.path(), &old.join("areka.exe"))).unwrap();
+    assert_eq!(menu.state().unwrap(), LinkState::OtherAreka);
+    std::fs::read(menu.path()).unwrap()
+}
+
+/// 登録すると置き場の中身は `areka.lnk` だけになり、外すと何も残らない。
+#[test]
+fn choose_registers_and_then_removes() {
+    let tmp = TempPath::under_target("start-menu-choose-round-trip");
+    let menu = empty_start_menu(&tmp);
+    assert_eq!(menu.choose(false).unwrap(), LinkChange::Registered);
+    assert_eq!(menu.state().unwrap(), LinkState::Ours);
+    assert_eq!(names_in(&menu.programs), ["areka.lnk"]);
+
+    assert_eq!(menu.choose(true).unwrap(), LinkChange::Removed);
+    assert_eq!(menu.state().unwrap(), LinkState::Absent);
+    assert!(names_in(&menu.programs).is_empty());
+}
+
+/// 前に途中で終わった登録の一時のファイルは、次の登録が片付ける。
+#[test]
+fn choose_clears_a_leftover_temp_file() {
+    let tmp = TempPath::under_target("start-menu-choose-leftover");
+    let menu = empty_start_menu(&tmp);
+    std::fs::write(menu.programs.join("areka.lnk.tmp"), b"leftover").unwrap();
+    assert_eq!(menu.choose(false).unwrap(), LinkChange::Registered);
+    assert_eq!(menu.state().unwrap(), LinkState::Ours);
+    assert_eq!(names_in(&menu.programs), ["areka.lnk"]);
+}
+
+/// 外そうとしたときにもう無ければ、それで済み、ファイルは作られない。
+#[test]
+fn choose_to_remove_a_vanished_link_is_done() {
+    let tmp = TempPath::under_target("start-menu-choose-gone");
+    let menu = empty_start_menu(&tmp);
+    assert_eq!(menu.choose(true).unwrap(), LinkChange::AlreadyGone);
+    assert!(names_in(&menu.programs).is_empty());
+}
+
+/// 別の場所の `areka.exe` は、在っても無くなっていても、登録なら書き替え、解除なら触らない。
+#[test]
+fn choose_rewrites_another_areka_but_never_removes_it() {
+    let tmp = TempPath::under_target("start-menu-choose-other");
+    let menu = empty_start_menu(&tmp);
+    for vanished in [false, true] {
+        let before = put_link_to_another_areka(&tmp, &menu);
+        if vanished {
+            std::fs::remove_dir_all(tmp.child("old")).unwrap();
+        }
+        let error = menu.choose(true).unwrap_err().to_string();
+        assert!(error.contains("別の場所の areka.exe"), "{error}");
+        assert_eq!(std::fs::read(menu.path()).unwrap(), before);
+
+        assert_eq!(menu.choose(false).unwrap(), LinkChange::Rewritten);
+        assert_eq!(menu.state().unwrap(), LinkState::Ours);
+        assert_eq!(names_in(&menu.programs), ["areka.lnk"]);
+    }
+}
+
+/// 別の名前の exe・起動オプション付きの今の exe・でたらめなバイトには、どちらの向きでも触らない。
+#[test]
+fn choose_leaves_foreign_and_unreadable_links_untouched() {
+    let tmp = TempPath::under_target("start-menu-choose-foreign");
+    let menu = empty_start_menu(&tmp);
+    let other = tmp.child("other.exe");
+    std::fs::write(&other, b"").unwrap();
+    let untouched = |why: &str| {
+        let before = std::fs::read(menu.path()).unwrap();
+        for was_checked in [false, true] {
+            let error = menu.choose(was_checked).unwrap_err().to_string();
+            assert!(error.contains(why), "{was_checked}: {error}");
+            assert_eq!(std::fs::read(menu.path()).unwrap(), before);
+            assert_eq!(names_in(&menu.programs), ["areka.lnk"]);
+        }
+    };
+
+    on_sta(|| write_link(&menu.path(), &other)).unwrap();
+    untouched("areka の登録でない");
+    write_link_with_arguments(&menu.path(), &menu.exe, "--ghost emo2");
+    untouched("areka の登録でない");
+    std::fs::write(menu.path(), b"not a shortcut").unwrap();
+    untouched("読めない");
+}
+
+/// 一時のファイルを作れなければ元のショートカットは変わらず、消せない物が残ったことを 1 件残す。
+#[test]
+fn choose_keeps_the_link_when_the_temp_file_is_blocked() {
+    let tmp = TempPath::under_target("start-menu-choose-blocked");
+    let menu = empty_start_menu(&tmp);
+    let before = put_link_to_another_areka(&tmp, &menu);
+    let temp = menu.programs.join("areka.lnk.tmp");
+    std::fs::create_dir(&temp).unwrap();
+
+    let (result, events) = log_capture_kit::capture(|| menu.choose(false));
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(menu.path()).unwrap(), before);
+    let left = log_capture_kit::events_named(&events, "start_menu_temp_left");
+    assert_eq!(left.len(), 1, "{events:?}");
+    assert_eq!(left[0].level, tracing::Level::WARN);
+    assert_eq!(
+        left[0].field("path"),
+        Some(temp.display().to_string().as_str())
+    );
+    assert!(left[0].field("error").is_some_and(|e| !e.is_empty()));
+}
+
+/// 読み直して今の exe に見えない物は、付け替えずに一時のファイルごと捨てる。
+#[test]
+fn choose_discards_a_temp_file_that_reads_back_differently() {
+    let tmp = TempPath::under_target("start-menu-choose-read-back");
+    let menu = empty_start_menu(&tmp);
+    let before = put_link_to_another_areka(&tmp, &menu);
+    let menu = StartMenuLink {
+        exe: tmp.child("old").join("..").join("areka.exe"),
+        ..menu
+    };
+    let error = menu.choose(false).unwrap_err().to_string();
+    assert!(error.contains("読み直す"), "{error}");
+    assert_eq!(std::fs::read(menu.path()).unwrap(), before);
+    assert_eq!(names_in(&menu.programs), ["areka.lnk"]);
+}
+
+/// 付け替えられなければ元のショートカットは変わらず、一時のファイルは残らない。
+#[test]
+fn choose_keeps_the_link_when_it_cannot_be_replaced() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+    let tmp = TempPath::under_target("start-menu-choose-held");
+    let menu = empty_start_menu(&tmp);
+    let before = put_link_to_another_areka(&tmp, &menu);
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(menu.path())
+        .unwrap();
+    assert_eq!(menu.state().unwrap(), LinkState::OtherAreka);
+    assert!(menu.choose(false).is_err());
+    drop(held);
+    assert_eq!(std::fs::read(menu.path()).unwrap(), before);
+    assert_eq!(names_in(&menu.programs), ["areka.lnk"]);
+}
+
+/// もう登録済みなら、書き直さずに済む。
+#[test]
+fn choose_to_register_twice_changes_nothing() {
+    let tmp = TempPath::under_target("start-menu-choose-twice");
+    let menu = empty_start_menu(&tmp);
+    assert_eq!(menu.choose(false).unwrap(), LinkChange::Registered);
+    let before = std::fs::read(menu.path()).unwrap();
+    assert_eq!(menu.choose(false).unwrap(), LinkChange::AlreadyRegistered);
+    assert_eq!(std::fs::read(menu.path()).unwrap(), before);
+}
+
+/// 置き場のフォルダが無ければ登録は失敗し、フォルダは作られず、片付けの記録も残らない。
+#[test]
+fn choose_without_the_folder_fails_and_does_not_create_it() {
+    let tmp = TempPath::under_target("start-menu-choose-no-folder");
+    let menu = StartMenuLink {
+        programs: tmp.child("missing"),
+        ..start_menu_in(&tmp)
+    };
+    let (result, events) = log_capture_kit::capture(|| menu.choose(false));
+    assert!(result.is_err());
+    assert!(!menu.programs.exists());
+    assert!(log_capture_kit::events_named(&events, "start_menu_temp_left").is_empty());
+}

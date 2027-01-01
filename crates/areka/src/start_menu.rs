@@ -46,6 +46,21 @@ pub(crate) enum LinkState {
     Foreign,
 }
 
+/// 選ばれて済んだこと。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LinkChange {
+    /// 新しく登録した。
+    Registered,
+    /// 別の場所の `areka.exe` を指していた物を、今の exe に書き替えた。
+    Rewritten,
+    /// 登録を外した。
+    Removed,
+    /// 外そうとしたが、もう無かった。
+    AlreadyGone,
+    /// 登録しようとしたが、もう今の exe を指していた。
+    AlreadyRegistered,
+}
+
 /// 置き場と exe の場所を調べて World に据える。
 pub(crate) fn install(world: &mut World) {
     place(world, programs_dir(), exe_location());
@@ -107,13 +122,69 @@ impl StartMenuLink {
 
     /// ショートカットの今の状態を読む。無いときはスレッドも COM も使わない。
     pub(crate) fn state(&self) -> io::Result<LinkState> {
-        let path = self.path();
-        match std::fs::symlink_metadata(&path) {
+        self.state_of(&self.path())
+    }
+
+    fn state_of(&self, path: &Path) -> io::Result<LinkState> {
+        match std::fs::symlink_metadata(path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(LinkState::Absent),
             found => found?,
         };
-        let (target, arguments) = on_sta(|| read_link(&path))?;
+        let (target, arguments) = on_sta(|| read_link(path))?;
         Ok(classify(&target, !arguments.is_empty(), &self.exe))
+    }
+
+    /// 項目が選ばれたときの登録・解除・書き替え。`was_checked` はメニューで見せていたチェック。
+    ///
+    /// 状態を読み直して決め、areka の登録と言い切れない物には触れずに `Err` を返す。
+    pub(crate) fn choose(&self, was_checked: bool) -> io::Result<LinkChange> {
+        let state = self.state().map_err(|e| {
+            io::Error::new(
+                e.kind(),
+                format!("今のショートカットを読めないので触らない: {e}"),
+            )
+        })?;
+        match (state, was_checked) {
+            (LinkState::Absent, false) => self.save().map(|()| LinkChange::Registered),
+            (LinkState::Absent, true) => Ok(LinkChange::AlreadyGone),
+            (LinkState::Ours, false) => Ok(LinkChange::AlreadyRegistered),
+            (LinkState::Ours, true) => match std::fs::remove_file(self.path()) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(LinkChange::AlreadyGone),
+                removed => removed.map(|()| LinkChange::Removed),
+            },
+            (LinkState::OtherAreka, false) => self.save().map(|()| LinkChange::Rewritten),
+            (LinkState::OtherAreka, true) => Err(io::Error::other(
+                "ショートカットが別の場所の areka.exe を指しているので外さない",
+            )),
+            (LinkState::Foreign, _) => Err(io::Error::other(
+                "同じ名前のショートカットが areka の登録でないので触らない",
+            )),
+        }
+    }
+
+    /// 一時のファイルに保存し、読み直して確かめてから `areka.lnk` に付け替える。
+    fn save(&self) -> io::Result<()> {
+        let temp = self.programs.join("areka.lnk.tmp");
+        let saved = on_sta(|| write_link(&temp, &self.exe))
+            .and_then(|()| self.state_of(&temp))
+            .and_then(|state| match state {
+                LinkState::Ours => std::fs::rename(&temp, self.path()),
+                _ => Err(io::Error::other(
+                    "保存したショートカットを読み直すと、今の areka.exe を指していない",
+                )),
+            });
+        if saved.is_err()
+            && let Err(e) = std::fs::remove_file(&temp)
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            tracing::warn!(
+                event = "start_menu_temp_left",
+                path = %temp.display(),
+                error = %e,
+                "[start_menu] 一時のショートカットを消せない"
+            );
+        }
+        saved
     }
 }
 
