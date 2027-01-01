@@ -3,8 +3,8 @@
 > 値・表・記録の `event` の名前・関数の形は `design.md` にある。タスクの中で「…の表」と書いたものは、`design.md` の同じ名前の表を指す。
 > どのタスクも、触ったクレートのテストが緑であることを完了に含む。
 
-- [ ] 0. 実装の直前の確かめ（ほかの全部のタスクより先に終える）
-- [ ] 0.1 設計の確認の後に `main` へ入った変更と、設計を突き合わせる
+- [x] 0. 実装の直前の確かめ（ほかの全部のタスクより先に終える）
+- [x] 0.1 設計の確認の後に `main` へ入った変更と、設計を突き合わせる
   - **下請けに出さず、`/kiro-impl` の進行役が自分で行う。** 開発者との話し合いになりうるため。これが終わるまで、1.1 以降のどのタスクも始めない
   - 待つ相手（`impl-check-tools`）が着地した後の `main` を取り込んだ状態で、1 回だけ行う
   - `d206c1c90` から後の `main` の変更のうち、設計が名指すファイルと関数だけを見る。設計の検証の全部はやり直さない
@@ -284,3 +284,7 @@
   - _Depends: 7.2, 7.3_
   - _Dispatch: standard — 手順は設計にあるが、開発者の操作と結果の読み取りが要る_
   - _Requirements: 10.1, 10.2, 10.3_
+
+## Implementation Notes
+
+- 0.1: 見た範囲は `d206c1c90`（含まない）から `0b5840ea5` までの 5 コミット（`shell-surfaces-split-files`・`anchor-style-canon`・全体テストの回し直しの文書・`flele-music-formats`・`impl-check-tools`）。設計が名指すファイルと関数に、型・関数の形・処理の順・要件に響くずれは無い。`areka-ghost`・`areka-kanade`・`areka-shiori-client`・`areka-parsers` の `package/` は変わっていない。`areka-session` はテスト 2 本だけが変わった。`tools/test-all.ps1` は検査の段が 3 つ増え、「build i686 artifacts」の段は変わっていない。`BootHooks`・`runtime_shutdown.rs`・`ghost-fmo` と `config-parse-diagnostics` のコードは、どれもまだ `main` に無い。
