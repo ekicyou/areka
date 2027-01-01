@@ -112,8 +112,8 @@ struct WritingWork {
 /// 閉じた門のうち、書いている最中だった仕事。
 pub struct ClosingWaits(Vec<WritingWork>);
 
-/// 終了が始まった: 全部の門を閉じてその時点の仕事を記録に残し、進行中の切替・読み直し・呼び出しを捨て、
-/// [`LayerNotice::ExitStarted`] を受け手が処理し終えてから戻る。
+/// 終了が始まった: 全部の門を閉じてその時点の仕事を記録に残し、2 つ目の areka からの頼みを断り始め、
+/// 進行中の切替・読み直し・呼び出しを捨て、[`LayerNotice::ExitStarted`] を受け手が処理し終えてから戻る。
 ///
 /// 閉じる門が残っていなければ（2 回目）、どれも行わない。刻みの外で呼ぶ。
 pub fn begin_close(world: &mut World) -> ClosingWaits {
@@ -144,6 +144,7 @@ pub fn begin_close(world: &mut World) -> ClosingWaits {
             );
         }
     }
+    crate::boot_handoff::sync_door(world);
     crate::shell_balloon_switch::discard_for_exit(world);
     crate::reload::discard_for_exit(world);
     crate::ghost_call_progress::discard_for_exit(world);

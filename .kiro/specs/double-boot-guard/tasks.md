@@ -146,7 +146,7 @@
   - _Dispatch: standard — 印を付け外しする時点を今の席の流れに合わせる_
   - _Requirements: 3.2, 4.3, 6.1, 10.2_
 
-- [ ] 3.2 アプリ全体の終わりの始まりを、同じスレッドの中で箱へ写す
+- [x] 3.2 アプリ全体の終わりの始まりを、同じスレッドの中で箱へ写す
   - 終了が始まっているかを席の状態から決め、箱へ写す関数を作る。席が 0 の起動の途中は「受ける」のままとし、最後の席を外した後は「受ける」へ戻さない
   - `design.md` の「終わりかけの切り替え」の表の 5 つの時点で呼ぶ。そのほかの終わりは、`quit_app` でなく `exit_wait::begin_close` で門を閉じた直後に呼ぶ。記憶を書けない失敗（`write_failure::fatal`）だけは、`quit_app` を呼んだ直後にも呼ぶ。箱の無い areka では何もしない
   - 閉じるときに外した頼みは、中身と理由を warn で 1 件ずつ残す
@@ -377,3 +377,4 @@
 - 2.4: `boot_guard_waited` は `enter::run` が残す（2.5 は重ねて残さない）。`run` は `Unusable` の `call`・`code` を捨てるので、error `boot_guard_unusable` と `boot_guard_checked`（`taken`・`running`）は 2.5 の本番の `EntryPorts::try_take` が最初の答えで残す。身元を読めない失敗と `skipped` は口を呼ばないので、2.5 が別に残す。
 - 2.5: `BootGuard` を `release` なしで落とすと、列に残った頼みが記録なしで消え、受け口が 1 秒で止まらずにミューテックスが先に空くことがある。5.2 は、落ちるときも必ず `inbox().shut()` → MCP → `release()` を通す（`shut` は 2 回目に空を返す）。`release` が返す頼みの warn `boot_request_dropped` は呼び手が残す。`enter` が頼みの中身と数えるのは `ghost` と `archives` だけなので、5.1 は `--random` と位置のバルーンを `BootAsk` に入れない。設計の表に無い warn を 2 つ足した: `boot_door_wait_failed`・`boot_door_stop_timeout`。
 - 3.1: 印 `SteadySeat` は `bind_seat_wiring` で外す（SHIORI だけの読み直しは `reseat_session` を通らない）。切り替えで前のゴーストを降ろしてから次を起こすまでの間は古い印が残るので、5.4 は `is_steady` だけでなく `call_blocked`（呼び手が切り替えの途中）も見る。「すべて終了」の後は交代モードが切と見え、`front_seat` が隠れた席を返しうるが、箱は閉じている。
+- 3.2: `sync_door` は席の状態を写すだけ。`quit_app` を通らずに `run()` が戻ると箱は開いたままなので、`ExitStarted` を受ける側は席の状態を見ずに必ず `shut()` する。門が 1 つも無いと `begin_close` は何もしないので、`let_go` の最後の `shut()` も要る。`boot_request_dropped` の「どこまで扱ったか」の欄は `progress`（箱の中のままなら `not_taken`）。窓口と `let_go` も同じ名前を使う。

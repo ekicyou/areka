@@ -9,6 +9,7 @@ use areka_placement::seat::{
 };
 use bevy_ecs::prelude::*;
 
+use crate::boot_handoff::sync_door;
 use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, running_folder};
 use crate::ghost_session::{ghost_seats, seat_current, seat_running};
 use crate::other_ghost_notice::{arrived_refs, send_to_recipients};
@@ -86,6 +87,7 @@ pub fn request_close(world: &mut World, seat: GhostSeatId, scope: u32) {
     if send(world, seat, reason) {
         accept(world, seat, reason, scope, gone);
     }
+    sync_door(world);
 }
 
 /// メニューの「すべて終了」の受け付け。止まりかけでない席へ起きた順に同じスコープで送る。
@@ -111,6 +113,7 @@ pub fn request_close_all(world: &mut World, seat: GhostSeatId, scope: u32) {
     world
         .get_resource_or_init::<SeatClosing>()
         .begin_close_all(seat, scope);
+    sync_door(world);
     crate::ghost_swap::suspend(world, "close_all");
     let open: Vec<GhostSeatId> = match world.get_resource::<GhostSeatIndex>() {
         Some(index) => index
@@ -159,6 +162,15 @@ pub fn is_app_closing(world: &World) -> bool {
     refusal_all(world).is_some()
 }
 
+/// アプリ全体の終わりが始まっているか（終了の指示の後・「すべて終了」・全部の席が止まりかけ。席の無い起動の途中は偽）。
+pub(crate) fn whole_app_ending(world: &World) -> bool {
+    is_app_closing(world)
+        || world.get_resource::<GhostSeatIndex>().is_some_and(|index| {
+            let mut seats = index.in_boot_order().peekable();
+            seats.peek().is_some() && seats.all(|seat| is_closing(world, seat))
+        })
+}
+
 /// 切替の続きが、閉じた後の席を起こさないか（アプリの終わりの最中・席を降ろした後なら真）。
 pub(crate) fn boot_withheld_for_close(world: &World, seat: GhostSeatId) -> bool {
     app_ending(world)
@@ -173,6 +185,7 @@ pub fn begin_app_ending(world: &mut World) {
         .get_resource_or_init::<SeatClosing>()
         .begin_app_ending();
     crate::ghost_swap::suspend(world, "app_ending");
+    sync_door(world);
 }
 
 /// 席の kanade の止まり（予約の無い止まり・切り替えを続けない止まり）を「その席を降ろす」と「アプリを終える」に振り分ける。
@@ -444,6 +457,7 @@ fn take_down_seat(
         (StopHow::Fault | StopHow::Forced | StopHow::Lost, _) => roster.fall(dir, seat),
     });
     let session = ghost_seats::unseat(world, seat);
+    sync_door(world);
     if how.clean() {
         tracing::info!(event = "seat_unseated", seat = %seat, ghost = %ghost, how = ?how, folder = ?folder, clean = true, session = session.is_some(), "[seat_closing] その席だけを降ろした");
     } else {

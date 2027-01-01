@@ -84,6 +84,9 @@ pub mod boot_resolve;
 /// 記憶の置き場ごとに areka を 1 つにする見張りと、2 つ目からの頼みの受け口。
 pub mod boot_guard;
 
+/// 2 つ目の areka からの頼みを扱う、World の側の部品。
+pub mod boot_handoff;
+
 /// 窓への閉鎖要求の受け手。
 pub mod app_exit;
 

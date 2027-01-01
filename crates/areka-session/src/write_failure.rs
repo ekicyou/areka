@@ -52,6 +52,8 @@ pub(crate) fn sender(world: &World) -> Option<Sender<PersistFailure>> {
 pub fn fatal(world: &mut World, failure: PersistFailure) {
     log_failure(&failure, WriteMoment::Running);
     quit_app(world, ExitOrigin::MemoryWriteFailed(failure));
+    // 最初の刻みより前にも呼ばれる。その間の頼みは箱に入るだけで受け取ったことになるので、ここで閉じる。
+    crate::boot_handoff::sync_door(world);
 }
 
 /// 記録 `memory_write_failed`（`error!`・欄 scope・what・dir・reason・moment）を 1 件残す。
