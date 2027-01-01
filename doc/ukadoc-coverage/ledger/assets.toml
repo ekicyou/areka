@@ -10,692 +10,599 @@ domain = "assets"
 pages = ["descript_balloon", "descript_ghost", "descript_headline", "descript_install", "descript_plugin", "descript_shell", "descript_shell_surfaces", "descript_shell_surfacetable", "dev_bind", "dev_nar", "dev_ownerdraw", "dev_shell", "dev_shell_error", "dev_update", "manual_balloon", "manual_directory", "manual_ghost", "manual_install", "manual_owner_draw_menu", "manual_shell", "manual_translator", "manual_update", "memo", "spec_update_file"]
 
 [entry."ukadoc:descript_balloon:anchor.blendmethod_2c_30b3_30de_30f3_30c9:1"]
-status = "absent"
+status = "degraded"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの重ね方の指定を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差（11 個の描画方法は、背景と混ざらない塗りになる）。記録: warn!（縮退する名前と知らない名前を、バルーンの名前と元の値つきで、値が決まったときに 1 件。書かれていないときは出ない）。
+areka-parsers の balloon::map_merged が生の文字列のまま転記し、areka-emo-text の color::MarkerMethod が SetROP2 の 16 個と none を読む（大文字と小文字は区別しない）。選択中・非選択中・訪問済みの 3 つの状態すべてに効く（正典はどの状態に効くかを書かない。areka の決めで、doc/anchor-compat.md の 2.4 に書いた）。none と、black・white・copypen・notcopypen・nop の 5 つは正典どおりに塗る。残りの 11 個は計算に背景の色が要るので、none と同じに塗る。書かれていないときは、正典の既定どおり none として塗る。記録を出すのは actor_decoration::warn_marker_fallback。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・名前を受けて警告を残す（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.brush.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が選択中のアンカーの印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。非選択中の塗りの色が書かれていないときの値にもなる。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.brush.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が選択中のアンカーの印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。非選択中の塗りの色が書かれていないときの値にもなる。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.brush.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が選択中のアンカーの印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。非選択中の塗りの色が書かれていないときの値にもなる。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.font.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が選択中のアンカーの印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。ほかの項目が書かれていないときの値にもなる（選択中の線の色と、非選択中の文字の色）。訪問済みの文字の色が書かれていなければ、（この色×2＋普通の文字の色）÷3 をその色にする。3 成分とも書かれていないときに文字の元の色のままにすることは areka の決めで、doc/anchor-compat.md の 2.4 に書いた。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.font.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が選択中のアンカーの印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。ほかの項目が書かれていないときの値にもなる（選択中の線の色と、非選択中の文字の色）。訪問済みの文字の色が書かれていなければ、（この色×2＋普通の文字の色）÷3 をその色にする。3 成分とも書かれていないときに文字の元の色のままにすることは areka の決めで、doc/anchor-compat.md の 2.4 に書いた。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.font.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-この綴りは、正典キー font.color.r へ値が漏れないことを確かめる引っ掛けとして crates/areka-parsers/src/balloon/parse_tests.rs で使われている。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が選択中のアンカーの印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。ほかの項目が書かれていないときの値にもなる（選択中の線の色と、非選択中の文字の色）。訪問済みの文字の色が書かれていなければ、（この色×2＋普通の文字の色）÷3 をその色にする。3 成分とも書かれていないときに文字の元の色のままにすることは areka の決めで、doc/anchor-compat.md の 2.4 に書いた。担当 spec は anchor-style-canon。
+この綴りは、正典キー font.color.r へ値が漏れないことを確かめる引っ掛けとして crates/areka-parsers/src/balloon/parse_tests.rs でも使われている。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.font.shadowcolor.b_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "anchor-style-canon"
+owner = "text-align-shadow-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの文字の影の色を宣言しても見た目は変わらない。
+areka-parsers の balloon::map_merged が読む anchor 系は目印の形・重ね方・塗りの色・線の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
+選ばれている状態のリンクの文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
+担当 spec は text-align-shadow-canon（文字の影を描く。リンクの見た目のうち影のほかは anchor-style-canon が作り、影の項目を渡した）。
 束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.font.shadowcolor.g_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "anchor-style-canon"
+owner = "text-align-shadow-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの文字の影の色を宣言しても見た目は変わらない。
+areka-parsers の balloon::map_merged が読む anchor 系は目印の形・重ね方・塗りの色・線の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
+選ばれている状態のリンクの文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
+担当 spec は text-align-shadow-canon（文字の影を描く。リンクの見た目のうち影のほかは anchor-style-canon が作り、影の項目を渡した）。
 束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.font.shadowcolor.r_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "anchor-style-canon"
+owner = "text-align-shadow-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの文字の影の色を宣言しても見た目は変わらない。
+areka-parsers の balloon::map_merged が読む anchor 系は目印の形・重ね方・塗りの色・線の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
+選ばれている状態のリンクの文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
+担当 spec は text-align-shadow-canon（文字の影を描く。リンクの見た目のうち影のほかは anchor-style-canon が作り、影の項目を渡した）。
 束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.font.shadowstyle_2c_5f62_614b_6307_5b9a:1"]
 status = "absent"
 introduced = "2.5.27"
-owner = "anchor-style-canon"
+owner = "text-align-shadow-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの文字の影の形を宣言しても見た目は変わらない。
+areka-parsers の balloon::map_merged が読む anchor 系は目印の形・重ね方・塗りの色・線の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
+選ばれている状態のリンクの文字の影の形を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
+担当 spec は text-align-shadow-canon（文字の影を描く。リンクの見た目のうち影のほかは anchor-style-canon が作り、影の項目を渡した）。
 束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.brush.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が非選択中のアンカーの印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.brush.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が非選択中のアンカーの印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.brush.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が非選択中のアンカーの印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.font.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が非選択中のアンカーの印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。書かれていなければ anchor.font.color.* の値を使い、それも無いときに文字の元の色のままにすることは areka の決めで、doc/anchor-compat.md の 2.4 に書いた。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.font.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が非選択中のアンカーの印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。書かれていなければ anchor.font.color.* の値を使い、それも無いときに文字の元の色のままにすることは areka の決めで、doc/anchor-compat.md の 2.4 に書いた。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.font.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が非選択中のアンカーの印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。書かれていなければ anchor.font.color.* の値を使い、それも無いときに文字の元の色のままにすることは areka の決めで、doc/anchor-compat.md の 2.4 に書いた。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.font.shadowcolor.b_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "anchor-style-canon"
+owner = "text-align-shadow-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの文字の影の色を宣言しても見た目は変わらない。
+areka-parsers の balloon::map_merged が読む anchor 系は目印の形・重ね方・塗りの色・線の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
+選ばれていない状態のリンクの文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
+担当 spec は text-align-shadow-canon（文字の影を描く。リンクの見た目のうち影のほかは anchor-style-canon が作り、影の項目を渡した）。
 束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.font.shadowcolor.g_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "anchor-style-canon"
+owner = "text-align-shadow-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの文字の影の色を宣言しても見た目は変わらない。
+areka-parsers の balloon::map_merged が読む anchor 系は目印の形・重ね方・塗りの色・線の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
+選ばれていない状態のリンクの文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
+担当 spec は text-align-shadow-canon（文字の影を描く。リンクの見た目のうち影のほかは anchor-style-canon が作り、影の項目を渡した）。
 束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.font.shadowcolor.r_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "anchor-style-canon"
+owner = "text-align-shadow-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの文字の影の色を宣言しても見た目は変わらない。
+areka-parsers の balloon::map_merged が読む anchor 系は目印の形・重ね方・塗りの色・線の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
+選ばれていない状態のリンクの文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
+担当 spec は text-align-shadow-canon（文字の影を描く。リンクの見た目のうち影のほかは anchor-style-canon が作り、影の項目を渡した）。
 束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.font.shadowstyle_2c_5f62_614b_6307_5b9a:1"]
 status = "absent"
 introduced = "2.5.27"
-owner = "anchor-style-canon"
+owner = "text-align-shadow-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの文字の影の形を宣言しても見た目は変わらない。
+areka-parsers の balloon::map_merged が読む anchor 系は目印の形・重ね方・塗りの色・線の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
+選ばれていない状態のリンクの文字の影の形を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
+担当 spec は text-align-shadow-canon（文字の影を描く。リンクの見た目のうち影のほかは anchor-style-canon が作り、影の項目を渡した）。
 束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.pen.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が非選択中のアンカーの印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.pen.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が非選択中のアンカーの印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.pen.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が非選択中のアンカーの印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.notselect.style_2c_5f62_72b6:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれていない状態のリンクの目印の形を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（4 つの語のどれでもない値を、バルーンの名前と元の値つきで、値が決まったときに 1 件）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が非選択中のアンカーの印の形状を決める。square・underline・square+underline・none の 4 語を受け（大文字と小文字は区別しない）、形状に従って矩形（塗りと枠）と下線を描く。書かれていないときと知らない語のときは、正典の既定の none として描く。anchor.* を 1 つも書いていないバルーンの見た目は areka の決めで、doc/anchor-compat.md の 2.1 の 8 に書いた。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.pen.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が選択中のアンカーの印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。非選択中の線の色が書かれていないときの値にもなる。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.pen.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が選択中のアンカーの印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。非選択中の線の色が書かれていないときの値にもなる。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.pen.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が選択中のアンカーの印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。非選択中の線の色が書かれていないときの値にもなる。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.style_2c_5f62_72b6:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、選ばれている状態のリンクの目印の形を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（4 つの語のどれでもない値を、バルーンの名前と元の値つきで、値が決まったときに 1 件）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が選択中のアンカーの印の形状を決める。square・underline・square+underline・none の 4 語を受け（大文字と小文字は区別しない）、形状に従って矩形（塗りと枠）と下線を描く。書かれていないときと知らない語のときは、正典の既定の underline として描く。anchor.* を 1 つも書いていないバルーンの見た目は areka の決めで、doc/anchor-compat.md の 2.1 の 8 に書いた。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.brush.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が訪問済みのアンカーの印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.brush.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が訪問済みのアンカーの印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.brush.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの塗りの色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が訪問済みのアンカーの印の塗りの色を決める。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.font.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が訪問済みのアンカーの印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。書かれていなければ、（anchor.font.color.*×2＋普通の文字の色）÷3 で決める（端数は切り捨てる）。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.font.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が訪問済みのアンカーの印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。書かれていなければ、（anchor.font.color.*×2＋普通の文字の色）÷3 で決める（端数は切り捨てる）。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.font.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの文字の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が訪問済みのアンカーの印の文字の色を決める。形状と描画方法に関わらず使い、台本の \\f[color,…] の色より優先する。書かれていなければ、（anchor.font.color.*×2＋普通の文字の色）÷3 で決める（端数は切り捨てる）。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.font.shadowcolor.b_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "anchor-style-canon"
+owner = "text-align-shadow-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの文字の影の色を宣言しても見た目は変わらない。
+areka-parsers の balloon::map_merged が読む anchor 系は目印の形・重ね方・塗りの色・線の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
+一度たどった状態のリンクの文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
+担当 spec は text-align-shadow-canon（文字の影を描く。リンクの見た目のうち影のほかは anchor-style-canon が作り、影の項目を渡した）。
 束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.font.shadowcolor.g_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "anchor-style-canon"
+owner = "text-align-shadow-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの文字の影の色を宣言しても見た目は変わらない。
+areka-parsers の balloon::map_merged が読む anchor 系は目印の形・重ね方・塗りの色・線の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
+一度たどった状態のリンクの文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
+担当 spec は text-align-shadow-canon（文字の影を描く。リンクの見た目のうち影のほかは anchor-style-canon が作り、影の項目を渡した）。
 束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.font.shadowcolor.r_2c_6570_5024:1"]
 status = "absent"
 introduced = ""
-owner = "anchor-style-canon"
+owner = "text-align-shadow-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの文字の影の色を宣言しても見た目は変わらない。
+areka-parsers の balloon::map_merged が読む anchor 系は目印の形・重ね方・塗りの色・線の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
+一度たどった状態のリンクの文字の影の色を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
+担当 spec は text-align-shadow-canon（文字の影を描く。リンクの見た目のうち影のほかは anchor-style-canon が作り、影の項目を渡した）。
 束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.font.shadowstyle_2c_5f62_614b_6307_5b9a:1"]
 status = "absent"
 introduced = "2.5.27"
-owner = "anchor-style-canon"
+owner = "text-align-shadow-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの文字の影の形を宣言しても見た目は変わらない。
+areka-parsers の balloon::map_merged が読む anchor 系は目印の形・重ね方・塗りの色・線の色・文字の色だけで、この項目はその表に無い。値は読み捨てられ、記録も残らない。
+一度たどった状態のリンクの文字の影の形を宣言しても見た目は変わらない。
 両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
+担当 spec は text-align-shadow-canon（文字の影を描く。リンクの見た目のうち影のほかは anchor-style-canon が作り、影の項目を渡した）。
 束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.pen.color.b_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が訪問済みのアンカーの印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.pen.color.g_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が訪問済みのアンカーの印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.pen.color.r_2c_6570_5024:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの枠の色を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（0〜255 の数として読めない値だけ。鍵と値の組ごとに読み込み 1 回につき 1 件残し、書かれていないものとして扱う）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が訪問済みのアンカーの印の線の色を決める。形状が矩形を持てば枠に、下線を持てば下線に使う。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:anchor.visited.style_2c_5f62_72b6:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka-parsers の balloon::map_merged は読むキーを並べた表を完全一致で引く形で、この項目はその表に無い。値は読み捨てられ、記録も残らない。
-本文中のリンクは既定の 1 種類の見た目だけで出るため、一度たどった状態のリンクの目印の形を宣言しても見た目は変わらない。
-両方の表のすべての行を当たったが、この食い違いを引き受ける行は無い。
-担当 spec は anchor-style-canon（リンクの装飾一式を持つ。リンクの機能は areka-P0-anchor-tag-canon が持つ）。
-束: 吹き出しのリンクの見た目・読む経路が無い（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 見た目の差。記録: warn!（4 つの語のどれでもない値を、バルーンの名前と元の値つきで、値が決まったときに 1 件）。areka はこの項目を読んで描くので、作者の宣言は見た目に出る。
+areka-parsers の balloon::map_merged が完全一致で引き、areka-emo-text の anchor_look::AnchorStyle が訪問済みのアンカーの印の形状を決める。square・underline・square+underline・none の 4 語を受け（大文字と小文字は区別しない）、形状に従って矩形（塗りと枠）と下線を描く。書かれていないときと知らない語のときは、正典の既定の none として描く。anchor.* を 1 つも書いていないバルーンの見た目は areka の決めで、doc/anchor-compat.md の 2.1 の 8 に書いた。担当 spec は anchor-style-canon。
+束: 吹き出しのリンクの見た目・正典どおりに動く（先に要る仕組み: バルーンの中のリンク機能）。束の順位: 10（下位区分が「読む経路が無い」だった調査の時点の値。付け直しは統合担当の持ち分）——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_balloon:arrow.filename_2c_30d5_30a1_30a4_30eb_540d:1"]
@@ -1103,7 +1010,7 @@ values = ["装い"]
 links = []
 note = """
 壊れ方: 見た目の差（11 個の描画方法は、背景と混ざらない塗りになる）。記録: warn!（縮退する名前と知らない名前を、バルーンの名前と元の値つきで、値が決まったときに 1 件。書かれていないときは出ない）。
-areka-parsers の balloon::map_merged が生の文字列のまま転記し、areka-emo-text の color::MarkerMethod が SetROP2 の 16 個と none を読む（大文字と小文字は区別しない）。none と、black・white・copypen・notcopypen・nop の 5 つは正典どおりに塗る。残りの 11 個（正典の既定の notmaskpen と、名指しの mergepennot を含む）は計算に背景の色が要るので、none と同じに塗る。書かれていないときも none として塗る。記録を出すのは actor_decoration::warn_cursor_fallback。担当 spec は choice-marker-styling。
+areka-parsers の balloon::map_merged が生の文字列のまま転記し、areka-emo-text の color::MarkerMethod が SetROP2 の 16 個と none を読む（大文字と小文字は区別しない）。none と、black・white・copypen・notcopypen・nop の 5 つは正典どおりに塗る。残りの 11 個（正典の既定の notmaskpen と、名指しの mergepennot を含む）は計算に背景の色が要るので、none と同じに塗る。書かれていないときも none として塗る。記録を出すのは actor_decoration::warn_marker_fallback。担当 spec は choice-marker-styling。
 束: 選択肢の目印の見た目・名前を受けて警告を残す（先に要る仕組み: 選択肢の目印の描画）。束の順位: 14——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 

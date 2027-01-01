@@ -46,7 +46,7 @@ use super::{color_f, device_err};
 use crate::TextLayerError;
 use crate::bindings::{DWRITE_TEXT_RANGE, ID2D1SolidColorBrush, IDWriteTextLayout};
 use crate::canvas::{ChoiceRowSegment, GlyphRunContent};
-use crate::color::{ChoicePaint, Rgb};
+use crate::color::{ChoicePaint, MarkerPen, Rgb};
 use crate::draw::FontCatalog;
 use crate::layout::PositionedGlyph;
 use crate::look::{StyleId, StyleTable, TextLook};
@@ -101,16 +101,16 @@ fn style_runs_into(runs: &mut Vec<StyleRun>, glyphs: &[PositionedGlyph]) {
 #[derive(Default)]
 pub(crate) struct MarkerRanges {
     pub text: Vec<(DWRITE_TEXT_RANGE, Rgb)>,
-    pub underlines: Vec<(DWRITE_TEXT_RANGE, Rgb)>,
+    pub underlines: Vec<(DWRITE_TEXT_RANGE, MarkerPen)>,
 }
 
-/// `ranges` から `cut` と重なる所を除く。
-pub(crate) fn without_marked(
-    ranges: &[DWRITE_TEXT_RANGE],
-    cut: &[(DWRITE_TEXT_RANGE, Rgb)],
+/// 作者の下線 `author` から決まった色の印の下線を除き、字の色の印の下線を足した区間（位置の順・重なりは無い）。
+pub(crate) fn glyph_underlines(
+    author: &[DWRITE_TEXT_RANGE],
+    marks: &[(DWRITE_TEXT_RANGE, MarkerPen)],
 ) -> Vec<DWRITE_TEXT_RANGE> {
-    let mut left = Vec::with_capacity(ranges.len());
-    for range in ranges {
+    let mut left = Vec::with_capacity(author.len());
+    for range in author {
         let end = range.startPosition + range.length;
         let mut at = range.startPosition;
         let mut keep = |from: u32, to: u32| {
@@ -121,12 +121,15 @@ pub(crate) fn without_marked(
                 });
             }
         };
-        for (cut, _) in cut {
+        for (cut, _) in marks {
             keep(at, cut.startPosition.min(end));
             at = at.max(cut.startPosition + cut.length);
         }
         keep(at, end);
     }
+    let glyph = marks.iter().filter(|(_, pen)| *pen == MarkerPen::Glyph);
+    left.extend(glyph.map(|(range, _)| *range));
+    left.sort_unstable_by_key(|range| range.startPosition);
     left
 }
 
@@ -146,19 +149,26 @@ pub(crate) fn marker_ranges(
             continue;
         }
         let center = g.inline_pos + g.advance * 0.5;
-        let top = |pick: fn(&ChoicePaint) -> Option<Rgb>| {
-            segments
-                .iter()
-                .rev()
-                .filter(|seg| holds(seg, center))
-                .find_map(|seg| pick(&seg.paint))
-        };
-        extend(&mut ranges.text, at, units, top(|paint| paint.text));
-        let underline = top(|paint| paint.underline);
+        let text = top(segments, center, |paint| paint.text);
+        extend(&mut ranges.text, at, units, text);
+        let underline = top(segments, center, |paint| paint.underline);
         extend(&mut ranges.underlines, at, units, underline);
         at += units;
     }
     ranges
+}
+
+/// 位置 `center` を含む選択肢のうち、`pick` の値が在る列の後ろのものの値。
+fn top<T>(
+    segments: &[ChoiceRowSegment],
+    center: f32,
+    pick: fn(&ChoicePaint) -> Option<T>,
+) -> Option<T> {
+    segments
+        .iter()
+        .rev()
+        .filter(|seg| holds(seg, center))
+        .find_map(|seg| pick(&seg.paint))
 }
 
 /// 行の中の位置 `center` が選択肢の中か。
@@ -176,7 +186,12 @@ pub(super) fn segment_glyphs(glyphs: &[PositionedGlyph], seg: &ChoiceRowSegment)
 }
 
 /// 位置 `at` の字を区間の列の終わりへ足す（続きで同じ色なら伸ばす・色が無ければ何もしない）。
-fn extend(list: &mut Vec<(DWRITE_TEXT_RANGE, Rgb)>, at: u32, units: u32, color: Option<Rgb>) {
+fn extend<T: PartialEq>(
+    list: &mut Vec<(DWRITE_TEXT_RANGE, T)>,
+    at: u32,
+    units: u32,
+    color: Option<T>,
+) {
     let Some(color) = color else {
         return;
     };
@@ -228,8 +243,8 @@ pub(crate) struct LineStyles {
 /// 行の装飾を切り出す（既定だけの行は従来の引数——空の番号列と `font_height`——へ落とす）。
 ///
 /// 下線の区間は、解決した見た目の下線が真の区間（既定の区間も対象＝バルーンの
-/// `font.underline,1` は飾りの無い字にも出る）。作者の `\f[underline,1]` と
-/// アンカーの既定の下線もここに入り、`\f[underline,0]` で外した区間は入らない。
+/// `font.underline,1` は飾りの無い字にも出る）。作者の `\f[underline,1]` の区間も
+/// 入り、`\f[underline,0]` で外した区間と、選択肢とアンカーの印の下線（[`MarkerRanges`]）は入らない。
 #[cfg(test)]
 pub(crate) fn line_styles(
     run: &GlyphRunContent,

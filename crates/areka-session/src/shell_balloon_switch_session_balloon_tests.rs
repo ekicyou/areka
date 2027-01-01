@@ -14,15 +14,21 @@ use sample_ghost_kit::SampleRoot;
 use wintf::ecs::Arrangement;
 
 use super::shell_balloon_switch_session_lap_test_support::{
-    CREEP, calls_a, got, idle, kinds, refs_of,
+    CREEP, SECOND, UNBOUNDED, calls_a, got, idle, kinds, refs_of,
 };
 use super::shell_balloon_switch_session_lap_tests::{
     LookLog, abs, done_marks, fence, lap_rig, look_of,
 };
+use crate::boot_resolve::boot_resolve_tests::count_event;
 use crate::boot_resolve::read_last_balloon;
 use crate::ghost_switch_test_support::{
     BALLOON, SwitchRig, copy_tree, standard_script, with_boot_default_positions,
 };
+use crate::shell_balloon_switch::{
+    SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
+};
+use areka_interface::skin::SkinKind;
+use areka_placement::seat::GhostSeatId;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::target_map::balloon_target;
 
@@ -327,6 +333,49 @@ fn script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot() {
          結ばれて見えた), 可視性の制御の外因の記録の数), (キャラ窓の見え方の数, 子の欠けたフレーム), \
          (終了の指示, 降ろせた))"
     );
+}
+
+/// シェルとバルーンを続けて替えても、押したアンカーの飛び先を忘れない。
+#[test]
+fn shell_and_balloon_switches_keep_the_visited_anchors() {
+    let mut lap = lap_rig(|| {
+        standard_script(r"\0\s[0]A\e")
+            .get("OnShellChanged", Ok(None))
+            .get("OnBalloonChange", Ok(None))
+    });
+    add_staysee(&lap.rig);
+    assert!(lap.rig.wait_steady(), "A が定常に着く");
+    let visited = |rig: &SwitchRig| {
+        let wiring = rig.world.first_seat_map::<RuntimeWiring>();
+        let runtime = wiring.expect("文字の層の結線").runtime();
+        runtime.borrow().anchor_visited("x", &[])
+    };
+    lap.rig
+        .world
+        .first_seat_map::<RuntimeWiring>()
+        .expect("文字の層の結線")
+        .runtime()
+        .borrow_mut()
+        .mark_anchor_visited("x", &[]);
+
+    let mut kept = Vec::new();
+    for (kind, folder) in [(SkinKind::Shell, SECOND), (SkinKind::Balloon, STAYSEE)] {
+        let request = SkinRequest {
+            kind,
+            target: SkinSpec::Folder(folder.to_owned()),
+            origin: SkinOrigin::Script { raise_event: false },
+        };
+        let (done, events) = capture(|| {
+            let verdict = request_skin_switch(&mut lap.rig.world, GhostSeatId::FIRST, request);
+            assert_eq!(verdict, SkinVerdict::Accepted);
+            lap.frames_until(UNBOUNDED, idle)
+        });
+        assert!(done, "{folder} へ替わる");
+        assert_eq!(count_event(&events, "skin_switch_done"), 1, "{events:?}");
+        kept.push(visited(&lap.rig));
+    }
+    assert!(lap.rig.shutdown());
+    assert_eq!(kept, [true, true], "シェル・バルーンの後");
 }
 
 /// バルーンの面 0（`balloons0.png`）の素の大きさ（PNG の頭の IHDR から読む）。

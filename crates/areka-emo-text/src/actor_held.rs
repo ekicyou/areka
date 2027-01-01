@@ -230,3 +230,7 @@ mod parallel_tests;
 #[cfg(test)]
 #[path = "actor_parallel_split_tests.rs"]
 mod parallel_split_tests;
+
+#[cfg(test)]
+#[path = "actor_parallel_split_anchor_tests.rs"]
+mod parallel_split_anchor_tests;

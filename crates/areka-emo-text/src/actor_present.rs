@@ -480,7 +480,14 @@ fn present_actor(
             let canvas = decorate_canvas(
                 canvas,
                 &ranges.segments,
-                &choice_paints(spans, hover, &resolved.choice_style),
+                &choice_paints(
+                    spans,
+                    hover,
+                    &resolved.choice_style,
+                    &resolved.anchor_style,
+                    &runtime.visited_anchors,
+                    &decoration::glyph_styles_of(actor_state, resolved),
+                ),
                 &resolved.region,
                 resolved.mode,
                 &ranges.bands,
@@ -800,6 +807,7 @@ fn frame_key(
         clears: runtime.state.clears_at(place),
         cuts: runtime.state.cuts(),
         hover,
+        visited: runtime.visited_anchors.len(),
         lookahead_rev: runtime.lookahead_rev,
     })
 }
@@ -821,6 +829,8 @@ struct FrameKey {
     cuts: u64,
     /// 済んだ選択肢で絞った後の強調。
     hover: Option<usize>,
+    /// 覚えた飛び先の数（増えるだけなので、同じ数なら中身も同じ）。
+    visited: usize,
     /// 全文の先読みを入れ直した回数。
     lookahead_rev: u64,
 }
@@ -831,7 +841,7 @@ struct FrameKey {
 /// **配置が読む値を足したら鍵にも足す**（足し忘れると古い字を見せる）。
 ///
 /// 鍵が足りる理由: 配置から装飾までが読むのは、届いた項目・見える字の数・選択肢・押した選択肢・
-/// 強調・配置の入力・全文の先読みと、`ActorRender` の寿命の間変わらない字幅だけ。
+/// 強調・覚えた飛び先・配置の入力・全文の先読みと、`ActorRender` の寿命の間変わらない字幅だけ。
 /// 項目と選択肢は消すか切るまで増えるだけなので数で比べ、減った後に同じ数へ戻ったときは消した回数か
 /// 切った回数が進む。登録し直しで描き手を捨てずに替わる配置の入力は値で比べる。今の見た目（`\f`）は
 /// 鍵にしない——字が届いたときに番号へ焼かれ、配置は字ごとの番号列と表だけを読む。全文の先読みは
