@@ -170,12 +170,56 @@ function Assert-Break {
     foreach ($line in $Want) { Assert (@($lines -clike $line).Count -eq 1) "no line '$line': $($lines -join ' | ')" }
     Assert (-not [IO.Directory]::Exists("$tree\target\impl-check\pending")) 'pending is still there'
     Assert ([IO.Directory]::Exists("$tree\target\impl-check") -eq $Started) "the tool started a run: $(-not $Started)"
+    $left = @(Get-Process | Where-Object { "$($_.Path)".StartsWith("$tree\", [StringComparison]::OrdinalIgnoreCase) })
+    Assert ($left.Count -eq 0) "processes of this tree are still there: $($left | ForEach-Object Id)"
     Assert-Green
 }
+
+$addToSub = @('-Path', 'crates\dep\src\lib.rs', '-Find', 'a + b', '-Replace', 'a - b', '--')
+
+# 検体のテストを 1 本足す。$Body はテストの中身。
+function Write-DepTest {
+    [CmdletBinding()]
+    param([string]$Body, [string]$Attribute = '')
+    $path = 'crates\dep\src\lib.rs'
+    Write-Specimen $path ($specimen[$path] -replace '\}\s*\z', "`n    #[test]`n    $Attribute`n    fn extra() {`n        $Body`n    }`n}`n")
+}
+
+function Write-ArekaTest {
+    [CmdletBinding()]
+    param([string]$Body)
+    $path = 'crates\areka\src\main.rs'
+    Write-Specimen $path ($specimen[$path] -replace '\}\s*\z', "`n    #[test]`n    fn extra() {`n        $Body`n    }`n}`n")
+}
+
+function Assert-NotBroken {
+    [CmdletBinding()]
+    param()
+    Assert (@(Get-Item "$tree\target\impl-check\break-*\before.log").Count -eq 1) 'no before.log'
+    Assert (-not (Test-Path "$tree\target\impl-check\break-*\broken.log")) 'the tests ran a second time'
+}
+
+function Read-BrokenLog { [IO.File]::ReadAllText((Get-Item "$tree\target\impl-check\break-*\broken.log").FullName) }
 
 # 項目は、自分だけの新しい作業木を今の場所にして走る。
 $checks = @{
     break    = [ordered]@{
+        # いちばん長いので、先に始める。
+        'break timeout'        = {
+            # 止め損ねても、3 分で自分から終わる。
+            Write-DepTest @'
+if super::add(1, 2) != 3 {
+            std::fs::write("../../started.txt", "").unwrap();
+            std::thread::sleep(std::time::Duration::from_secs(180));
+            std::fs::write("../../ended.txt", "").unwrap();
+            panic!();
+        }
+'@
+            Assert-Green
+            Assert-Break 1 @('*failed: *limit of 60 s*stopped*', 'restored: * same as before') (@('-TimeoutSec', '60') + $addToSub + '-p', 'dep')
+            Assert ([IO.File]::Exists("$tree\started.txt")) 'the test did not start before the limit'
+            Assert (-not [IO.File]::Exists("$tree\ended.txt")) 'the test ran to its end'
+        }
         'break specimen'       = { Assert-Green }
         'break red'            = {
             Assert-Break 0 @('impl-check-break: caught, 2 red', '  tests::adds', '  tests::answers', 'restored: crates/dep/src/lib.rs sha256 * same as before', "log: $tree\target\impl-check\break-*") @(
@@ -235,6 +279,70 @@ mod tests {
                 Assert-Break 1 '*outside the worktree*' @('-Path', "$outside\lib.rs", '-Find', 'a + b', '-Replace', 'a - b', '--', '-p', 'dep') "$outside\lib.rs" $false
             }
             finally { [IO.Directory]::Delete($outside, $true) }
+        }
+        'break red before'     = {
+            Write-DepTest 'panic!()' '#[ignore]'
+            Assert-Break 1 '*nothing was broken*red before the break*' ($addToSub + '-p', 'dep', '--', '--include-ignored')
+            Assert-NotBroken
+        }
+        'break 0 before'       = {
+            Assert-Break 1 '*nothing was broken*no test ran*' ($addToSub + '-p', 'dep', '--', 'no_such_test')
+            Assert-NotBroken
+        }
+        'break compile'        = {
+            Assert-Break 1 @('*failed: compile failed: error*', 'restored: * same as before') @(
+                '-Path', 'crates\dep\src\lib.rs', '-Find', 'a + b', '-Replace', '"a"', '--', '-p', 'dep')
+        }
+        'break abnormal'       = {
+            # 名前の読める赤（tests::adds）が一緒に在っても、赤と数えない。
+            Write-ArekaTest 'if super::answer() != 42 { std::process::exit(3) }'
+            Assert-Break 1 @('*failed: *ended abnormally: areka-*', 'restored: * same as before') ($addToSub + '--workspace', '--no-fail-fast')
+            Assert ((Read-BrokenLog) -cmatch '(?m)^test tests::adds \.\.\. FAILED') 'no readable red beside the abnormal end'
+        }
+        'break abnormal green' = {
+            Write-DepTest @'
+unsafe extern "C" {
+            fn atexit(call: extern "C" fn()) -> i32;
+            fn _exit(code: i32) -> !;
+        }
+        extern "C" fn fail() {
+            // SAFETY: only ends the process and never returns.
+            unsafe { _exit(3) }
+        }
+        if super::add(1, 2) != 3 {
+            // SAFETY: fail takes no arguments and lives until the process ends.
+            unsafe { atexit(fail) };
+        }
+'@
+            Assert-Break 1 @('*failed: *ended abnormally: dep-*', 'restored: * same as before') ($addToSub + '-p', 'dep', '--', 'extra')
+            Assert ((Read-BrokenLog) -cmatch '(?m)^test result: ok\. 1 passed') 'the result was not green before the abnormal end'
+        }
+        'break exit 0'         = {
+            Write-ArekaTest 'if super::answer() != 42 { std::process::exit(0) }'
+            Assert-Break 1 @('*failed: *ended abnormally: areka-*', 'restored: * same as before') @(
+                '-Path', 'crates\areka\src\bindings.rs', '-Find', '40', '-Replace', '41', '--', '--workspace', '--', '--test-threads=1') 'crates\areka\src\bindings.rs'
+            Assert ((Read-BrokenLog) -cmatch '(?m)^test tests::adds \.\.\. ok') 'no green program after the abnormal end'
+        }
+        'break not rebuilt'    = {
+            Write-DepTest 'println!("\n   Compiling x v0.0.0");'
+            Assert-Break 1 @('*failed: *green*nothing was rebuilt*', 'restored: * same as before') @(
+                '-Path', 'crates\areka\src\bindings.rs', '-Find', '40', '-Replace', '41', '--', '-p', 'dep', '--', '--nocapture') 'crates\areka\src\bindings.rs'
+        }
+        'break failure midway' = {
+            [IO.File]::AppendAllText("$tree\tools\impl-check-common.ps1", @'
+
+$realLogged = ${function:Invoke-Logged}
+$loggedCalls = 0
+function Invoke-Logged {
+    if (++$script:loggedCalls -eq 2) {
+        [IO.File]::Copy("$PSScriptRoot\..\crates\dep\src\lib.rs", "$PSScriptRoot\seen.txt")
+        throw 'failed midway'
+    }
+    & $realLogged @args
+}
+'@)
+            Assert-Break 1 @('impl-check-break: failed: failed midway', 'restored: * same as before') ($addToSub + '-p', 'dep')
+            Assert ([IO.File]::ReadAllText("$tree\tools\seen.txt").Contains('a - b')) 'the file was not broken at the failure'
         }
     }
     warnings = [ordered]@{

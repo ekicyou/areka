@@ -5,12 +5,14 @@
 .DESCRIPTION
   pwsh -NoProfile -File tools/impl-check-break.ps1 -Path <ファイル>
        (-Find <文字列> | -FindFile <ファイル>) (-Replace <文字列> | -ReplaceFile <ファイル>)
-       -- <cargo test の引数...>
+       [-TimeoutSec <秒>] -- <cargo test の引数...>
 
   相対パスは作業木の根から数える。-- の後ろは cargo test --locked にそのまま渡す（2 つ目の -- も渡る）。
   元の文字列は、ファイルにちょうど 1 回だけ在ること。-FindFile と -ReplaceFile は、ファイルのバイト列を
   末尾の改行も含めてそのまま使う。改行、引用符、/ で始まる文字列を含むときは、こちらで渡す。
   壊す前に同じテストを 1 回走らせ、すべて緑のときだけ壊す。
+  -TimeoutSec は起動から数える 1 つの締切で、2 回のビルドとテストを合わせた上限になる（省くと 480 秒）。
+  越えたら、起こしたビルドとテストを止めて、ファイルを戻す。
 
   終了コード:
     0  テストが赤になった（捕まえた）。ファイルは元のバイト列に戻っている
@@ -24,6 +26,7 @@
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$clock = [System.Diagnostics.Stopwatch]::StartNew()
 . (Join-Path $PSScriptRoot 'impl-check-common.ps1')
 
 # 見出しと Compiling の行が無いと、出力を読めない。cargo の設定で消されていても出させる。
@@ -68,18 +71,29 @@ function Restore-Source {
     }
 }
 
-# 指定されたテストを 1 回走らせる。返り値: @{ Ran; Names = 赤の名前; Lines = 出力の行 }
-# 赤の名前を全部読めたか、1 件以上走ってすべて緑のときだけ返す。ほかは throw する。
+# 指定されたテストを、締切までの残りの時間で 1 回走らせる。返り値: @{ Ran; Names = 赤の名前; Lines = 出力の行 }
+# 赤の名前を全部読めたか、1 件以上走ってすべて緑のときだけ返す。ほかは理由を throw する。
 function Invoke-Tests([string]$Log) {
-    $run = Invoke-Logged cargo (@('test', '--locked') + $own.Rest) $root $Log '' -1
+    $late = "over the limit of $seconds s (-TimeoutSec)"
+    $left = $seconds * 1000 - $clock.ElapsedMilliseconds
+    # 負の値を渡すと、上限なしになる。
+    if ($left -le 0) { throw "$late; the tests were not started" }
+    $run = Invoke-Logged cargo (@('test', '--locked') + $own.Rest) $root $Log '' $left
+    if ($run.TimedOut) { throw "$late; the build and the tests were stopped" }
     $lines = [IO.File]::ReadAllLines($Log)
     $groups = @(Read-TestLog $lines)
     $ran = ($groups | Measure-Object Ran -Sum).Sum
     $names = [string[]]@(foreach ($group in $groups) { $group.Names })
-    $unread = @($groups | Where-Object { $_.Abnormal -or $_.Failed -ne $_.Names.Count -or -not ($_.Exe -or $_.Doc) })
-    if ($run.TimedOut -or $unread.Count -or -not $ran -or ($run.Code -eq 0) -ne ($names.Count -eq 0)) {
-        throw "no clear result: cargo test exited with $($run.Code), $ran tests ran, $($names.Count) named red"
+
+    $abnormal = @($groups | Where-Object Abnormal)
+    if ($abnormal.Count) { throw "$($abnormal.Count) test program(s) ended abnormally: $($abnormal[0].Doc ? 'doc tests' : ($abnormal[0].Exe -replace '.*\\'))" }
+    if (@($groups | Where-Object { $_.Failed -ne $_.Names.Count -or ($_.Ran -and -not ($_.Exe -or $_.Doc)) }).Count) { throw 'the names of the red tests cannot be read from the log' }
+    if ($run.Code -ne 0 -and -not $names.Count) {
+        $what = @($lines -cmatch '\Aerror: could not compile ').Count ? 'compile failed' : "cargo test exited with $($run.Code) without a red test"
+        throw "${what}: $($lines -cmatch '\Aerror' | Select-Object -First 1)"
     }
+    if (-not $ran) { throw 'no test ran' }
+    if ($run.Code -eq 0 -and $names.Count) { throw "cargo test exited with 0, but the log has $($names.Count) red" }
     @{ Ran = $ran; Names = $names; Lines = $lines }
 }
 
@@ -89,9 +103,12 @@ $tail = @()
 $folder = ''
 $why = ''
 try {
-    $own = Read-CheckArgs $PSCommandPath @('Path', 'Find', 'FindFile', 'Replace', 'ReplaceFile') @()
+    $own = Read-CheckArgs $PSCommandPath @('Path', 'Find', 'FindFile', 'Replace', 'ReplaceFile', 'TimeoutSec') @()
     if (-not $own['Path']) { throw 'no -Path' }
     if (-not $own.Rest.Count) { throw 'no arguments of cargo test after --' }
+    $seconds = $own['TimeoutSec'] ?? '480'
+    if ($seconds -cnotmatch '\A[1-9][0-9]{0,5}\z') { throw "-TimeoutSec takes whole seconds from 1 to 999999: $seconds" }
+    $seconds = [int]$seconds
     $end = [Array]::IndexOf($own.Rest, '--')
     if (@($own.Rest | Select-Object -First ($end -ge 0 ? $end : $own.Rest.Count)) -cmatch '\A(--quiet|-[vr]*q.*)\z') { throw 'cargo test -q hides the lines this tool reads' }
 
@@ -130,6 +147,7 @@ try {
     catch { throw "nothing was broken, before the break: $($_.Exception.GetBaseException().Message)" }
     if ($result.Names.Count) { throw "nothing was broken, the tests are red before the break: $($result.Names.Count) red" }
     if ((Get-Hash ([IO.File]::ReadAllBytes($file))) -cne $originalHash) { throw "nothing was broken, the file changed while the tests ran: $shown" }
+    if ($clock.ElapsedMilliseconds -ge $seconds * 1000) { throw "nothing was broken, no time is left of the limit of $seconds s (-TimeoutSec)" }
 
     try {
         $null = [IO.Directory]::CreateDirectory($pending)
@@ -155,7 +173,8 @@ try {
             $head = "caught, $($names.Count) red"
             $code = 0
         }
-        elseif (-not @($result.Lines -cmatch '\A +Compiling ').Count) { throw 'the tests stayed green, but nothing was rebuilt' }
+        # 最初の見出しより後ろは、テスト自身の出力かもしれない。
+        elseif (-not (($result.Lines -cmatch '\A +(Compiling|Running|Doc-tests) ' | Select-Object -First 1) -cmatch '\A +Compiling ')) { throw 'the tests stayed green, but nothing was rebuilt' }
         else {
             $head = "not caught, $($result.Ran) tests ran and stayed green"
             $code = 2
