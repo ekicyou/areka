@@ -4,13 +4,18 @@ use std::io;
 use std::marker::PhantomData;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr;
+use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use windows_core::{HSTRING, NTSTATUS, PCWSTR, PWSTR};
+use windows_core::{BOOL, HSTRING, NTSTATUS, PCWSTR, PWSTR};
 
+use super::door::{ConnError, Connection};
 use super::enter::Take;
 use crate::bindings::*;
+
+/// パイプの片道の控え（バイト）。これより長い頼みは、相手が読むのに合わせて届く。
+const PIPE_BUFFER: u32 = 64 * 1024;
 
 /// 失敗した Win32 の関数とエラーの番号。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,9 +27,15 @@ pub(crate) struct OsFailure {
 impl OsFailure {
     /// 直前に失敗した `call` の番号を読む。間に別の呼び出しを挟まない。
     fn last(call: &'static str) -> Self {
-        let code = io::Error::last_os_error().raw_os_error().unwrap_or(0) as u32;
-        Self { call, code }
+        Self {
+            call,
+            code: last_code(),
+        }
     }
+}
+
+fn last_code() -> u32 {
+    io::Error::last_os_error().raw_os_error().unwrap_or(0) as u32
 }
 
 impl From<OsFailure> for Take {
@@ -78,7 +89,8 @@ fn process_token() -> Result<OwnedHandle, OsFailure> {
 fn token_sid(token: &OwnedHandle) -> Result<String, OsFailure> {
     // `TOKEN_USER` の後ろに SID の本体（最大 68 バイト）が続く。u64 の列で境界をそろえる。
     let mut user = [0u64; 16];
-    token_information(token, TokenUser, &mut user)?;
+    // SAFETY: u64 の列は、どのビットの並びでも正しい。
+    unsafe { token_information(token, TokenUser, &mut user) }?;
     let mut text = PWSTR::null();
     // SAFETY: 読めた `user` の頭は `TOKEN_USER` で、中の SID は `user` の中を指す。`user` はこの関数の間動かない。
     let converted = unsafe {
@@ -98,12 +110,14 @@ fn token_sid(token: &OwnedHandle) -> Result<String, OsFailure> {
 
 fn token_elevated(token: &OwnedHandle) -> Result<bool, OsFailure> {
     let mut elevation = TOKEN_ELEVATION::default();
-    token_information(token, TokenElevation, &mut elevation)?;
+    // SAFETY: `TOKEN_ELEVATION` の中身は u32 1 つで、どのビットの並びでも正しい。
+    unsafe { token_information(token, TokenElevation, &mut elevation) }?;
     Ok(elevation.TokenIsElevated != 0)
 }
 
+/// # Safety
 /// `T` は、どのビットの並びでも正しい値になる型に限る。
-fn token_information<T>(
+unsafe fn token_information<T>(
     token: &OwnedHandle,
     class: TOKEN_INFORMATION_CLASS,
     out: &mut T,
@@ -176,9 +190,8 @@ impl GuardMutex {
                 Err(failure) => return failure.into(),
             },
         };
-        let millis = wait.as_millis().min(u128::from(INFINITE - 1)) as u32;
         // SAFETY: `handle` はこの関数が持っていて、待つ間開いている。
-        let answer = unsafe { WaitForSingleObject(handle.as_raw_handle(), millis) };
+        let answer = unsafe { WaitForSingleObject(handle.as_raw_handle(), wait_millis(wait)) };
         if answer == WAIT_FAILED {
             return OsFailure::last("WaitForSingleObject").into();
         }
@@ -214,6 +227,319 @@ fn open_mutex(name: &HSTRING) -> Result<OwnedHandle, OsFailure> {
     }
     // SAFETY: 今開いた取っ手で、ほかに持ち主はいない。
     Ok(unsafe { OwnedHandle::from_raw_handle(handle) })
+}
+
+fn wait_millis(wait: Duration) -> u32 {
+    wait.as_millis().min(u128::from(INFINITE - 1)) as u32
+}
+
+/// 受け口を止める合図。写しのどれから上げても、待ちが全部終わる。下ろせない。
+#[derive(Clone)]
+pub(crate) struct StopSignal(Arc<OwnedHandle>);
+
+impl StopSignal {
+    pub(crate) fn new() -> Result<Self, OsFailure> {
+        new_event().map(|event| Self(Arc::new(event)))
+    }
+
+    /// 合図を上げる。
+    pub(crate) fn raise(&self) {
+        // SAFETY: 取っ手は `self` が持っていて開いている。
+        if !unsafe { SetEvent(self.0.as_raw_handle()) }.as_bool() {
+            let failure = OsFailure::last("SetEvent");
+            tracing::warn!(
+                event = "boot_door_stop_failed",
+                code = failure.code,
+                "[boot_guard] 受け口を止める合図を上げられません"
+            );
+        }
+    }
+
+    /// 合図を `limit` まで待つ。上がっていれば true。
+    pub(crate) fn wait(&self, limit: Duration) -> bool {
+        // SAFETY: 取っ手は `self` が持っていて、待つ間開いている。
+        let answer = unsafe { WaitForSingleObject(self.0.as_raw_handle(), wait_millis(limit)) };
+        // 待てないときも止める。上がらない合図を待つと、受け口が残る。
+        answer != WAIT_TIMEOUT as u32
+    }
+}
+
+/// 手で下ろすまで上がったままのイベント。
+fn new_event() -> Result<OwnedHandle, OsFailure> {
+    // SAFETY: 名前も属性も渡さない。
+    let event = unsafe { CreateEventW(ptr::null_mut(), true.into(), false.into(), PCWSTR::null()) };
+    if event.is_null() {
+        return Err(OsFailure::last("CreateEventW"));
+    }
+    // SAFETY: 今作った取っ手で、ほかに持ち主はいない。
+    Ok(unsafe { OwnedHandle::from_raw_handle(event) })
+}
+
+/// パイプの片側。どの入出力も、期限か止める合図で終わる。
+pub(crate) struct PipeEnd {
+    pipe: OwnedHandle,
+    /// 入出力の終わり。同時に出す入出力は 1 つなので、使い回す。
+    done: OwnedHandle,
+    stop: StopSignal,
+}
+
+impl PipeEnd {
+    /// 受け口を作る。つなげるのは、この PC の `me` の利用者だけ。そう限れなければ作らない。
+    pub(crate) fn open_door(
+        name: &str,
+        me: &Identity,
+        stop: StopSignal,
+    ) -> Result<Self, OsFailure> {
+        let done = new_event()?;
+        let descriptor = Descriptor::new(&door_descriptor(me))?;
+        let mut attributes = SECURITY_ATTRIBUTES {
+            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: descriptor.0,
+            bInheritHandle: false.into(),
+        };
+        let name = HSTRING::from(name);
+        // SAFETY: `name` は NUL で終わり、`attributes` と `descriptor` も呼び出しの間生きている。
+        let pipe = unsafe {
+            CreateNamedPipeW(
+                PCWSTR(name.as_ptr()),
+                (PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE | FILE_FLAG_OVERLAPPED) as u32,
+                (PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS)
+                    as u32,
+                1,
+                PIPE_BUFFER,
+                PIPE_BUFFER,
+                0,
+                &mut attributes,
+            )
+        };
+        if pipe == INVALID_HANDLE_VALUE {
+            return Err(OsFailure::last("CreateNamedPipeW"));
+        }
+        // SAFETY: 今作った取っ手で、ほかに持ち主はいない。
+        let pipe = unsafe { OwnedHandle::from_raw_handle(pipe) };
+        Ok(Self { pipe, done, stop })
+    }
+
+    /// 相手がつながるのを待つ。`deadline` が無ければ、止める合図まで待つ。
+    pub(crate) fn wait_client(&mut self, deadline: Option<Instant>) -> Result<(), ConnError> {
+        // SAFETY: 渡すのは取っ手と `OVERLAPPED` だけで、バッファは無い。
+        let waited = unsafe {
+            self.transfer(deadline, |pipe, overlapped| {
+                ConnectNamedPipe(pipe, overlapped)
+            })
+        };
+        match waited {
+            // 待ち始める前につながった相手（前者）と、もう閉じた相手（後者）。送った物は読める。
+            Err(ConnError::Broken(code))
+                if [ERROR_PIPE_CONNECTED, ERROR_NO_DATA].contains(&(code as i32)) =>
+            {
+                Ok(())
+            }
+            waited => waited.map(drop),
+        }
+    }
+
+    /// 相手を切り、次の相手を待てるようにする。相手が読んでいない答えは捨てられる。
+    pub(crate) fn disconnect(&mut self) -> Result<(), OsFailure> {
+        // SAFETY: 取っ手は `self` が持っていて開いている。
+        if unsafe { DisconnectNamedPipe(self.pipe.as_raw_handle()) }.as_bool() {
+            Ok(())
+        } else {
+            Err(OsFailure::last("DisconnectNamedPipe"))
+        }
+    }
+
+    /// 1 回読む。0 バイトの書きを受けたときは 0。
+    fn read(&mut self, buf: &mut [u8], deadline: Instant) -> Result<usize, ConnError> {
+        let len = u32::try_from(buf.len()).unwrap_or(u32::MAX);
+        // SAFETY: `buf` はこの関数が借りていて、`transfer` から戻るまで動かず、ほかから触らない。
+        unsafe {
+            self.transfer(Some(deadline), |pipe, overlapped| {
+                ReadFile(
+                    pipe,
+                    buf.as_mut_ptr().cast(),
+                    len,
+                    ptr::null_mut(),
+                    overlapped,
+                )
+            })
+        }
+    }
+
+    /// `start` の入出力を 1 回出し、終わるか打ち切るかして、移したバイト数を返す。
+    /// 打ち切りより先に終わっていれば、終わった方を採る。
+    ///
+    /// # Safety
+    /// `start` は、渡された取っ手と `OVERLAPPED` で入出力を 1 つだけ出す。`start` が OS へ渡すバッファは、
+    /// この関数から戻るまで生きていて、ほかから触らない。
+    unsafe fn transfer(
+        &mut self,
+        deadline: Option<Instant>,
+        start: impl FnOnce(HANDLE, *mut OVERLAPPED) -> BOOL,
+    ) -> Result<usize, ConnError> {
+        // 0 バイトの書きを送り続ける相手の読みは、いつもすぐ終わる。出す前にも見ないと打ち切れない。
+        if self.stop.wait(Duration::ZERO) {
+            return Err(ConnError::Stopped);
+        }
+        if deadline.is_some_and(|deadline| deadline <= Instant::now()) {
+            return Err(ConnError::TimedOut);
+        }
+
+        let pipe = self.pipe.as_raw_handle();
+        let mut overlapped = OVERLAPPED {
+            hEvent: self.done.as_raw_handle(),
+            ..Default::default()
+        };
+        let overlapped = &raw mut overlapped;
+        if !start(pipe, overlapped).as_bool() {
+            let code = last_code();
+            if code != ERROR_IO_PENDING as u32 {
+                return Err(ConnError::Broken(code));
+            }
+        }
+        let waited = {
+            let _in_flight = InFlight { pipe, overlapped };
+            self.wait_done(deadline)
+        };
+
+        let mut moved = 0;
+        // SAFETY: `InFlight` が終わりを受けたので、`overlapped` にはもう誰も書かない。
+        if unsafe { GetOverlappedResult(pipe, overlapped, &mut moved, false.into()) }.as_bool() {
+            return Ok(moved as usize);
+        }
+        match (last_code(), waited) {
+            (code, Err(cut)) if code == ERROR_OPERATION_ABORTED as u32 => Err(cut),
+            (code, _) => Err(ConnError::Broken(code)),
+        }
+    }
+
+    /// 出した入出力の終わりを、期限か止める合図まで待つ。
+    fn wait_done(&self, deadline: Option<Instant>) -> Result<(), ConnError> {
+        let both = [self.done.as_raw_handle(), self.stop.0.as_raw_handle()];
+        let millis = deadline.map_or(INFINITE, |deadline| {
+            wait_millis(deadline.saturating_duration_since(Instant::now()))
+        });
+        // SAFETY: 2 つの取っ手は `self` が持っていて、待つ間開いている。
+        let answer = unsafe {
+            WaitForMultipleObjects(both.len() as u32, both.as_ptr(), false.into(), millis)
+        };
+        match answer {
+            0 => Ok(()),
+            1 => Err(ConnError::Stopped),
+            WAIT_FAILED => Err(ConnError::Broken(last_code())),
+            _ => Err(ConnError::TimedOut),
+        }
+    }
+}
+
+impl Connection for PipeEnd {
+    fn read_exact(&mut self, mut buf: &mut [u8], deadline: Instant) -> Result<(), ConnError> {
+        while !buf.is_empty() {
+            let read = self.read(buf, deadline)?;
+            buf = &mut buf[read..];
+        }
+        Ok(())
+    }
+
+    fn write_all(&mut self, mut bytes: &[u8], deadline: Instant) -> Result<(), ConnError> {
+        while !bytes.is_empty() {
+            let len = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+            // SAFETY: OS は `bytes` を読むだけで、`bytes` は `transfer` から戻るまで借りている。
+            let written = unsafe {
+                self.transfer(Some(deadline), |pipe, overlapped| {
+                    WriteFile(
+                        pipe,
+                        bytes.as_ptr().cast(),
+                        len,
+                        ptr::null_mut(),
+                        overlapped,
+                    )
+                })
+            }?;
+            bytes = &bytes[written..];
+        }
+        Ok(())
+    }
+
+    // OS は、読み残しがある間は、相手が閉じた後もつながっていると答える。頼みを読み切ってから見る。
+    fn peer_connected(&mut self) -> bool {
+        // SAFETY: 取っ手は `self` が持っていて開いている。受け取る先はどれも省ける。
+        unsafe {
+            PeekNamedPipe(
+                self.pipe.as_raw_handle(),
+                ptr::null_mut(),
+                0,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+            )
+        }
+        .as_bool()
+    }
+
+    fn wait_peer_close(&mut self, deadline: Instant) {
+        // 読み残しがあると閉じたことが分からないので、読み捨てながら待つ。
+        let mut rest = [0; 1024];
+        while self.read(&mut rest, deadline).is_ok() {}
+    }
+}
+
+/// OS が `overlapped` とバッファに書きうる間。落とすと、終わっていなければ打ち切り、終わりを受ける。
+struct InFlight {
+    pipe: HANDLE,
+    overlapped: *mut OVERLAPPED,
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        let mut moved = 0;
+        // SAFETY: `PipeEnd::transfer` の中だけで作り、取っ手も `overlapped` も、落とした後まで生きている。
+        // もう終わった入出力には、`CancelIoEx` は何もしない。
+        unsafe {
+            let _ = CancelIoEx(self.pipe, self.overlapped);
+            let _ = GetOverlappedResult(self.pipe, self.overlapped, &mut moved, true.into());
+        }
+    }
+}
+
+/// 受け口を開ける相手を自分だけにする記述子の文字列。
+fn door_descriptor(me: &Identity) -> String {
+    // 管理者の受け口には、同じ利用者でも、ふつうの権限のプログラムに書かせない。
+    let label = if me.elevated { "S:(ML;;NW;;;HI)" } else { "" };
+    format!("D:P(A;;GA;;;{}){label}", me.sid)
+}
+
+/// OS が割り当てた権限の記述子。
+struct Descriptor(PSECURITY_DESCRIPTOR);
+
+impl Descriptor {
+    fn new(text: &str) -> Result<Self, OsFailure> {
+        let text = HSTRING::from(text);
+        let mut descriptor = ptr::null_mut();
+        // SAFETY: `text` は NUL で終わり、受け取る先は生きている変数。
+        let made = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                PCWSTR(text.as_ptr()),
+                SDDL_REVISION_1 as u32,
+                &mut descriptor,
+                ptr::null_mut(),
+            )
+        };
+        if made.as_bool() {
+            Ok(Self(descriptor))
+        } else {
+            Err(OsFailure::last(
+                "ConvertStringSecurityDescriptorToSecurityDescriptorW",
+            ))
+        }
+    }
+}
+
+impl Drop for Descriptor {
+    fn drop(&mut self) {
+        // SAFETY: 成功した変換が割り当てた物で、ここで 1 回だけ放す。
+        unsafe { LocalFree(self.0) };
+    }
 }
 
 #[cfg(test)]

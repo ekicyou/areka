@@ -1,5 +1,7 @@
 use super::*;
 use crate::boot_guard::name::{guard_names, settle};
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::sync::mpsc;
@@ -130,6 +132,349 @@ fn the_guard_stays_on_the_thread_that_took_it() {
     impl<T: Send> AmbiguousIfSend<u8> for T {}
 
     <GuardMutex as AmbiguousIfSend<_>>::check();
+}
+
+#[test]
+fn the_door_serves_one_client_after_another() {
+    let (_tmp, name, me) = pipe_fixture("boot-door-round-trip");
+    let mut door = PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).unwrap();
+
+    for turn in 0..3u8 {
+        // パイプの控えより長い頼みは、何回かに分かれて届く。
+        let request = vec![turn; 4 * PIPE_BUFFER as usize + 1];
+        let (path, sent) = (name.clone(), request.clone());
+        let client = thread::spawn(move || {
+            let mut client = connect(&path);
+            client.write_all(&sent[..5]).unwrap();
+            thread::sleep(SHORT);
+            client.write_all(&sent[5..]).unwrap();
+            let mut answer = [0; 3];
+            client.read_exact(&mut answer).unwrap();
+            thread::sleep(SHORT);
+            answer
+        });
+
+        door.wait_client(soon(LONG)).unwrap();
+        let mut received = vec![0xff; request.len()];
+        assert_eq!(door.read_exact(&mut received, in_(LONG)), Ok(()));
+        assert!(received == request);
+        assert!(door.peer_connected());
+        assert_eq!(door.write_all(&[turn, 1, 2], in_(LONG)), Ok(()));
+        // 待たずに切ると、読まれていない答えが捨てられる。
+        door.wait_peer_close(in_(LONG));
+        assert!(!door.peer_connected());
+        door.disconnect().unwrap();
+
+        assert_eq!(client.join().unwrap(), [turn, 1, 2]);
+    }
+}
+
+#[test]
+fn every_wait_ends_at_its_deadline() {
+    let (_tmp, name, me) = pipe_fixture("boot-door-deadline");
+    let mut door = PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).unwrap();
+
+    assert_eq!(door.wait_client(soon(SHORT)), Err(ConnError::TimedOut));
+
+    let mut client = connect(&name);
+    door.wait_client(soon(LONG)).unwrap();
+    let mut buf = [0; 4];
+    let started = Instant::now();
+    assert_eq!(
+        door.read_exact(&mut buf, started + SHORT),
+        Err(ConnError::TimedOut)
+    );
+    assert!(started.elapsed() >= SHORT / 2);
+    let started = Instant::now();
+    door.wait_peer_close(started + SHORT);
+    assert!(started.elapsed() >= SHORT / 2);
+
+    // 打ち切った読みが残っていれば、後から届いた頼みの頭を取ってしまう。
+    client.write_all(b"late").unwrap();
+    assert_eq!(door.read_exact(&mut buf, in_(LONG)), Ok(()));
+    assert_eq!(&buf, b"late");
+
+    // 相手が読まないので、控えに収まらない書きは終わらない。
+    assert_eq!(
+        door.write_all(&unread_answer(), in_(SHORT)),
+        Err(ConnError::TimedOut)
+    );
+
+    // 止まった相手を切った後も、次の相手とつながる。
+    door.disconnect().unwrap();
+    let next = name.clone();
+    let next = thread::spawn(move || connect(&next).write_all(b"next").unwrap());
+    door.wait_client(soon(LONG)).unwrap();
+    assert_eq!(door.read_exact(&mut buf, in_(LONG)), Ok(()));
+    assert_eq!(&buf, b"next");
+    next.join().unwrap();
+}
+
+#[test]
+fn the_stop_signal_ends_every_wait_within_a_second() {
+    type Wait = fn(&mut PipeEnd) -> Result<(), ConnError>;
+    let waits: [(&str, Wait); 4] = [
+        ("connect", |door| door.wait_client(None)),
+        ("read", |door| door.read_exact(&mut [0; 4], in_(LONG))),
+        ("write", |door| door.write_all(&unread_answer(), in_(LONG))),
+        ("close", |door| {
+            door.wait_peer_close(in_(LONG));
+            Err(ConnError::Stopped)
+        }),
+    ];
+    for (label, wait) in waits {
+        let (_tmp, name, me) = pipe_fixture("boot-door-stop");
+        let stop = StopSignal::new().unwrap();
+        let mut door = PipeEnd::open_door(&name, &me, stop.clone()).unwrap();
+        let client = (label != "connect").then(|| {
+            let client = connect(&name);
+            door.wait_client(soon(LONG)).unwrap();
+            client
+        });
+
+        let (sender, waiting) = mpsc::channel();
+        let thread = thread::spawn(move || {
+            sender.send(()).unwrap();
+            let ended = wait(&mut door);
+            drop(door);
+            ended
+        });
+        waiting.recv().unwrap();
+        thread::sleep(SHORT);
+        assert!(!thread.is_finished(), "{label}");
+        let raised = Instant::now();
+        stop.raise();
+        let ended = thread.join().unwrap();
+
+        assert_eq!(ended, Err(ConnError::Stopped), "{label}");
+        assert!(raised.elapsed() < Duration::from_secs(1), "{label}");
+        drop(client);
+    }
+}
+
+#[test]
+fn nothing_starts_after_the_deadline_or_the_stop_signal() {
+    let (_tmp, name, me) = pipe_fixture("boot-door-already-stopped");
+    let stop = StopSignal::new().unwrap();
+    let mut door = PipeEnd::open_door(&name, &me, stop.clone()).unwrap();
+    let mut client = connect(&name);
+    door.wait_client(soon(LONG)).unwrap();
+    client.write_all(b"herehere").unwrap();
+    let mut buf = [0; 4];
+
+    assert_eq!(
+        door.read_exact(&mut buf, Instant::now()),
+        Err(ConnError::TimedOut)
+    );
+    assert_eq!(door.read_exact(&mut buf, in_(LONG)), Ok(()));
+    assert_eq!(&buf, b"here");
+
+    assert!(!stop.wait(Duration::ZERO));
+    stop.raise();
+    assert!(stop.wait(Duration::ZERO));
+    assert_eq!(
+        door.read_exact(&mut buf, in_(LONG)),
+        Err(ConnError::Stopped)
+    );
+}
+
+#[test]
+fn a_client_that_only_sends_empty_writes_is_cut_off() {
+    let (_tmp, name, me) = pipe_fixture("boot-door-empty-writes");
+    let mut door = PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).unwrap();
+    let mut client = connect(&name);
+    door.wait_client(soon(LONG)).unwrap();
+    let flood = thread::spawn(move || while client.write(&[]).is_ok() {});
+
+    let ended = door.read_exact(&mut [0; 4], in_(SHORT));
+    door.disconnect().unwrap();
+
+    assert_eq!(ended, Err(ConnError::TimedOut));
+    flood.join().unwrap();
+}
+
+#[test]
+fn a_client_that_wrote_and_left_is_not_connected_once_its_bytes_are_read() {
+    let (_tmp, name, me) = pipe_fixture("boot-door-left");
+    let mut door = PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).unwrap();
+
+    for left_before_the_wait in [true, false] {
+        let path = name.clone();
+        let client = thread::spawn(move || connect(&path).write_all(b"gone").unwrap());
+        if left_before_the_wait {
+            client.join().unwrap();
+            door.wait_client(soon(LONG)).unwrap();
+        } else {
+            door.wait_client(soon(LONG)).unwrap();
+            client.join().unwrap();
+        }
+
+        let mut buf = [0; 2];
+        assert_eq!(door.read_exact(&mut buf, in_(LONG)), Ok(()));
+        assert_eq!(&buf, b"go");
+        // 読み残しがある間は、閉じた相手もつながっているように見える。
+        assert!(door.peer_connected());
+        assert_eq!(door.read_exact(&mut buf, in_(LONG)), Ok(()));
+        assert_eq!(&buf, b"ne");
+        assert!(!door.peer_connected());
+        assert_eq!(
+            door.read_exact(&mut buf, in_(LONG)),
+            Err(ConnError::Broken(ERROR_BROKEN_PIPE as u32))
+        );
+        door.disconnect().unwrap();
+    }
+}
+
+#[test]
+fn the_door_is_the_only_one_and_opens_again_right_after_it_closes() {
+    let (_tmp, name, me) = pipe_fixture("boot-door-again");
+    let open = || PipeEnd::open_door(&name, &me, StopSignal::new().unwrap());
+    let mut door = open().unwrap();
+
+    assert!(open().is_err());
+
+    for _ in 0..20 {
+        let client = connect(&name);
+        door.wait_client(soon(LONG)).unwrap();
+        drop(door);
+        // 相手がまだ閉じていなくても作り直せる。
+        door = open().unwrap();
+        drop(client);
+    }
+}
+
+#[test]
+fn a_door_is_not_opened_beside_one_made_by_another_program() {
+    let (_tmp, name, me) = pipe_fixture("boot-door-squatted");
+    let wide = HSTRING::from(&name);
+    // SAFETY: `wide` は呼び出しの間生きている、NUL で終わる文字列。作れた取っ手の持ち主はここだけ。
+    let _squatter = unsafe {
+        let pipe = CreateNamedPipeW(
+            PCWSTR(wide.as_ptr()),
+            PIPE_ACCESS_DUPLEX as u32,
+            PIPE_TYPE_BYTE as u32,
+            2,
+            0,
+            0,
+            0,
+            std::ptr::null_mut(),
+        );
+        assert_ne!(pipe, INVALID_HANDLE_VALUE);
+        OwnedHandle::from_raw_handle(pipe)
+    };
+
+    assert_eq!(
+        PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).err(),
+        Some(OsFailure {
+            call: "CreateNamedPipeW",
+            code: ERROR_ACCESS_DENIED as u32
+        })
+    );
+}
+
+#[test]
+fn only_the_named_user_may_connect() {
+    let (_tmp, name, me) = pipe_fixture("boot-door-other-user");
+    let anonymous = Identity {
+        sid: "S-1-5-7".into(),
+        ..me
+    };
+    let _door = PipeEnd::open_door(&name, &anonymous, StopSignal::new().unwrap()).unwrap();
+
+    assert_eq!(
+        open_client(&name).unwrap_err().raw_os_error(),
+        Some(ERROR_ACCESS_DENIED)
+    );
+}
+
+#[test]
+fn a_door_that_cannot_be_restricted_is_not_opened() {
+    let (_tmp, name, me) = pipe_fixture("boot-door-strict");
+    let broken = Identity {
+        sid: "S-1-broken".into(),
+        ..me.clone()
+    };
+    let failure = PipeEnd::open_door(&name, &broken, StopSignal::new().unwrap()).err();
+    assert_eq!(
+        failure.map(|failure| failure.call),
+        Some("ConvertStringSecurityDescriptorToSecurityDescriptorW")
+    );
+
+    // 高い権限の行は、管理者でなければ付けられない。付けずに開いてはいけない。
+    let high = Identity {
+        elevated: true,
+        ..me.clone()
+    };
+    let door = PipeEnd::open_door(&name, &high, StopSignal::new().unwrap());
+    assert_eq!(door.is_ok(), me.elevated);
+    assert!(door.is_ok() || open_client(&name).is_err());
+}
+
+#[test]
+fn an_elevated_door_refuses_writes_from_ordinary_programs() {
+    let me = Identity {
+        sid: "S-1-5-21-1".into(),
+        session_id: 1,
+        elevated: false,
+    };
+    assert_eq!(door_descriptor(&me), "D:P(A;;GA;;;S-1-5-21-1)");
+    let me = Identity {
+        elevated: true,
+        ..me
+    };
+    assert_eq!(
+        door_descriptor(&me),
+        "D:P(A;;GA;;;S-1-5-21-1)S:(ML;;NW;;;HI)"
+    );
+}
+
+#[test]
+fn a_client_through_the_network_is_refused() {
+    let (_tmp, name, me) = pipe_fixture("boot-door-remote");
+    let _door = PipeEnd::open_door(&name, &me, StopSignal::new().unwrap()).unwrap();
+
+    assert!(open_client(&name.replacen(r"\\.\", r"\\localhost\", 1)).is_err());
+    assert!(open_client(&name).is_ok());
+}
+
+/// `target\` の下の置き場と、その受け口の名前と、自分。
+fn pipe_fixture(label: &str) -> (TempPath, String, Identity) {
+    let tmp = TempPath::under_target(label);
+    let me = identity().unwrap();
+    let names = guard_names(&me.sid, me.session_id, &settle(tmp.path()));
+    (tmp, names.pipe, me)
+}
+
+fn open_client(pipe: &str) -> io::Result<File> {
+    OpenOptions::new().read(true).write(true).open(pipe)
+}
+
+/// 受け口が次の相手を待ち始めるまで、つなぎ直す。
+fn connect(pipe: &str) -> File {
+    let deadline = in_(LONG);
+    loop {
+        match open_client(pipe) {
+            Err(error)
+                if error.raw_os_error() == Some(ERROR_PIPE_BUSY) && Instant::now() < deadline =>
+            {
+                thread::sleep(Duration::from_millis(1));
+            }
+            opened => return opened.unwrap(),
+        }
+    }
+}
+
+fn in_(wait: Duration) -> Instant {
+    Instant::now() + wait
+}
+
+fn soon(wait: Duration) -> Option<Instant> {
+    Some(in_(wait))
+}
+
+/// 相手が読まなければ書き終わらない長さの答え。
+fn unread_answer() -> Vec<u8> {
+    vec![0; 4 * PIPE_BUFFER as usize]
 }
 
 fn timed_take(name: &str) -> (Take, Duration) {
