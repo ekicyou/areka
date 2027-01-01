@@ -17,6 +17,7 @@ use bevy_ecs::prelude::*;
 use wintf::ecs::world::TickWaker;
 
 use crate::seat_closing::{is_closing, refusal_all};
+pub(crate) use director::operation;
 pub use handover::name_candidate;
 pub use memory::{read_remembered, set_remembered};
 

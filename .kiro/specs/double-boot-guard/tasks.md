@@ -156,7 +156,7 @@
   - _Dispatch: standard — 5 つの終わりの入口に同じ判定をつなぐ_
   - _Requirements: 6.2, 6.8, 10.2_
 
-- [ ] 3.3 受け取ったゴーストの指定を、動いている席か呼び出しへ結び付ける
+- [x] 3.3 受け取ったゴーストの指定を、動いている席か呼び出しへ結び付ける
   - 絶対パスは、動いている席のフォルダ、置き場の並びの順に比べる。名前は、起動の `--ghost` と同じ探し方を使い、特別な名前としては読まない。親のフォルダを置き場に足さない
   - 動いていればその席を返し、交代モードで隠れていれば表示の切り替えを頼む。動いていなければ、先頭のゴーストから `OnGhostCalling` を送る呼び出しを、出どころ `manual` で頼む
   - 見つからない・終わりかけ・断られた、のときは理由を返す。待てば呼べる状態かどうかは、記録を残さずに答える
@@ -378,3 +378,4 @@
 - 2.5: `BootGuard` を `release` なしで落とすと、列に残った頼みが記録なしで消え、受け口が 1 秒で止まらずにミューテックスが先に空くことがある。5.2 は、落ちるときも必ず `inbox().shut()` → MCP → `release()` を通す（`shut` は 2 回目に空を返す）。`release` が返す頼みの warn `boot_request_dropped` は呼び手が残す。`enter` が頼みの中身と数えるのは `ghost` と `archives` だけなので、5.1 は `--random` と位置のバルーンを `BootAsk` に入れない。設計の表に無い warn を 2 つ足した: `boot_door_wait_failed`・`boot_door_stop_timeout`。
 - 3.1: 印 `SteadySeat` は `bind_seat_wiring` で外す（SHIORI だけの読み直しは `reseat_session` を通らない）。切り替えで前のゴーストを降ろしてから次を起こすまでの間は古い印が残るので、5.4 は `is_steady` だけでなく `call_blocked`（呼び手が切り替えの途中）も見る。「すべて終了」の後は交代モードが切と見え、`front_seat` が隠れた席を返しうるが、箱は閉じている。
 - 3.2: `sync_door` は席の状態を写すだけ。`quit_app` を通らずに `run()` が戻ると箱は開いたままなので、`ExitStarted` を受ける側は席の状態を見ずに必ず `shut()` する。門が 1 つも無いと `begin_close` は何もしないので、`let_go` の最後の `shut()` も要る。`boot_request_dropped` の「どこまで扱ったか」の欄は `progress`（箱の中のままなら `not_taken`）。窓口と `let_go` も同じ名前を使う。
+- 3.3: `call_blocked` は `front_seat` が `None` のとき偽なので、5.4 は `front_seat` を別に待つ。`Running`・`DisplaySwitched` は `call_blocked` が真でも答える。`not_found`・`closing`・`no_front_seat` は返すだけで、warn `boot_request_ghost_served` は 5.4 が残す。`serve_ghost_point` はパスをたどり並びを読むので、刻みごとに呼ばず、先に `call_blocked` を見る。届かないネットワークのパスでは UI スレッドが待つことがある。

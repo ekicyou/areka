@@ -675,7 +675,7 @@ pub fn serve_ghost_point(world: &mut World, point: &GhostPoint) -> GhostServed;
 - `SteadySeat` は席の entity に付ける印。`ghost_switch_notice::on_notice` の `Steady` の腕で付け、その席でゴーストを起こし直すとき（切り替え・再読み込み）に外す。上の層へ渡す知らせは足さない。付けたときに `TickWaker` で次の刻みを起こす。
 - `ghost_seats::front_seat(world)` は、交代モードが入なら表示中の席だけ、切なら最も先に起きた席。どちらも止まりかけを除く。交代モードで表示中の席が止まりかけなら `None` を返し、進め役は次のゴーストが表示されるまで待つ。今の `orderless_target_seat` は変えない。
 - `serve_ghost_point` の順:
-  1. `Path`: `settle` した値を、動いている席の `ghost_dir` と比べる（大文字と小文字を区別しない）。同じならその席。置き場の外から位置の引数で起こしたゴーストも、ここで見つかる。違えば、親が `ghost_stores()` のどれかと同じときだけ、フォルダ名で並びから探す。利用者ごとの置き場へ写したゴーストも、元の置き場のパスで見つかる。
+  1. `Path`: `settle` した値を、動いている席の `ghost_dir` と比べる（大文字と小文字を区別しない）。同じならその席。置き場の外から位置の引数で起こしたゴーストも、ここで見つかる。違えば、並びのゴーストそれぞれのフォルダと比べる（別の場所を登録したゴーストと、フォルダがジャンクションのゴーストは、親が置き場でない）。それも違えば、親が `ghost_stores()` のどれかと同じときだけ、フォルダ名で並びから探す。利用者ごとの置き場へ写したゴーストも、元の置き場のパスで見つかる。
   2. `Name`: 起動の `--ghost` と同じく `resolve_switch_target(並び, GhostSpec::Name)` で探す。特別な名前は読まない（3.4）。`ghost-uuid` が着地すれば、同じ関数の中で UUID も読まれる。
   3. 見つかったフォルダ名が `seat_running` に在れば、動いている席として扱う。止まりかけなら `NotServed("closing")`。交代モードで隠れていれば `handover::to_running` で切り替えを頼み、断られたら理由を返す。
   4. 動いていなければ、`front_seat` から `request_ghost_call` を `GhostSpec::Folder`・`raise_event: true`・`ChangeOrigin::Manual` で呼ぶ。`Accepted`・`Booted` は `Called`、ほかは理由つきの `NotServed`。
