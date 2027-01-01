@@ -156,6 +156,10 @@ const ALLOWED_DIRECT_CALLS: &[(&str, &str)] = &[
          受け手で見る。共有の捕捉の記録はスレッドの名を持たないので素の with_default が要る",
     ),
     (
+        "crates/areka/src/boot_handoff/hold_tests.rs",
+        "見張りと MCP を放す順を、記録が出た時点の様子で見る。共有の捕捉は出た時点に割り込めないので素の with_default が要る",
+    ),
+    (
         "crates/alloc-count-kit/src/lib.rs",
         "確保を数える区間の持ち主が、呼んだスレッドの既定を数える窓の受け手（出来事を捨て、区間が\
          作られたスレッドに印を付ける）にする。共有の捕捉の受け手は印を付けないので素の差し替えが要る",
@@ -200,7 +204,7 @@ const ALLOWED_DIRECT_CALLS: &[(&str, &str)] = &[
 ];
 
 /// [`ALLOWED_DIRECT_CALLS`] の件数（逐語）。表を増やすときはここも編集する。
-const ALLOWED_DIRECT_CALLS_COUNT: usize = 16;
+const ALLOWED_DIRECT_CALLS_COUNT: usize = 17;
 
 /// ⑵ の別表（相対パス・理由）。
 const ALLOWED_GLOBAL_CAPTURE: &[(&str, &str)] = &[
