@@ -531,16 +531,30 @@ fn a_hidden_running_ghost_waits_only_for_a_busy_front_seat() {
     }
 }
 
+/// 隠れている間は出さず、表示が切り替わって窓が見えた刻みに 1 回だけ一番手前へ出す。
 #[test]
-fn a_hidden_running_ghost_is_displayed_instead_of_raised() {
+fn a_hidden_running_ghost_is_raised_once_after_its_display_is_switched() {
     let mut rig = Rig::new();
     let a = rig.steady_seat("A");
     rig.steady_seat("B");
     enter_for_test(&mut rig.world, a);
+    let windows = rig.seats[1].windows.clone();
+    for &window in &windows {
+        rig.world.entity_mut(window).insert(WindowHidden);
+    }
 
     let events = rig.tick(Duration::ZERO, vec![ask(1, Some("B"))]);
     assert_eq!(served(&events), [ok("B", "display_switched")]);
     assert_eq!(raised(&events).len(), 1);
+    assert!(rig.tick(SECOND, Vec::new()).is_empty(), "まだ隠れている");
+
+    for &window in &windows {
+        rig.world.entity_mut(window).remove::<WindowHidden>();
+    }
+    let events = rig.tick(2 * SECOND, Vec::new());
+    assert_eq!(raised(&events), [late_row(2, "B")]);
+    assert!(rig.tick(3 * SECOND, Vec::new()).is_empty());
+    rig.assert_raised(&[&[0], &[1]]);
     rig.assert_silent();
 }
 

@@ -378,19 +378,22 @@ fn serve(
             let windows = (raise.seat)(world, seat);
             log_raised(id, windows, Some(point));
             if let Some(folder) = ghost_folder(world, seat) {
-                drop_folder_wait(raises, &folder);
                 if windows == 0 {
-                    let until = now + GHOST_WINDOW_LIMIT;
-                    raises.push(RaiseWait::Folder { id, folder, until });
+                    wait_for_windows(raises, id, folder, now);
+                } else {
+                    drop_folder_wait(raises, &folder);
                 }
             }
             "running"
         }
-        GhostServed::DisplaySwitched(_) => "display_switched",
+        GhostServed::DisplaySwitched(seat) => {
+            if let Some(folder) = ghost_folder(world, seat) {
+                wait_for_windows(raises, id, folder, now);
+            }
+            "display_switched"
+        }
         GhostServed::Called { folder } => {
-            drop_folder_wait(raises, &folder);
-            let until = now + GHOST_WINDOW_LIMIT;
-            raises.push(RaiseWait::Folder { id, folder, until });
+            wait_for_windows(raises, id, folder, now);
             "called"
         }
         GhostServed::NotServed { reason } => return log_not_served(id, point, reason),
@@ -418,10 +421,15 @@ fn serve_call(
     let running = seat_running(world, &folder, None).is_some();
     call_installed(world, front, folder.clone());
     if !running {
-        drop_folder_wait(raises, &folder);
-        let until = now + GHOST_WINDOW_LIMIT;
-        raises.push(RaiseWait::Folder { id, folder, until });
+        wait_for_windows(raises, id, folder, now);
     }
+}
+
+/// そのフォルダのゴーストの窓が見えるのを待つ（前の待ちは置き換える）。
+fn wait_for_windows(raises: &mut Vec<RaiseWait>, id: RequestId, folder: String, now: Instant) {
+    drop_folder_wait(raises, &folder);
+    let until = now + GHOST_WINDOW_LIMIT;
+    raises.push(RaiseWait::Folder { id, folder, until });
 }
 
 /// 同じゴーストの窓を 2 回手前へ出さないよう、そのフォルダの待ちをやめる。

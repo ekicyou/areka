@@ -775,6 +775,7 @@ enum RaiseWait { All { id: RequestId, until: Instant }, Folder { id: RequestId, 
 - 系 `run` は `Input` の段で `dispatch_pointer_events` と `install::desk::drain` の後に走る（同じ刻みで届いた `OrderEnds` を見るため）。順は、`sync_door` → 終わりが始まっていれば残りを全部記録して捨てる → 新しい頼みを取り出す → 頼みごとに `raise_all` → 先頭の `Work` を進める → `raises` を見る。1 刻みに進めるのは、待ちに当たるまで。
 - **NAR**: 窓口が空いていれば（印 `areka_interface::marks::is_busy(world, BUSY_INSTALL)` が偽。`install::desk::is_busy` はテスト専用なので使わない）、全部の NAR を 1 つの `InstallOrder` で出す。`seat` は `front_seat`、`origin` は `Handoff { ticket, delete_source }`。受付に断られたら warn を残してゴーストの段へ進む。
 - **NAR の後**: ゴーストの指定が在ればそれを扱い、`callghost` は使わない。指定が無く `callghost` が在れば、`judge_call_ghost` で最後に入ったゴーストを選び、`startup_call::call_installed(world, front_seat, folder)` で呼ぶ（`OnGhostCalling` なし・もう動いていれば呼ばない）。`boot_target` に渡すのはゴーストの指定の有無だけで、`--random` は数えない。
+- **`DisplaySwitched` の後**: 切り替わって見えた窓も、ほかのアプリの後ろに出る（2027-01-02 の実機）。`Called` と同じ `RaiseWait::Folder` を積み、見えた刻みに 1 回手前へ出す（3.3）。
 - **`Called` の後**: 起こしたゴーストの窓は、裏のプロセスが開くので、ほかのアプリの後ろに出る見込みである（W7）。`RaiseWait::Folder` を積み、その席に見えている窓ができた刻みに 1 回手前へ出す。上限は 60 秒。`Running` は、その場でその席を手前に出す。見えている窓が 0 枚（起動の途中など）なら、同じ `RaiseWait::Folder` を積む（3.3）。待ちはゴースト 1 体に 1 つで、同じゴーストの頼みがまた届けば置き換え、その場で 1 枚でも出せれば消す。
 - **見えている窓が 0 枚のとき**（起動の直後）: `RaiseWait::All` を積み、1 枚でも見えた刻みに出す。上限は 10 秒。台本で全部隠れていれば、期限で debug を残して終わる（2.3）。待ちは 1 つだけで、次の頼みが届けば置き換えるか消す。この 2 つの待ちは刻みを起こさない。窓が出るときには刻みが必ず回るため。
 - **2 件続けてゴーストを呼ぶとき**: 前の呼び出しが台詞の切れ目を待っている間と、呼び手のゴーストが切り替えの途中の間は、先頭の `Work` を待たせ、空いてから呼ぶ。先頭の席に `SteadySeat` が付くのを待つ間と、`front_seat` が `None` の間も同じ。この 4 つの待ちを合わせた上限は `Stage::Ghost` に入ってから 60 秒で、過ぎれば 3.7 の「呼べない」として warn を残し、次へ進む。`callghost` のゴーストも同じ。今の入口は断るたびに warn を出すので、呼ぶ前に `boot_handoff::call_blocked` で見る。待つ間も、後から届いた頼みで窓を手前に出すことは止めない。
@@ -894,7 +895,7 @@ pub(crate) fn raise_seat(world: &mut World, seat: GhostSeatId) -> usize;
 | W4 | 管理者とふつうの間。管理者が 1 つ目なら、パイプは `ERROR_ACCESS_DENIED`（2027-01-01 の測りで、見張りは開けて「ほかが持つ」になった。扱いは同じ）。ふつうが 1 つ目なら通る。`ML` の行を足した記述子で作れる | 先 | そのとおり | `ML` の行と、`Denied` の文。作れなければ `ML` を外し、受け口で相手の権限を見る | 変わらない |
 | W5 | MSIX 版どうしで、ミューテックスとパイプが見える | 後 | 見える | パイプの名前。見えなければ 2 つ立つ形で残るので、開発者に報告する | 変わらない |
 | W6 | 2 つ目を起こした後、最大化したほかのアプリより手前に出る。入力先は変わらない | 後 | 出る | `seat_raise.rs`。`AllowSetForegroundWindow` を NAR の無い頼みでも呼ぶ | 変わらない |
-| W7 | 呼ばれたゴーストの新しい窓が、ほかのアプリの後ろに出る | 後 | 後ろに出るので、`RaiseWait::Folder` で出す | 自分で手前に出るなら、`RaiseWait::Folder` を消す | 変わらない |
+| W7 | 呼ばれたゴーストの新しい窓が、ほかのアプリの後ろに出る | 後 | 後ろに出るので、`RaiseWait::Folder` で出す | 自分で手前に出るなら、`Called` の後の `RaiseWait::Folder` だけを消す（`Running` と `DisplaySwitched` は使う） | 変わらない |
 | W8 | 引き渡した NAR の利用条件の画面が、手前に見える | 後 | 見える | 前面の権利を譲る所 | 変わらない |
 | W9 | 台詞の無い終了の指示から、見張りが空くまで | 後 | 1 秒より短い | `CLOSING_LIMIT`・`SILENT_LIMIT` の値。要件 6.3 の値なので開発者に聞く | 変わらない |
 | W10 | `WinApp` の無いプロセスの受け口が答える | 先 | 答える | **下の段落** | **変わる** |
