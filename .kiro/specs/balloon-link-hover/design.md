@@ -111,6 +111,8 @@ graph TD
 | `crates/areka-input/src/link_hover.rs` | 260 | リンクの滞在、動いたかの判定、イベントの送出 |
 | `crates/areka-input/src/link_hover_tests.rs` | 600 | 滞在と送出のテスト（普通のバルーンと箱） |
 | `crates/areka-input/src/tooltip_turn_link_tests.rs` | 450 | 番のリンク側のテスト（答え・行き先・消すきっかけ・記録） |
+| `crates/areka-input/src/link_hover_region_tests.rs` | 300 | 箱のリンクと、下の当たり判定のテスト |
+| `crates/areka-input/src/link_hover_crossing_tests.rs` | 480 | 対象をまたぐ動きと、ツールチップの有る無しの比べのテスト |
 | `crates/areka/tests/reactor_real_run/link_hover.rs` | 500 | 実機の走り `gui_tooltip_link_hover_` |
 
 ### Modified Files

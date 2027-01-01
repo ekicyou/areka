@@ -8,6 +8,9 @@ use bevy_ecs::hierarchy::ChildOf;
 
 use super::*;
 
+#[path = "link_hover_crossing_tests.rs"]
+mod crossing;
+
 thread_local! {
     /// この x から右が `Face`、左が `Head`。
     static FACE_FROM: Cell<i64> = const { Cell::new(i64::MAX) };
@@ -187,4 +190,19 @@ fn a_box_link_vanishing_under_a_still_cursor_starts_the_region_count() {
     b.quiet([5_000, 5_399]);
     assert_eq!(b.at(5_400), RESTED_ON_HEAD);
     b.quiet([9_000]);
+}
+
+/// 押したまま当たり判定へ出ると、その 1 回を使い切る。
+#[test]
+fn a_button_still_held_when_leaving_a_box_link_spends_the_region_opportunity() {
+    let mut b = Body::new();
+    assert_eq!(b.go(b.off, 0), ENTERED_HEAD);
+    assert_eq!(b.go(b.on, 100), [""; 0]);
+    let world = b.s.world();
+    world.get_mut::<PointerState>(b.picture).unwrap().left_down = true;
+    b.s.mouse().buttons_held = || true;
+    b.quiet([200]);
+    assert_eq!(b.go(b.off, 300), [""; 0]);
+    b.s.mouse().buttons_held = || false;
+    b.quiet([400, 800, 9_000]);
 }

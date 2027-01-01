@@ -39,6 +39,8 @@ struct Fake {
     reports: mpsc::Sender<TooltipReport>,
     shows: Vec<TooltipRequest>,
     hides: Vec<TooltipId>,
+    /// 出した（真）と消した（偽）の番号を、届いた順に並べた物。
+    sequence: Vec<(bool, u64)>,
     declined: usize,
 }
 
@@ -54,10 +56,14 @@ fn fake<R>(f: impl FnOnce(&mut Fake) -> R) -> R {
         while let Ok(order) = fake.orders.try_recv() {
             match order {
                 TooltipOrder::Show { id, request } => {
+                    fake.sequence.push((true, id.0));
                     fake.shows.push(request);
                     assert_eq!(id, last_shown(fake), "番号は 1 から、出した順");
                 }
-                TooltipOrder::Hide { id } => fake.hides.push(id),
+                TooltipOrder::Hide { id } => {
+                    fake.sequence.push((false, id.0));
+                    fake.hides.push(id);
+                }
                 TooltipOrder::Declined => fake.declined += 1,
             }
         }
@@ -95,6 +101,7 @@ pub(crate) fn install_fake(world: &mut World) {
         reports: world.resource::<TooltipLines>().reports.clone(),
         shows: Vec::new(),
         hides: Vec::new(),
+        sequence: Vec::new(),
         declined: 0,
     };
     FAKE.with(|p| *p.borrow_mut() = Some(fake));
@@ -264,6 +271,10 @@ pub(crate) fn shows() -> Vec<TooltipRequest> {
 
 pub(crate) fn hides() -> Vec<TooltipId> {
     fake(|f| f.hides.clone())
+}
+
+pub(crate) fn sequence() -> Vec<(bool, u64)> {
+    fake(|f| f.sequence.clone())
 }
 
 fn value(text: &str) -> Option<ResourceOutcome> {
