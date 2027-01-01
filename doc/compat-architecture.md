@@ -93,6 +93,23 @@ areka は「ぱすたさん専用の試作」から、**ukadoc準拠の互換ベ
 - **自前メッセージループ**を持ち、窓を作るSHIORIも満たす。COMアパートメント問題を回避。
 - wakeup は**毎秒 `OnSecondChange` ポーリング**（ukadoc標準。旧DLLはpull専用）。
 
+### MAKOTO の DLL の動かし方
+MAKOTO/2.0 の DLL（台詞を書き換える DLL）も、areka 本体のプロセスは読まない。決まりの中身（使う DLL、文字コード、失敗の扱い）は §8「MAKOTO の DLL」にある。
+
+- **補助のプロセス**: DLL 1 本につき、32 ビットの補助のプロセス（`areka-shiori-host.x86.exe`）を 1 つ起こし、本体の側ではスレッドを 1 本受け持たせる。SHIORI の補助のプロセスとは別で、ゴーストごと・DLL ごとに分かれる。areka が異常終了したときは、SHIORI の補助のプロセスと同じ仕組みで残らない。
+- **組むとき**: SHIORI を補助のプロセスで動かすゴーストを起こすたびに組む。`--option dontloadmodule` を付けた起動では組まない。DLL が 0 本の側には何も起こさない。
+- **起動は読み込みを待たない**: 起動の処理は DLL の読み込みと並んで進む。読み込み中の DLL に台詞が来たら、読み込みが済むまで待ってから通す。
+- **順**: SHIORI の `OnTranslate` の後、ゴースト側の DLL、シェル側の DLL の順に通す。待つ間は会話が止まる。ゴーストの窓の描画とマウスの操作は、片付けの間を除いて止まらない。
+- **終わるとき**: 次の順で片付ける。
+  1. MAKOTO の応答か読み込みを待つ期限（片付けに入ってから 1 秒）を置く。期限が来たら待ちを切り、その補助のプロセスを終わらせる。
+  2. SHIORI との会話を終える。
+  3. 残りの DLL の `unload` を並べて始める。
+  4. ほかの後始末の後で、降ろしの終わりを 1 秒まで待ち、降りない DLL の補助のプロセスを終わらせる。アプリの終了では、全部のゴーストでまとめて 1 回だけ待つ。
+- **Windows の終了**: 応答を待つ期限は、後始末を始めてから 1 秒（全部のゴーストで分け合う）。降ろしは、起動中の印を書いて背景の仕事と土台を止めた後に、後始末の上限（3 秒）の 0.2 秒前まで待つ。ゴーストが複数あると MAKOTO の待ちが最大 1 秒を使い、SHIORI の終了には残りの時間しか無い。
+- **背景で降ろし中のゴースト**: アプリの終了か Windows の終了がそのゴーストを待つときは、待つ前に、応答を待つ期限を 1 秒、降ろしを待つ期限を待つ上限（3 秒）の 3 分の 2 に縮める。
+- **終了の挨拶が遅れる場合**: 台詞の翻訳で DLL の応答を待っている間に利用者が終了を選ぶと、終了の挨拶は、応答が来るか待つ上限（既定 60 秒）に達した後に始まる。
+- **記録の読み方**: areka の側の行は、宛先が `ghost-makoto` で `ghost`・`side`・`dll` を持つ。次の 3 種は違う。`descript.txt` の宣言の読みの行（`makoto_descript_unreadable`・`makoto_path_outside`）は、宛先が `areka_parsers::package::makoto` で、読んだフォルダ `dir` を持つ。応答の文字コードの行（`charset_switched`・`charset_label_unresolved`・`charset_forced_ignores_header`・`charset_invalid_bytes_replaced`）は、宛先が SHIORI と同じ `shiori-charset` で、どの DLL かは行を囲む span `makoto` にだけ出る。読み込みの待ちを切った後に、補助のプロセスを終わらせられなかった行（`makoto_kill_failed`）も、宛先は `ghost-makoto` だが、DLL は span にだけ出ることがある。読み込みは `makoto_loaded`、読み込みの失敗は `makoto_load_failed`（`stage` に失敗した段、`detail` に理由）、会話の途中で外したことは `makoto_dll_disabled`。補助のプロセスが標準エラーに出した行は、SHIORI と同じ `event="helper_stderr"` で記録に入る。補助の exe は SHIORI と共用なので、MAKOTO の DLL についての行にも「SHIORI」と書かれる（例: `[helper] SHIORI を読めない: …`）。これらの行はプロセス番号 `pid` しか持たない。補助のプロセスが DLL を断ったとき（`stage=load_refused`）は、詳しい理由がこの行にしか無いので、近くにある `makoto_load_failed` の行と合わせて読む。
+
 ---
 
 ## 6. この上に乗る既存の解決済み資産
@@ -1227,6 +1244,26 @@ ukadoc の着せ替えはスコープごとに 1 組で、1 つのスコープ�
 | 絵とイベント | 着せ替えの入れ替えは `\![bind-noevent,…]` と同じ道を通る。サーフェスと話し手は変えず、`OnDressupChanged`・`OnNotifyDressupInfo` は送らない | `crates/areka-seriko/src/actor_cast.rs` の `on_cast` |
 | しまった物が残る間 | 台本・トーク・`\![reload,shiori]`・バルーンの差し替えをまたいで残る。シェルの差し替えでは全員分を捨て、残るスコープの名札は残す。ゴーストが降りると全部無くなり、次の起動へ残さない | `crates/areka-seriko/src/state.rs` の `retain_scopes`・`rebase_shell` |
 | パラレルの流れ | 当てずに読み捨て、`warn!`（`parallel_tag_discarded`）を 1 件残す | `crates/areka-sakura/src/parallel.rs` の `APPLIED_COMMANDS` |
+
+### MAKOTO の DLL（正典は失敗・文字コードの決め方・待つ時間などの細部に沈黙）
+
+ukadoc が定めるのは、置き場（ゴーストの `ghost/master/` とシェルのフォルダ）、`makoto,` の欄（値は 1 つ・既定は `makoto.dll`）、ゴースト側 → シェル側と SHIORI → MAKOTO の順、表示の直前という時点、DLL の関数の形である。下の決めの SSP の動きは確かめていない。
+
+| 項目 | 裁量 | 根拠の場所 |
+|---|---|---|
+| 要求と応答 | `EXECUTE MAKOTO/2.0`・`Sender: areka`・`String: <台詞>`・`Charset: <名前>`・空行を CR+LF で送る。台詞の CR・LF・NUL は除いて送る。版の問い合わせ（`GET Version`）は送らない。応答の見出しは名前の大小と順を問わず、知らない見出しは読み飛ばす | `crates/areka-shiori-client/src/makoto.rs` |
+| 失敗と 204 | 200 で `String` があれば、その値を結果にする（空も含む。`:` の直後の空白は 1 つだけ除く）。204 は元の台詞にする（`debug`）。ほかの番号、`String` の無い 200、`MAKOTO/` で始まらない応答は元の台詞にして `warn`。鎖の次の DLL は続けて呼ぶ。元の台詞とは、その DLL へ渡そうとした台詞（前の DLL の結果）で、CR・LF・NUL を除く前のもの。MAKOTO の失敗は SHIORI の故障にせず、画面も終了コードも変えない。応答の末尾に改行が無いと、値の後ろの NUL か CR が残る | 同上、`crates/areka-ghost/src/makoto_link.rs` |
+| 文字コードの決め方 | 最初の要求は、`shiori.forceencoding` → `shiori.encoding`（この 2 つはゴーストの descript で、シェル側の DLL にも使う） → その DLL を置いた側の `descript.txt` の `charset` → 既定値の順。読めない値は次の候補へ進み、記録する。応答の `Charset` が読めれば、その応答の読みと次の要求に使う。無いか読めなければ、要求の文字コードで読む。`shiori.forceencoding` が効いている間は応答の `Charset` に従わない。不正なバイトの並びは代わりの文字にする。文字コードの状態は DLL ごとに持つ | `crates/areka-ghost/src/makoto_wiring.rs` の `plan_side`、`crates/areka-shiori-client/src/charset.rs` |
+| 表せない文字 | 送る文字コードで表せない文字が台詞にあれば、その DLL を呼ばずに元の台詞にして `warn`。ただし文字コードの変換が別の字へ写す文字は、表せない字に数えずにそのまま送る。Shift_JIS と EUC-JP では `¥`（U+00A5）が `\`、`‾` が `~`、`−` が `－` になり（`\` はさくらスクリプトのタグの始まりになる）、ISO-2022-JP では `−` が `－` に、半角カタカナが全角になる（`¥` と `‾` はそのまま送れる）。SHIORI の要求と同じ | `crates/areka-shiori-client/src/makoto.rs` の `build_execute` |
+| `[a.dll,b.dll]` と `alias.txt` | `makoto,[a.dll,b.dll]` は左から順に鎖へ入れる。閉じ括弧が無ければ全体を 1 つの名前とする。`ghost/master/alias.txt` の `makoto,` は読まない。値が空なら欄が無いのと同じ。フォルダの外を指す名前は `warn` を残してそのまま使う | `crates/areka-parsers/src/package/makoto.rs` |
+| 32 ビットの DLL だけ | `load`・`unload`・`request` を持つ 32 ビットの DLL だけを対象にする。書かれた名前のファイルをそのまま読み、`makoto.x64.dll` などは探さない。64 ビットの DLL、MAKOTO/1.0 だけの DLL、SHIORI4 や SHIORI/3 の新しい入口で応じた DLL は、`error`（`makoto_load_failed`）を 1 件残して鎖から外し、ほかの DLL は使う | `crates/areka-ghost/src/makoto_peer.rs` の `helper_connector` |
+| シェルの descript の `makoto,` | シェルの `descript.txt` の `makoto,` も、ゴースト側と同じ決まりで読む（ukadoc の欄の説明はゴーストの descript にだけある）。欄が無ければ、そのフォルダの `makoto.dll` があれば使う。シェルを切り替えても、起動のときのシェルの DLL が効き続ける（ゴーストを起こし直すと組み直す） | `crates/areka-ghost/src/makoto_wiring.rs` |
+| 待つ上限と外した DLL | 1 回の応答を待つ上限は SHIORI の要求と同じ（既定 60 秒・`AREKA_SHIORI_REQUEST_TIMEOUT_MS` に従う。ただし `0`（上限なし）を指定すると、今は DLL が最初の台詞で外れる）。上限に達したか送受信に失敗した DLL は、補助のプロセスを `unload` なしで終わらせる。補助のプロセスが終わった DLL も含めて鎖から外し、`error`（`makoto_dll_disabled`）を 1 件残して、ゴーストを起こし直すまで呼ばない | `crates/areka-ghost/src/makoto_link.rs`・`makoto_peer.rs` |
+| 片付けのときに待ちを切る | どの終わり方でも、片付けに入ってから 1 秒を過ぎて DLL の応答か読み込みを待っていれば、待ちを切って元の台詞にし、`warn`（`makoto_wait_cut`）を残して補助のプロセスを終わらせ、鎖の残りを呼ばない。SHIORI の補助のプロセスは終わらせず、異常終了の扱いにもしない。片付けに入ったとき翻訳の最中なら、溜まった毎秒の通知・マウス・選択の時間切れは捨てる | `crates/areka-ghost/src/makoto_link.rs`、`crates/areka-kanade/src/actor_backlog.rs` |
+| メモリの解放 | DLL へ渡したメモリは、応答の番号によらず areka の側で解放せず、DLL に任せる（ukadoc の決まりのとおり）。DLL が返したメモリは 1 回だけ解放する。204 のときに渡されたメモリを解放しない DLL では、要求 1 件分が補助のプロセスに残りうる | `crates/areka-shiori-host/src/shiori_proxy.rs` |
+| 空の台詞 | 鎖へ来た台詞が空なら、どの DLL も呼ばない。途中の DLL が空を返したら、残りを呼ばずに空を結果とする。DLL が 0 本のゴーストでは、台詞を 1 文字も変えない | `crates/areka-ghost/src/makoto_chain.rs` |
+
+- 出典 spec: `makoto-dll-host`。
 
 ### areka 裁量の性能目標（正典は負荷に沈黙）
 

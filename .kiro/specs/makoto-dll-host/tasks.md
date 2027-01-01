@@ -265,7 +265,7 @@
   - _Dispatch: standard — 場面と期待値は設計にあり、7.1 の土台を使う_
   - _Requirements: 4.2, 4.8, 6.1, 6.2, 6.3, 6.4, 6.5, 7.3, 7.5, 9.4_
 
-- [ ] 7.3 (P) 互換の決まりと網羅台帳の説明を、実装に合わせる
+- [x] 7.3 (P) 互換の決まりと網羅台帳の説明を、実装に合わせる
   - `doc/compat-architecture.md` の §5 に動かし方（終了の挨拶が遅れる場合と、補助のプロセスの行の読み方を含む）を、§8 に要件 10.4 が挙げる点を 1 つの見出しで書く
   - 網羅台帳の `makoto,` の行と「トランスレータ」の行の状態と説明を直す。「全体の構成」「ゴースト」「シェル」「DLL共通仕様」の行は、`makoto.dll` を読めないという文だけを直す。付け外しの 3 つの命令の行は触らない
   - 台帳の行の担当を変えたら、`doc/ukadoc-coverage/roadmap-draft.md` の `owner_count` も合わせる
@@ -309,3 +309,4 @@
 - 6.2: 6.1 と 6.2 は結線していない。2027-01-02 の `main`（`c821e22f8`）に在るのは `config-parse-diagnostics` と `ghost-fmo` の文書だけで、コードは無い。後に着地する側が行う: `config-parse-diagnostics` は鍵 `makoto` を `(Ghost, Shell)` の `Folded` で登録し、`read_makoto_decl` を登録した鍵の表で読む。`ghost-fmo` は `MakotoHost::running(side)` を足し、`modulestate` に `makoto-ghost:running`・`makoto-shell:running` を入れ、FMO の片付けを `SessionEndDone::done` より前に置く（設計の「ほかの spec との順」）。完了の前に `main` をもう一度確かめる。
 - 7.1: 範囲外の不具合: `emo2_greeting_e2e_test` の 2 本は決まったフォルダ `target/test-roots/areka_emo2_greeting_ghost_shared` を共有するので、`ghost` のテストの exe を同時に何本も走らせると赤になることがある（1 本なら緑。新しいテストを外しても同じ）。
 - 7.2: 落ちた補助のプロセスへの送信も `Ipc(Timeout)` で戻るので、誤りの種類では落ちたのか応えないのかを分けられない。上限より前の失敗なら 5 秒まで（上限は越えない）、上限に達していれば 100 ミリ秒だけプロセスの終わりを待って決める。SHIORI の側（`areka-kanade` の `real.rs`）は今も 100 ミリ秒で決めており、機械が混むと同じ取り違えが起きるかは確かめていない（範囲外）。4.1 の上限が無制限の不具合では、外すまでに 5 秒かかる。要件 4.8 の記憶の後始末は、通しのテストが道を通るだけで、漏れを見つけるテストは無い。
+- 7.3: 台帳 `ledger/shiori.toml` の説明には写し元 `briefing-shiori.md` があり、`ukadoc-survey check` は両者の食い違いを見つけない。直すときは写し元を先に直して貼り直す。「トランスレータ」の行は `degraded`（シェルを切り替えても起動時のシェルの DLL が残る）とし、付け外しは `makoto-reload-directives` が持つ。`sstp.alwaystranslate` の「外から台本を受け取る口が無い」は MCP の `sakurascript` で古くなった疑いがあり、確かめていない（範囲外）。
