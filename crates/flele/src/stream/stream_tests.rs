@@ -1,11 +1,14 @@
 //! 読み手のスレッドのテスト。
 
+#[path = "music_tests.rs"]
+mod music_tests;
+
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
-use log_capture_kit::capture;
+use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 
 use super::*;
@@ -601,31 +604,42 @@ fn dropping_the_link_while_opening_ends_the_thread() {
     );
 }
 
-/// 呼んだスレッドで最後まで動かし、知らせと、記録の行（水準と文）を返す。
+/// 呼んだスレッドで最後まで動かし、知らせと記録を返す。
 /// 初めに 8 ブロックを頼み、`seek` が在ればその前に頼む。
-fn run_here(
-    looping: Looping,
+fn run_request(
+    request: &OpenRequest,
     seek: Option<u64>,
-    open: impl FnOnce() -> Opened,
-) -> (Vec<ReaderEvent>, Vec<(Level, String)>) {
+    open: impl FnOnce(&Path) -> Opened,
+) -> (Vec<ReaderEvent>, Vec<CapturedEvent>) {
     let (sender, inbox) = channel();
     let link = ThreadLink(sender);
     if let Some(frame) = seek {
         link.seek(frame, 1);
     }
     link.credit(8);
-    // 失敗しないときは、8 ブロックで終わらせる。
+    // 失敗しないときは、8 ブロックか最後のブロックで終わらせる。
     let link = Mutex::new(Some(link));
     let events = Mutex::new(Vec::new());
     let ((), logs) = capture(|| {
-        run(ID, &request(0, looping), |_| open(), &inbox, &|event| {
+        run(ID, request, open, &inbox, &|event| {
             let mut events = events.lock().expect("events");
+            let ends = matches!(&event, ReaderEvent::Block { block, .. } if block.last);
             events.push(event);
-            if events.len() == 9 {
+            if ends || events.len() == 9 {
                 link.lock().expect("link").take();
             }
         });
     });
+    (events.into_inner().expect("events"), logs)
+}
+
+/// `run_request` の知らせと、記録の行（水準と文）を返す。
+fn run_here(
+    looping: Looping,
+    seek: Option<u64>,
+    open: impl FnOnce() -> Opened,
+) -> (Vec<ReaderEvent>, Vec<(Level, String)>) {
+    let (events, logs) = run_request(&request(0, looping), seek, |_| open());
     let logs = logs
         .iter()
         .map(|log| {
@@ -636,7 +650,7 @@ fn run_here(
             (log.level, log.message().to_owned())
         })
         .collect();
-    (events.into_inner().expect("events"), logs)
+    (events, logs)
 }
 
 #[test]
