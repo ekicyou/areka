@@ -306,7 +306,7 @@ $id = Split-Path -Leaf (git rev-parse --show-toplevel)
 |---|---|
 | テストが誤りを捕まえるかを見る。コードを手で壊して戻さない | `tools/impl-check-break.ps1` |
 | 自分の変更が足した警告を見る。`cargo check` の出力を自分で絞り込まない | `tools/impl-check-warnings.ps1` |
-| 全体テストで赤になったテストが、毎回赤になるか、ときどき赤になるかを見る。`cargo test -p` で建て直さない | `tools/impl-check-rerun.ps1` |
+| 全体テストで赤になったテストが、毎回赤になるか、ときどき赤になるかを、直す前に見る。`cargo test -p` で建て直さない | `tools/impl-check-rerun.ps1` |
 
 終了コードの意味は 3 本でそろえてある。
 
@@ -418,7 +418,8 @@ pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log target\full-test.log -Time
 ```
 
 - 全体テストを始めてから回し直しが終わるまで、同じ作業木で建て直さない。全体テストの後の建て直しは `rebuilt after the log` などの理由で断られるが、途中の建て直しは道具が見つけられない。
-- 2 回目の全体テストは別のファイルに保存する。同じファイルに書くと、1 回目の赤の記録が消える。
+- 赤を直した後は、この道具を使わない。建て直しが要るので、落ちたテストだけを `cargo test -p <クレート> <テストの名前>` で回す。
+- 全体テストをもう一度回すときは、別のファイルに保存する。同じファイルに書くと、1 回目の赤の記録が消える。
 - 並列で走るときだけ起きる赤は、回し直すと緑になりうる。すべて緑でも、原因が無くなったとは限らない。
 
 窓を出すテスト（名前が `gui_` で始まるテストなど）は、排他テストの机を持ち、`-DeskHeld` を付けたときだけ走る。画面に窓が出るので、帯の道具で包む。主の会話は `-Desk` で机を取る。番を待つので、バックグラウンドで呼ぶ。
@@ -427,7 +428,7 @@ pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log target\full-test.log -Time
 pwsh -NoProfile -File tools/real-run.ps1 -Desk "rerun gui tests" -- pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log target\full-test.log -Times 5 -DeskHeld
 ```
 
-主の会話が机を持つときは、`-Desk` を省く。
+主の会話が机を持つときは、`-Desk` を省く。マージの机を持つ間（`/kiro-complete` の途中）は `-Desk` が断られるので、先に `request --desk test` で排他テストの机を取り、この形で呼ぶ。
 
 ```powershell
 pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File tools/impl-check-rerun.ps1 -Log target\full-test.log -Times 5 -DeskHeld
