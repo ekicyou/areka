@@ -7,7 +7,7 @@ use areka_shiori_client::{Charset, CharsetNegotiator};
 
 use super::*;
 use crate::makoto_link::LinkState::{Gone, Loading, Unloading};
-use crate::makoto_peer::ExchangeFailure;
+use crate::makoto_peer::{ExchangeFailure, MakotoConnector};
 use crate::makoto_test_support::{FakeCall, FakeDll};
 use crate::makoto_wiring::MakotoSide::{Ghost, Shell};
 use crate::test_log_capture::{capture_events, label_of};
@@ -43,6 +43,19 @@ fn answering(reply: Result<&'static str, ExchangeFailure>) -> FakeDll {
     FakeDll::new(move |_| reply.clone().map(|text| text.as_bytes().to_vec()))
 }
 
+fn plan(side: MakotoSide, order: usize, connect: MakotoConnector) -> LinkPlan {
+    LinkPlan {
+        ghost: "emo".to_owned(),
+        side,
+        order,
+        dll: format!("{order}.dll"),
+        dll_path: format!("{order}.dll").into(),
+        negotiator: CharsetNegotiator::new(Charset::UTF_8, false),
+        charset_source: "default",
+        connect,
+    }
+}
+
 fn fill(
     host: &Arc<MakotoHost>,
     side: MakotoSide,
@@ -51,16 +64,7 @@ fn fill(
 ) -> RetiredLinks {
     let plans = (first_order..)
         .zip(dlls)
-        .map(|(order, dll)| LinkPlan {
-            ghost: "emo".to_owned(),
-            side,
-            order,
-            dll: format!("{order}.dll"),
-            dll_path: format!("{order}.dll").into(),
-            negotiator: CharsetNegotiator::new(Charset::UTF_8, false),
-            charset_source: "default",
-            connect: dll.connector(),
-        })
+        .map(|(order, dll)| plan(side, order, dll.connector()))
         .collect();
     host.swap(side, plans).expect("not torn down")
 }
@@ -276,3 +280,6 @@ fn waiting_for_the_removed_dlls_ends_when_all_are_gone_or_at_the_deadline() {
         assert!(cells.iter().all(|cell| cell.state() == Gone));
     }
 }
+
+#[path = "makoto_chain_teardown_tests.rs"]
+mod teardown_tests;

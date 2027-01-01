@@ -234,7 +234,7 @@ stateDiagram-v2
 
 - 状態の書き換えは、入れ物の 1 つの鍵の下で行う。**先に書いた側が決め、負けた側は `debug` だけを書く。** 記録が 1 件に保たれるのはこの決まりによる。
 - 鍵を持ったまま、送信・ログ・プロセスの終了を行わない。
-- 降ろしの頼みは、読み込み中や往復中の DLL には仕事の列で待たせる。読み込みか往復が終わってから `Unloading` になり、期限が先に来れば `Abandoned` になる。仕事（台詞か降ろしの頼み）が列にあり、スレッドがまだ取り出していない `Ready` の間に期限が来たときも同じ。
+- 降ろしの頼み（送り端を全部落とすこと）は、読み込み中や往復中の DLL では、それが終わるまで効かない。読み込みか往復が終わってから `Unloading` になり、期限が先に来れば `Abandoned` になる。台詞が列にあるか送り端が落ちていて、スレッドがまだ気付いていない `Ready` の間に期限が来たときも同じ。
 - `Gone` は、補助のプロセスと窓を落とし終えてスレッドが終わる直前に書く。DLL のファイルが放された合図になる。スレッドが panic しても書かれるよう、落ちるときに書く番人の値で行う。
 
 ## 終わるときの設計
@@ -683,7 +683,7 @@ pub struct MakotoLoadFailure { pub stage: LoadStage, pub detail: String }
 
 #### MakotoLink（`makoto_link.rs`）
 
-接続のスレッドの本体で、`CharsetNegotiator` と相手を持つ。仕事は `Execute { seq, script, source_id }` と `Unload` の 2 つで、送り端が全部落ちたときも `Unload` と同じに扱う。
+接続のスレッドの本体で、`CharsetNegotiator` と相手を持つ。仕事は台詞 1 つ（`LinkJob { seq, script, source_id }`）だけで、降ろしの頼みは仕事の送り端を全部落とすことで表す。翻訳の最中の台詞は送り端の写しを持つので、終わるまで降ろしは始まらない。
 
 1 回の `Execute` の扱い:
 
@@ -710,6 +710,8 @@ pub struct MakotoHost { /* ゴースト側・シェル側・片付けの期限�
 
 impl MakotoHost {
     pub fn new(limits: MakotoLimits) -> Arc<Self>;
+    /// 渡された上限（片付けの呼び手が猶予と降ろしの上限を読む）。
+    pub fn limits(&self) -> MakotoLimits;
 
     /// 台詞を鎖へ通す。kanade のスレッドだけが呼ぶ。
     pub fn translate(&self, script: &str, source_id: &str) -> String;

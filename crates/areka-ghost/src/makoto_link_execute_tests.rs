@@ -2,6 +2,8 @@
 
 use std::sync::Mutex;
 
+use areka_actor::CarriedLog;
+
 use super::*;
 
 type Requests = Arc<Mutex<Vec<Vec<u8>>>>;
@@ -28,7 +30,7 @@ fn start_in(board: &Arc<LinkBoard>, dll: &FakeDll, charset: Charset, forced: boo
 }
 
 fn execute(link: &Link, seq: u64, script: &str, source_id: &str) {
-    let job = LinkJob::Execute {
+    let job = LinkJob {
         seq,
         script: script.to_owned(),
         source_id: source_id.to_owned(),
@@ -382,7 +384,10 @@ fn an_arrived_result_is_used_even_when_the_dll_is_no_longer_usable() {
             assert!(cell.write(*step).is_ok());
         }
         let results = run_bounded("wait_result", LIMIT, move || {
-            [1, 2].map(|seq| cell.wait_result(cell.board.lock(), seq))
+            [1, 2].map(|seq| {
+                let result = cell.wait_result(cell.board.lock(), seq);
+                result.unwrap_or_else(|_| panic!("cut without a deadline"))
+            })
         });
         assert_eq!(results, [Some("a!".to_owned()), None], "{path:?}");
     }
@@ -397,7 +402,8 @@ fn a_dll_that_is_still_loading_is_waited_for() {
         let waiter = thread::spawn(move || {
             let links = waiting.board.lock();
             holding_tx.send(()).expect("test is alive");
-            waiting.wait_result(links, 1)
+            let result = waiting.wait_result(links, 1);
+            result.unwrap_or_else(|_| panic!("cut without a deadline"))
         });
         // 待つ側が鍵を持ってから書くので、待つ側が最初に見る状態は必ず `Loading` になる。
         holding_rx.recv_timeout(LIMIT).expect("waiter started");
@@ -405,5 +411,81 @@ fn a_dll_that_is_still_loading_is_waited_for() {
         assert!(cell.write_with(ending, arrived.clone()).is_ok());
         let result = run_bounded("wait_result", LIMIT, || waiter.join().expect("waiter"));
         assert_eq!(result, arrived.map(|(_, script)| script), "{ending:?}");
+    }
+}
+
+#[test]
+fn a_cut_dll_is_killed_without_the_lock_and_the_stage_it_was_in_is_recorded() {
+    // (据えてある手が在るか, 切られる前の状態, 記録の段, 終わらせられない記録が出るか)
+    let cases = [
+        (true, Loading, "loading", false),
+        (false, Loading, "loading", false),
+        (true, Ready, "request", false),
+        (false, Ready, "request", true),
+    ];
+    for (installed, from, stage, kill_fails) in cases {
+        for while_unloading in [false, true] {
+            let board = Arc::new(LinkBoard::default());
+            let cell = board.add(label());
+            let (killed_tx, killed) = channel();
+            if installed {
+                let board = Arc::clone(&board);
+                let kill = Arc::new(move || {
+                    let _ = killed_tx.send(board.links.try_lock().is_ok());
+                    Ok(())
+                });
+                cell.kill_slot().install(kill).expect("still loading");
+            }
+            if from == Ready {
+                assert!(cell.write(Ready).is_ok());
+            }
+            let events = capture_events(|| {
+                if while_unloading {
+                    // 2 回目は、もう切られた DLL に何もしない。
+                    board.wait_unloaded(Instant::now());
+                    board.wait_unloaded(Instant::now());
+                    return;
+                }
+                let (jobs, taken) = channel();
+                let link = Link {
+                    cell: cell.clone(),
+                    label: label(),
+                    jobs,
+                };
+                let begins = Arc::clone(&board);
+                let cutter = thread::spawn(move || {
+                    let job = taken.recv_timeout(LIMIT).expect("a job");
+                    begins.begin_teardown(Instant::now(), None);
+                    job.script
+                });
+                let log = CarriedLog::here();
+                let cut = run_bounded("execute", LIMIT, move || {
+                    let _log = log.enter();
+                    link.execute(1, "x", "").is_err()
+                });
+                assert!(cut);
+                assert_eq!(cutter.join().expect("cutter"), "x");
+                board.wait_unloaded(Instant::now());
+            });
+            assert_eq!(cell.state(), Abandoned);
+            assert_eq!(
+                killed.try_iter().collect::<Vec<_>>(),
+                vec![true; usize::from(installed)]
+            );
+            let cut = if while_unloading {
+                "makoto_unload_cut"
+            } else {
+                "makoto_wait_cut"
+            };
+            let mut wanted = vec![(Level::WARN, cut.to_owned())];
+            if kill_fails {
+                wanted.insert(0, (Level::WARN, "makoto_kill_failed".to_owned()));
+            }
+            assert_eq!(records(&events), wanted);
+            if !while_unloading {
+                let fields = ["source_id", "stage"].map(|name| field(&events, cut, name));
+                assert_eq!(fields, ["none", stage]);
+            }
+        }
     }
 }

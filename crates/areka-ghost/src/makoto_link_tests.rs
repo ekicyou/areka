@@ -11,7 +11,8 @@ use tracing::Level;
 
 use super::LinkState::*;
 use super::{
-    AlreadyAbandoned, KillPeer, Link, LinkBoard, LinkCell, LinkJob, LinkState, spawn_link,
+    AlreadyAbandoned, KillPeer, Link, LinkBoard, LinkCell, LinkJob, LinkLabel, LinkState,
+    spawn_link,
 };
 use crate::makoto_peer::{ExchangeFailure, LoadStage, MakotoConnector};
 use crate::makoto_test_support::{FakeCall, FakeDll};
@@ -21,8 +22,16 @@ use crate::test_support::run_bounded;
 
 const LIMIT: Duration = Duration::from_secs(40);
 
+fn label() -> Arc<LinkLabel> {
+    Arc::new(LinkLabel {
+        ghost: "emo".to_owned(),
+        side: MakotoSide::Shell,
+        dll: "tail.dll".to_owned(),
+    })
+}
+
 fn cell() -> LinkCell {
-    Arc::new(LinkBoard::default()).add()
+    Arc::new(LinkBoard::default()).add(label())
 }
 
 fn no_op_kill() -> KillPeer {
@@ -140,7 +149,7 @@ fn each_state_moves_only_to_the_states_that_may_follow() {
 #[test]
 fn links_on_one_board_keep_their_own_state() {
     let board = Arc::new(LinkBoard::default());
-    let (a, b) = (board.add(), board.add());
+    let (a, b) = (board.add(label()), board.add(label()));
     assert!(a.write(Disabled).is_ok());
     assert_eq!((a.state(), b.state()), (Disabled, Loading));
 }
@@ -148,7 +157,7 @@ fn links_on_one_board_keep_their_own_state() {
 #[test]
 fn a_gone_link_is_forgotten_and_its_old_cells_still_answer() {
     let board = Arc::new(LinkBoard::default());
-    let (gone, kept) = (board.add(), board.add());
+    let (gone, kept) = (board.add(label()), board.add(label()));
     let old = gone.clone();
     assert!(gone.write(Gone).is_ok());
     assert_eq!(board.lock().records.len(), 1);
@@ -157,7 +166,10 @@ fn a_gone_link_is_forgotten_and_its_old_cells_still_answer() {
     assert_eq!(old.write(Ready).err(), Some(Gone));
     assert_eq!(old.write(Gone).err(), Some(Gone));
     assert_eq!(old.kill_slot().install(no_op_kill()), Err(AlreadyAbandoned));
-    assert_eq!((kept.state(), board.add().state()), (Loading, Loading));
+    assert_eq!(
+        (kept.state(), board.add(label()).state()),
+        (Loading, Loading)
+    );
     assert_eq!(old.state(), Gone, "a new link must not reuse the place");
 }
 
@@ -186,7 +198,7 @@ fn a_lock_poisoned_by_a_panicking_holder_stays_usable() {
 fn waiting_on_a_poisoned_lock_ends_only_at_the_deadline_or_when_gone() {
     let cell = cell();
     poison(&cell);
-    let other = cell.board.add();
+    let other = cell.board.add(label());
     let ending = cell.clone();
     let (stop, stopped) = channel::<()>();
     let waker = thread::spawn(move || {
@@ -397,31 +409,28 @@ fn field(events: &[CapturedEvent], event: &str, name: &str) -> String {
 }
 
 #[test]
-fn a_link_unloads_when_asked_and_when_every_sender_is_gone() {
-    let ask: fn(Link) = |link| link.jobs.send(LinkJob::Unload).expect("link thread");
-    for end in [ask, drop::<Link>] {
-        let dll = echo();
-        let events = capture_events(|| {
-            let link = start(&Arc::default(), &dll);
-            let cell = link.cell.clone();
-            wait_for(&cell, Ready);
-            dll.hang_at(FakeCall::Drop);
-            end(link);
-            dll.wait_hanging();
-            assert_eq!(cell.state(), Unloading, "gone before the peer was let go");
-            dll.release();
-            wait_for(&cell, Gone);
-        });
-        assert_eq!(
-            records(&events),
-            loaded_then(Level::INFO, "makoto_unloaded")
-        );
-        let loaded = ["order", "charset", "charset_source"]
-            .map(|name| field(&events, "makoto_loaded", name));
-        assert_eq!(loaded, ["2", "Shift_JIS", "charset"]);
-        let calls = [FakeCall::Unload, FakeCall::Drop, FakeCall::Kill].map(|call| dll.count(call));
-        assert_eq!(calls, [1, 1, 0]);
-    }
+fn a_link_unloads_when_every_sender_is_gone() {
+    let dll = echo();
+    let events = capture_events(|| {
+        let link = start(&Arc::default(), &dll);
+        let cell = link.cell.clone();
+        wait_for(&cell, Ready);
+        dll.hang_at(FakeCall::Drop);
+        drop(link);
+        dll.wait_hanging();
+        assert_eq!(cell.state(), Unloading, "gone before the peer was let go");
+        dll.release();
+        wait_for(&cell, Gone);
+    });
+    assert_eq!(
+        records(&events),
+        loaded_then(Level::INFO, "makoto_unloaded")
+    );
+    let loaded =
+        ["order", "charset", "charset_source"].map(|name| field(&events, "makoto_loaded", name));
+    assert_eq!(loaded, ["2", "Shift_JIS", "charset"]);
+    let calls = [FakeCall::Unload, FakeCall::Drop, FakeCall::Kill].map(|call| dll.count(call));
+    assert_eq!(calls, [1, 1, 0]);
 }
 
 #[test]
@@ -482,9 +491,10 @@ fn a_failed_unload_is_one_warning_and_the_link_still_ends() {
     dll.fail_at(FakeCall::Unload);
     let events = capture_events(|| {
         let link = start(&Arc::default(), &dll);
-        wait_for(&link.cell, Ready);
-        link.jobs.send(LinkJob::Unload).expect("link thread");
-        wait_for(&link.cell, Gone);
+        let cell = link.cell.clone();
+        wait_for(&cell, Ready);
+        drop(link);
+        wait_for(&cell, Gone);
     });
     assert_eq!(
         records(&events),
@@ -519,18 +529,18 @@ fn a_link_cut_at_any_stage_ends_without_a_second_warning_or_error() {
             let dll = echo();
             dll.hang_at(stage);
             let events = capture_events(|| {
-                let link = start(&Arc::default(), &dll);
+                let Link { cell, jobs, .. } = start(&Arc::default(), &dll);
                 if stage == FakeCall::Unload {
-                    link.jobs.send(LinkJob::Unload).expect("link thread");
+                    drop(jobs);
                 }
                 dll.wait_hanging();
-                let cut = link.cell.write(Abandoned).expect("nobody else writes");
+                let cut = cell.write(Abandoned).expect("nobody else writes");
                 if killed {
                     (cut.kill.expect("installed"))().expect("the fake kill never fails");
                 } else {
                     dll.release();
                 }
-                wait_for(&link.cell, Gone);
+                wait_for(&cell, Gone);
             });
             let mut wanted = loaded_then(Level::DEBUG, "makoto_late_result");
             if stage == FakeCall::Load {
@@ -548,20 +558,65 @@ fn a_link_cut_at_any_stage_ends_without_a_second_warning_or_error() {
 }
 
 #[test]
-fn a_link_cut_before_it_takes_the_unload_job_does_not_call_the_dll() {
+fn a_link_cut_before_it_starts_to_unload_does_not_call_the_dll() {
     let dll = echo();
     let events = capture_events(|| {
         let link = start_with_idle(&Arc::default(), &dll, LIMIT * 2);
-        wait_for(&link.cell, Ready);
-        assert!(link.cell.write(Abandoned).is_ok());
-        link.jobs.send(LinkJob::Unload).expect("link thread");
-        wait_for(&link.cell, Gone);
+        let cell = link.cell.clone();
+        wait_for(&cell, Ready);
+        assert!(cell.write(Abandoned).is_ok());
+        drop(link);
+        wait_for(&cell, Gone);
     });
     assert_eq!(
         records(&events),
         loaded_then(Level::DEBUG, "makoto_late_result")
     );
     assert_eq!(dll.count(FakeCall::Unload), 0);
+}
+
+impl LinkBoard {
+    /// 番号 `seq` の結果が届くのと、応答の期限が過ぎるのを、待つ側からは同時に見えるように起こす。
+    pub(crate) fn answer_as_the_deadline_passes(&self, seq: u64, script: &str) {
+        let mut links = self.lock();
+        links.result = Some((seq, script.to_owned()));
+        links.reply_until = Some(Instant::now());
+        self.changed.notify_all();
+    }
+}
+
+#[test]
+fn a_waiter_follows_a_deadline_set_or_shortened_while_it_waits() {
+    for set_before in [false, true] {
+        let cell = cell();
+        let board = Arc::clone(&cell.board);
+        let far = Instant::now() + LIMIT * 2;
+        if set_before {
+            board.begin_teardown(far, Some(far));
+        }
+        run_bounded("both waits", LIMIT, move || {
+            // 鍵は待ちに入るまで放さないので、期限は必ず待っている間に替わる。
+            let waiting = board.lock();
+            let shortening = thread::spawn({
+                let board = Arc::clone(&board);
+                move || board.begin_teardown(Instant::now(), None)
+            });
+            let cut = cell.wait_result(waiting, 1).err().expect("cut");
+            assert_eq!(cut.from, Loading);
+            shortening.join().expect("shortened");
+
+            let other = board.add(label());
+            let waiting = board.lock();
+            let shortening = thread::spawn({
+                let board = Arc::clone(&board);
+                move || board.begin_teardown(far, Some(Instant::now()))
+            });
+            let cuts = board.wait_all_gone(waiting, far);
+            assert_eq!(cuts.len(), 1, "a DLL that was cut before is not cut again");
+            assert_eq!([&cell, &other].map(LinkCell::state), [Abandoned; 2]);
+            shortening.join().expect("shortened");
+        });
+    }
 }
 
 #[path = "makoto_link_execute_tests.rs"]
