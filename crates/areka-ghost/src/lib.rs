@@ -19,7 +19,7 @@
 //! - `helper_launch`（crate 内） — 補助のプロセスを起こして DLL を読ませるまでの手順。
 //! - `makoto_chain`（crate 内） — MAKOTO の鎖の入れ物。台詞をゴースト側、シェル側の順に通す。
 //! - `makoto_link`（crate 内） — MAKOTO の DLL 1 本を受け持つスレッドと状態、外から終わらせる手の置き場。
-//! - `makoto_peer`（crate 内） — MAKOTO の DLL 1 本の相手の口と、失敗の種類。
+//! - `makoto_peer`（crate 内） — MAKOTO の DLL 1 本の相手の口と失敗の種類、補助のプロセスを使う相手。
 //! - `makoto_wiring`（crate 内） — MAKOTO の鎖の材料。
 //! - `outside_writes`（crate 内） — 実行系の外からの書きを数え、記憶を閉じる前に待つ部品。
 //! - [`prop_get_sink`] — `\![get,property,…]` の受け口（値を引いて kanade へ返す）。

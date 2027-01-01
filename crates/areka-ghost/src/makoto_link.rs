@@ -15,7 +15,7 @@ use areka_shiori_client::makoto::{
 use crate::makoto_peer::{ExchangeFailure, KillPeer, MakotoPeer};
 use crate::makoto_wiring::{LinkPlan, MakotoSide};
 
-const LOG_TARGET: &str = "ghost-makoto";
+pub(crate) const LOG_TARGET: &str = "ghost-makoto";
 
 /// DLL を示す欄を付けて `ghost-makoto` へ記録する。
 macro_rules! link_log {
