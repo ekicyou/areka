@@ -456,37 +456,37 @@ foreach ($n in 'emo2', 'StayseeBalloon', 'claudia', 'areka-balloon') { cargo run
 `emo2`:
 
 ```powershell
-pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only emo2
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only emo2
 ```
 
 `StayseeBalloon`:
 
 ```powershell
-pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only StayseeBalloon
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only StayseeBalloon
 ```
 
 `claudia`（横書き）:
 
 ```powershell
-pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only claudia
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only claudia
 ```
 
 `claudia_vertical`（頭上・横書き）:
 
 ```powershell
-pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only claudia_vertical
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only claudia_vertical
 ```
 
 `claudia-tategaki`（縦書き）:
 
 ```powershell
-pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only claudia-tategaki
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only claudia-tategaki
 ```
 
 `areka-balloon`:
 
 ```powershell
-pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only areka-balloon
+pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0\.kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1' -Manual -Only areka-balloon
 ```
 
 ### 17.5 自動の走り
@@ -497,7 +497,7 @@ pwsh -NoProfile -File 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-
 
 ```powershell
 Set-Location 'C:\home\maz\git\areka\.claude\worktrees\kiro-impl-anchor-style-canon-8a72a0'
-pwsh -NoProfile -File tools\real-run.ps1 -- pwsh -NoProfile -File .kiro\specs\anchor-style-canon\verification\real-machine-run.ps1
+pwsh -NoProfile -File tools\real-run.ps1 -- pwsh -NoProfile -File .kiro\specs\completed\anchor-style-canon\verification\real-machine-run.ps1
 ```
 
 - 今回の絵は `target\anchor-handover\acs62-pictures\<場面の名前>` に写してある。次に回すか、17.4 のコマンドを実行すると、`target\acs62` の下の絵は消える。
