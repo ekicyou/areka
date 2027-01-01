@@ -726,6 +726,7 @@ pub enum SampleError {
 }
 
 mod devroot;
+pub mod emo2;
 mod fetched;
 pub use devroot::WorkDir;
 pub use fetched::{ascii, checksum_url};

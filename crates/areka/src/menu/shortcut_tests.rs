@@ -16,7 +16,6 @@ use wintf::ecs::window::{KeyDown, OnKeyDown};
 
 use super::{PositionShortcut, attach_shortcut_receivers, on_ghost_key_down, shortcut_of};
 use crate::menu::reset_pos_frame::PendingResetRaise;
-use crate::session_tests::events_named;
 use areka_placement::follow::OffsetBase;
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::reset_pos::DefaultPlacementBasis;
@@ -24,7 +23,7 @@ use areka_placement::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
 use areka_placement::source::{DescriptSource, GhostTitles};
 use areka_placement::spawn::{CharWindowMarker, GhostWindowMarker, GhostWindows};
 use areka_session::ghost_session::GhostSession;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 
 const F10: u16 = 0x79;
 const F12: u16 = 0x7B;

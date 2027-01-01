@@ -2,10 +2,10 @@
 //!
 //! 頼るのは配置の型・`bevy_ecs`・`windows`・`wintf`・`areka_sylphya`・`areka_parsers`・`areka_emo_atlas`・std だけ。
 //! `#[cfg(test)]` だけの項目と共有のテスト用の crate
-//! （`log-capture-kit`・`sample-ghost-kit`・`temp-path-kit`）には頼らない——本体のテストを組むときの
+//! （`log-capture-kit`・`sample-ghost-kit`・`temp-path-kit`）には頼らない——ほかの crate のテストを組むときの
 //! 配置は `test` が立たず機能だけが立つので、頼ると組めなくなる。
 //! 見本のゴーストの入口は crate ごとの `sample_test_support`、配置のテストだけが使う一時フォルダと
-//! 合成の検体は `shared_test_support` にある（本体のテストも使う合成の検体はここに置く）。ログの判定の補助は `log_capture_kit` を直に使う。
+//! 合成の検体は `shared_test_support` にある（ほかの crate のテストも使う合成の検体はここに置く）。ログの判定の補助は `log_capture_kit` を直に使う。
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -284,7 +284,7 @@ pub fn emily_shaped_scopes() -> Vec<usize> {
     .collect()
 }
 
-/// 採寸の読み手のテスト（配置の `measure_first_frame_tests` と本体の `measure_bake_log_tests`）が
+/// 採寸の読み手のテスト（配置の `measure_first_frame_tests` と `areka-runtime` の `assets_measure_bake_log_tests`）が
 /// `MemoryDecoder` へ入れる 2×2 の絵と、2 コマの動く絵。
 pub mod animated_image {
     use std::num::NonZeroU32;
@@ -326,7 +326,7 @@ pub mod animated_image {
     }
 }
 
-/// 割った `measure_template_tests` の 2 つの片割れ（配置の crate と本体）が共に使う走査器。
+/// 配置の crate・`areka-runtime`・本体の「採寸と表示が同じ結果になる」テストが共に使う走査器。
 /// 写しを作らず、ここに 1 つだけ置く。
 pub mod measure_template {
     /// 見張る綴り。
@@ -463,7 +463,7 @@ pub fn window_move_lines<'a>(messages: impl IntoIterator<Item = &'a str>) -> Vec
         .collect()
 }
 
-/// 割った `spawn_zorder_pair_deferred_tests` の 2 つの片割れ（配置の crate と本体）が共に使う
+/// 配置の crate と `areka-runtime` の「先送りした語が本番に無い」テストが共に使う
 /// 語の表と走査器。写しを作らず、ここに 1 つだけ置く。
 /// 名簿の走査（[`assert_vocabulary_absent`]・[`assert_roster_covers`]）と探針の自己検査
 /// （[`assert_needles_are_detected`]）もここにあり、片割れは名簿と実物での較正だけを持つ。

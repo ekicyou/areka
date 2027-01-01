@@ -59,6 +59,7 @@ fn on_a(active: bool) -> BoxPoint {
         }),
         rows: vec![row(0, 10.0, 10.0, 90.0, 20.0)],
         active,
+        on_marker: false,
     }
 }
 
@@ -77,6 +78,7 @@ fn on_b() -> BoxPoint {
         }),
         rows: Vec::new(),
         active: true,
+        on_marker: false,
     }
 }
 
@@ -84,17 +86,17 @@ const ROW: (i32, i32) = (50, 15);
 const BODY: (i32, i32) = (50, 40);
 
 /// 結線済みの World と、シェルへの通知・中断の 2 本の線の受信端。
-pub(super) struct Fixture {
-    pub(super) world: World,
-    pub(super) entity: Entity,
-    pub(super) runtime: Rc<RefCell<TextLayerRuntime>>,
+pub(crate) struct Fixture {
+    pub(crate) world: World,
+    pub(crate) entity: Entity,
+    pub(crate) runtime: Rc<RefCell<TextLayerRuntime>>,
     /// シェルへの通知（`MouseWiring` の線）。
     shell_rx: Receiver<KanadeMsg>,
     /// 中断の「止めろ」（`UserBreakWiring` の運行の線）。
-    break_rx: Receiver<KanadeMsg>,
+    pub(crate) break_rx: Receiver<KanadeMsg>,
     /// 中断の「隠せ」。
-    lifecycle_rx: Receiver<TalkLifecycleSignal>,
-    flag_tx: Sender<NoUserBreakSignal>,
+    pub(crate) lifecycle_rx: Receiver<TalkLifecycleSignal>,
+    pub(crate) flag_tx: Sender<NoUserBreakSignal>,
 }
 
 impl Fixture {
@@ -188,11 +190,11 @@ impl Fixture {
         )
     }
 
-    fn shell(&self) -> Vec<KanadeMsg> {
+    pub(crate) fn shell(&self) -> Vec<KanadeMsg> {
         self.shell_rx.try_iter().collect()
     }
 
-    pub(super) fn selections(&self) -> Vec<crate::balloon::ChoiceSelection> {
+    pub(crate) fn selections(&self) -> Vec<crate::balloon::ChoiceSelection> {
         self.world
             .first_seat_map::<ChoiceSelectionInbox>()
             .expect("結線済み")
@@ -515,7 +517,7 @@ fn right_press_on_box_anchor_is_not_a_selection() {
         right_down: true,
         ..pointer(ROW, DoubleClick::None)
     };
-    assert!(!press_with_point(
+    assert!(press_with_point(
         &mut f.world,
         GhostSeatId::FIRST,
         0,

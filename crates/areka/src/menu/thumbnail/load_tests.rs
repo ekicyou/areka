@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use areka_emo_atlas::LoopCount;
 use bevy_ecs::prelude::*;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 use wintf::ecs::WicCore;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
@@ -18,7 +18,6 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use super::{Loaded, Report, choose, read, start_with};
 use crate::bindings::IWICBitmapSource;
 use crate::menu::thumbnail::{ThumbnailDesk, start_if_idle};
-use crate::session_tests::events_named;
 
 const RED: [u8; 4] = [255, 0, 0, 255];
 const BLUE: [u8; 4] = [0, 0, 255, 255];

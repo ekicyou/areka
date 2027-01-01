@@ -783,3 +783,7 @@ mod cap_tests;
 #[cfg(test)]
 #[path = "log_history_inside_tests.rs"]
 mod inside_tests;
+
+#[cfg(test)]
+#[path = "log_history_strict_judges_tests.rs"]
+mod strict_judges_tests;

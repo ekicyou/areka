@@ -4,7 +4,7 @@
 //! 終わり方・記録・宛先に書かれたものを判定する。偽の口の上で本物の `areka-nar` を走らせる。
 
 use areka_nar::SurvivingTree;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use sample_ghost_kit::{Damage, NarBuilder, install_txt};
 use temp_path_kit::TempPath;
 
@@ -13,7 +13,8 @@ use super::procedure_test_support::{
     order_of, run_many, run_one, shell_nar, supplement_nar, with_terms,
 };
 use super::*;
-use crate::session_tests::{events_named, tree};
+use crate::file_tree_test_support::tree;
+use crate::install::judge::FailureWord;
 
 /// 締めの知らせになりうるイベント（`OnGhostTermsAccept` と `OnInstallBegin` 以外）。
 const CLOSING: [&str; 5] = [

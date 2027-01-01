@@ -185,7 +185,7 @@ element1,overlay,marika:ribbon.png,30,10
 
 ## 書き方
 
-書けるのは `surfaces.txt` だけです。`alias.txt` の別名は今までどおりに読みます。
+書けるのは `surfaces.txt` と、分けた surfaces のファイル（`surfaces2.txt` など）です。`alias.txt` の別名は今までどおりに読みます。
 
 ### 相手のサーフェスを指す
 

@@ -339,7 +339,11 @@ fn grouped_items_keep_their_frame_and_action() {
                     scope: 0,
                 },
             );
-            (id, frame, world.resource::<Trace>().0.clone())
+            (
+                id,
+                frame.expect("登記の項目には枠がある"),
+                world.resource::<Trace>().0.clone(),
+            )
         })
         .collect();
 

@@ -8,12 +8,11 @@ use std::sync::mpsc;
 use areka_kanade::{BalloonBinding, ExecutionSnapshot, ExecutionStatus};
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{Pending, ToolCall, ToolRequest};
-use log_capture_kit::{CapturedEvent, capture, count_levels};
+use log_capture_kit::{CapturedEvent, capture, count_levels, warn_or_worse};
 
 use super::*;
 use crate::mcp::kanade_fake_test_support::{answer, body, ghost, rig, text, try_outcome};
 use crate::mcp::{drain, install};
-use crate::session_tests::warn_or_worse;
 
 /// `handle` を呼んで待つ側を返す（記録は呼んだスレッドで拾う）。
 fn call(world: &mut World, ghost_name: Option<&str>) -> (Pending, Vec<CapturedEvent>) {

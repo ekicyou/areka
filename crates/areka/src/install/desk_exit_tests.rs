@@ -3,18 +3,24 @@
 //! 確かめること: 終了が始まると待っている依頼を始めずに捨て、捨てた書庫の件数とパスを `warn!` に
 //! 1 件残す・終了の後に届いたイベントの頼みは kanade へ 0 件で、返信端は落ちる・預かった書庫
 //! （起動中のゴーストへ入れる一周）は捨てて背景のスレッドを閉じた扱いで放す・展開し終えた書庫は
-//! 返信端を落とし、書く前にやめた書庫として記録しない・OS のセッションの終了では、降ろす待ちと同じ
+//! 返信端を落とし、書く前にやめた書庫として記録しない・終了が始まったかの問いへの答え・OS のセッションの終了では、降ろす待ちと同じ
 //! 出発点から数えて合計が上限を超えない。
 
 use std::time::{Duration, Instant};
 
+use areka_input::{MouseWiring, RegionSource};
+use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_kanade::WaitBudget;
+use areka_placement::seat::{forget_seat, put_in_seat_map};
+use areka_runtime::app_exit::quit_app;
+use areka_runtime::hit_region::HitRegion;
+use areka_session::seat_closing::request_close_all;
 use wintf::AppExit;
 
 use super::*;
-use crate::session_tests::position_of;
 use areka_session::exit_wait::EXIT_WAIT_LIMIT;
 use areka_session::session_end::end_session_from;
+use log_capture_kit::position_of;
 
 /// 待っている依頼（2 本の依頼と 1 本の依頼）は始めずに捨て、`warn!(install_pending_discarded)` を
 /// 1 件残す。件数は捨てた書庫の数（まだ始めていない書庫）で、パスと
@@ -184,6 +190,89 @@ fn exit_after_the_overwrite_was_extracted_drops_the_reply_without_abandoning() {
             .is_some_and(|o| o.contains("resumed")),
         "{events:?}"
     );
+}
+
+impl Rig {
+    fn ask_exit_started(&self) -> ReplyReceiver<bool> {
+        let (reply, answer) = reply_channel();
+        self.asks
+            .send(DeskAsk::ExitStarted { reply })
+            .expect("窓口の頼みの受信端は生きている");
+        answer
+    }
+
+    fn exit_started(&mut self) -> Option<bool> {
+        let answer = self.ask_exit_started();
+        self.drain();
+        answer.try_recv().expect("返信端は落ちていない")
+    }
+}
+
+#[test]
+fn exit_started_is_false_before_and_true_after_the_exit_is_requested() {
+    let mut rig = Rig::new();
+    assert_eq!(rig.exit_started(), Some(false));
+
+    quit_app(&mut rig.world, ExitOrigin::Escape);
+
+    assert_eq!(rig.exit_started(), Some(true));
+}
+
+/// 「すべて終了」の途中は、依頼の席が先に降りていて、アプリの終了がまだでも真。
+#[test]
+fn exit_started_is_true_during_close_all_after_the_requesting_seat_left() {
+    fn no_hit(scope: u32, _x: i64, _y: i64) -> HitRegion {
+        HitRegion {
+            scope,
+            region: None,
+            surface_point: (0, 0),
+        }
+    }
+    let mut rig = Rig::new();
+    let mut seat = |name: &str| {
+        let (kanade, kanade_rx) = mpsc::channel();
+        let (notice_tx, notices) = mpsc::channel();
+        let id = add_seat_for_test(
+            &mut rig.world,
+            SeatFixture {
+                name: name.to_owned(),
+                sakura_name: String::new(),
+                ghost_dir: PathBuf::from(format!("ghost/{name}")),
+                kanade: kanade.clone(),
+                notices,
+                scopes: vec![0],
+            },
+        );
+        put_in_seat_map(
+            &mut rig.world,
+            id,
+            MouseWiring::new(kanade, RegionSource::Mock(no_hit)),
+        );
+        (id, kanade_rx, notice_tx)
+    };
+    let a = seat("a");
+    let _b = seat("b");
+    with_desk(&mut rig.world, |desk| {
+        desk.busy = true;
+        desk.order_seat = Some(a.0);
+    });
+
+    request_close_all(&mut rig.world, a.0, 0);
+    forget_seat(&mut rig.world, a.0);
+
+    assert!(!rig.world.contains_resource::<FirstExit>());
+    assert_eq!(rig.exit_started(), Some(true));
+}
+
+#[test]
+fn exit_started_gets_no_reply_once_the_desk_is_closing() {
+    let mut rig = Rig::new();
+    let _ = begin_close(&mut rig.world);
+
+    let answer = rig.ask_exit_started();
+    rig.drain();
+
+    assert!(answer.try_recv().is_err(), "返信端は落ちる");
 }
 
 /// OS のセッションの終了: 展開の最中（門が書いている最中のまま）でも、後始末に入った時点から

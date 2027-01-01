@@ -13,14 +13,15 @@ use std::path::PathBuf;
 
 use areka_kanade::{BootOrigin, KanadeStopCause, ShioriFaultKind};
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, levels_of};
 use temp_path_kit::TempPath;
 
 use super::finish_after_run;
 use super::{AfterRun, after_run, boot_first_ghost};
 use super::{first_boot_origin, install_boot_context};
+use crate::cli::parse::parse_boot_config_test_support::resolve_boot_from;
+use crate::memory_test_support::save_scope;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::{levels_of, resolve_boot_from, save_scope};
 use areka_interface::boot_context::{BootContext, ModulePolicy};
 use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_interface::seat_current::{
@@ -539,11 +540,10 @@ fn mark_folder_turns_into_descript_name_on_next_boot() {
     seed_session_mark(&app_dir(&rig), "A").expect("印を書く");
 
     let (next, events) = capture(|| next_boot(&mut rig));
-    let found: Vec<Option<String>> =
-        crate::session_tests::events_named(&events, "session_mark_found")
-            .into_iter()
-            .map(|e| e.field("ghost").map(str::to_owned))
-            .collect();
+    let found: Vec<Option<String>> = log_capture_kit::events_named(&events, "session_mark_found")
+        .into_iter()
+        .map(|e| e.field("ghost").map(str::to_owned))
+        .collect();
 
     assert_eq!(
         found,

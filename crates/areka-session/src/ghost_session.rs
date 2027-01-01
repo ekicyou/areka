@@ -799,3 +799,7 @@ mod shell_balloon_switch_session_abort_tests;
 #[cfg(test)]
 #[path = "ghost_session_switch_translate_tests.rs"]
 mod switch_translate_tests;
+
+#[cfg(test)]
+#[path = "ghost_session_restart_tests.rs"]
+mod restart_tests;

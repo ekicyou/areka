@@ -3,7 +3,8 @@
 # 目的: 依存グラフにコピーレフト（GPL/AGPL/LGPL/MPL 等）が
 #       紛れ込んだ瞬間に `cargo deny check` を失敗させ、
 #       areka を MIT で配布し続けられる状態を機械的に担保する。
-#       例外は、MPL-2.0 を許す symphonia の一族だけ（下の exceptions）。
+#       例外は、MPL-2.0 を許す symphonia の一族と、HPND-sell-variant を許す
+#       nicxlive-sys だけ（下の exceptions）。
 #
 # 実行: cargo deny check licenses   （ライセンスのみ）
 #       cargo deny check            （全チェック）
@@ -37,6 +38,8 @@ allow = [
     "BSD-3-Clause",   # encoding_rs の AND 側で必須
     "Unicode-3.0",    # unicode-ident の AND 側で必須
     "ISC",            # libloading（shiori4_host の依存）
+    "BSD-2-Clause",   # nicxlive-sys（同梱の nicxlive）
+    "BSL-1.0",        # nicxlive-sys（同梱の Boost のヘッダー）
 ]
 
 # 名前の一括指定（symphonia*）は書けない。一族のクレートが増えたら 1 行足す
@@ -52,6 +55,7 @@ exceptions = [
     { allow = ["MPL-2.0"], crate = "symphonia-format-ogg" },
     { allow = ["MPL-2.0"], crate = "symphonia-format-riff" },
     { allow = ["MPL-2.0"], crate = "symphonia-metadata" },
+    { allow = ["HPND-sell-variant"], crate = "nicxlive-sys" }, # 同梱の Boost のヘッダーに残る HP と SGI の表示
 ]
 
 [advisories]

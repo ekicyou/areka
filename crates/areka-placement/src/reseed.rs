@@ -804,7 +804,7 @@ fn running_scope(
     })
 }
 
-/// 本体のテストも使う補助。
+/// `areka-session` のテストも使う補助。
 #[cfg(any(test, feature = "test-support"))]
 #[path = "reseed_test_support.rs"]
 pub mod test_support;

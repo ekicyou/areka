@@ -155,3 +155,10 @@
 - **見直しが要る論点**: 止めるなら、どちらを待たせるか断るか（インストールの門と更新の門をつなぐか、対象のフォルダごとに見るか）。まず起きることを測ってから決める。
 - **変わった事実**: フリーシェルは最上位の `shell/` へ入り、起きている複数のゴーストが同じフォルダを着ていることがある。上の⑴を測るときは、最上位のシェルも数に入れる。
 - **参照先**: `completed/freeshell-install/` の `design.md` と `tasks.md` の Implementation Notes。
+
+## 申し送り（`install-package-type` より・2027-01-01）
+
+- **変わった事実**: 書庫 1 つ分の照合・利用条件・`downgrade`・宛先の片付け・展開は、`crates/areka/src/install/content.rs` の `run_content` へ移った。直す場所に `procedure.rs`・`judge.rs`・`overwrite.rs`・`desk.rs` だけを挙げている所は、`content.rs` も見る。
+- **変わった事実**: `type,package` の書庫は、中身の数だけ `run_content` を続けて通る。1 本の依頼の中で、起動中のゴースト・使用中のシェル・使用中のバルーンの全部が宛先になりうる。入った中身は、後の中身が失敗しても戻さない。
+- **見直しが要る論点**: Windows の終了がパッケージの途中で来ると、残りの中身は入らない。⑵を測るときは、パッケージの場面も数に入れる。
+- **参照先**: `completed/install-package-type/design.md` の「構成」と「Revalidation Triggers」。

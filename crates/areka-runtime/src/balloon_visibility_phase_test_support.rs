@@ -54,7 +54,7 @@ pub(in crate::balloon_visibility) fn runtime() -> Rc<RefCell<TextLayerRuntime>> 
 /// 可視性の相と待ち時間の設定が、自分の記録の文の頭に付ける目印。
 pub const LINE_TAG: &str = "[balloon-visibility]";
 
-/// [`super::notify_timeout`] へ最初の席の知らせとして渡す（本体のテストが使う）。
+/// [`super::notify_timeout`] へ最初の席の知らせとして渡す（`areka-session` のテストが使う）。
 #[cfg(feature = "test-support")]
 pub fn notify_timeout(world: &World, notice: Option<areka_talk::TalkId>) {
     super::notify_timeout(world, areka_placement::seat::GhostSeatId::FIRST, notice)

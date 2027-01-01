@@ -58,3 +58,7 @@ fn attach_session_end(
 #[cfg(test)]
 #[path = "session_end_body_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "session_end_body_flow_tests.rs"]
+mod flow_tests;

@@ -5,8 +5,8 @@
 //!   「解かれるまで固まる」台本の置き場 [`hold_support`]（`spine_hold_support.rs`）。
 //!
 //! 背骨の足場（`SpineHarness`・`make_world_with_gpu` ほか＝⑶）とそれを使う spine の
-//! テストは本体の部品も使うので、本体の `runtime_tests/spine.rs` に置く。
-//! このモジュールは `#[cfg(any(test, feature = "test-support"))]` で立ち、本体のテストは `test-support` で使う。
+//! テストは上の層の部品も使うので、`areka-session` の `spine_harness_test_support.rs` と `spine_tests/` に置く。
+//! このモジュールは `#[cfg(any(test, feature = "test-support"))]` で立ち、上の層のテストは `test-support` で使う。
 //!
 //! **「sleep 不使用」の射程**: spine で言う sleep 不使用とは
 //! **時刻を進めるために sleep しない**ことであり（時刻前進は注入 Tick のみ＝決定論の源）、
@@ -34,7 +34,7 @@ use self::hold_support::{HoldAt, HoldGate};
 // ===========================================================================
 // 進行状態の記録（第 2 系統）の型と本体
 //
-// 台本の SHIORI（下）が書き込み、本体の適合一周走行（`runtime_tests/spine_conformance_support.rs`）が
+// 台本の SHIORI（下）が書き込み、`areka-session` の適合一周走行（`spine_tests/spine_conformance_support.rs`）が
 // 読む。定義は 1 つで、⑵ と同じ所に置く。
 // ===========================================================================
 
@@ -349,7 +349,7 @@ pub mod hold_support;
 #[path = "spine_wait_tests.rs"]
 mod wait_tests;
 
-// 本体のテスト（`crates/areka/src/runtime_tests/`）が使う私有の欄へそのまま渡す口（`test-support` のときだけ・
+// `areka-session` のテストが使う私有の欄へそのまま渡す口（`test-support` のときだけ・
 // 本番の可視性は変えない）。
 #[cfg(feature = "test-support")]
 pub mod test_support {

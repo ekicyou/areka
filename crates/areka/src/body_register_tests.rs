@@ -17,14 +17,13 @@ use areka_session::ghost_session::register_systems;
 use bevy_ecs::prelude::Entity;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use wintf::AppExit;
 use wintf::ecs::pointer::OnPointerReleased;
 use wintf::ecs::window::{KeyDown, OnFilesDropped, OnKeyDown};
 
 use crate::body_register::register_body;
 use crate::menu::{self, Frame, MenuWiring, PendingSeatMenu};
-use crate::session_tests::events_named;
 use crate::{file_drop, menu::shortcut};
 
 type Ends = (Receiver<KanadeMsg>, Sender<KanadeNotice>);

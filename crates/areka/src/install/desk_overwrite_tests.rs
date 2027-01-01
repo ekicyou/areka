@@ -23,7 +23,7 @@ use std::sync::mpsc::{self, Receiver};
 use areka_actor::{ActorHandle, reply_channel, spawn_actor};
 use areka_kanade::ChangeOrigin;
 use areka_nar::NarArchive;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::{CapturedEvent, capture, events_named, position_of, warn_or_worse};
 use sample_ghost_kit::{NarBuilder, install_txt};
 use temp_path_kit::TempPath;
 use wintf::ecs::Input;
@@ -31,12 +31,12 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::InstallDesk;
 use super::overwrite::take;
+use crate::file_tree_test_support::hold;
 use crate::install::procedure::procedure_test_support::order_of;
 use crate::install::procedure::{InstallPorts, Overwritten};
 use crate::install::worker::{DeskPorts, OverwriteAnswer};
 use crate::install::{SubmitVerdict, submit};
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::{events_named, hold, position_of, reservation, warn_or_worse};
 use crate::update::update_test_support::refs_of;
 use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_interface::switch_in_flight::{SwitchInFlight, SwitchStage};
@@ -47,6 +47,7 @@ use areka_session::ghost_switch::{
     GhostSpec, LastInstalledGhost, SwitchRequest, SwitchVerdict, request_ghost_switch,
 };
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use areka_session::session_end::test_support::reservation;
 
 /// 書庫が置くファイル（宛先のゴーストのフォルダからの相対）と中身。
 const MARKER: &str = "ghost/master/overwritten.txt";

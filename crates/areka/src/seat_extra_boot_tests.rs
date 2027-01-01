@@ -10,11 +10,10 @@ use areka_session::ghost_seats_test_support::first_seat;
 use areka_session::ghost_session::GhostSeatOrigin;
 use areka_session::ghost_session::ghost_seats::{seat_origin, seat_running};
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::boot_restored;
-use crate::session_tests::events_named;
 
 fn booted(rig: &SwitchRig, folder: &str) -> bool {
     rig.calls(folder).last().is_some_and(|calls| {

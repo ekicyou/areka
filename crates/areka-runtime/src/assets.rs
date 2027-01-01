@@ -186,7 +186,7 @@ pub struct BootAssets {
 /// （シェルの側は [`build_shell_assets`]、バルーンの側は [`build_balloon_assets`]）。
 ///
 /// 組立経路は `resolve_with_shell`（shell dir・名前なしは既定の解決）→ シェル読み込みの権威
-/// `load_shell_target` を **1 回**（フォルダの一覧・`surfaces.txt` の読取と解析・面の画像の決定・bake をすべて権威が行う）→
+/// `load_shell_target` を **1 回**（フォルダの一覧・`surfaces.txt` と分けたファイルの読取と解析・面の画像の決定・bake をすべて権威が行う）→
 /// scope ごとに `ShellTarget::take_world`（`EmoWorld` は非 Clone・装着で move 消費ゆえ scope 数だけ
 /// 受け取る。`AtlasTable` は安価 Clone）。
 /// balloon は scope ごとに 系列解決（`resolve_balloon_faces`）→ 構築
@@ -216,7 +216,7 @@ pub struct BootAssets {
 /// - WIC デコーダ生成失敗 → [`BootWiringError::Decoder`]。
 /// - シェルのフォルダの一覧失敗／`surfaces.txt` が在るのに読めない／`descript.txt` 読取失敗
 ///   → [`BootWiringError::ShellRead`]（`ShellLoadError` からの写し替え）。
-/// - シェルに面が 1 つも無い（`surfaces.txt` が無いか面を定義せず、面の画像も無い）
+/// - シェルに面が 1 つも無い（`surfaces.txt` も分けたファイルも面を定義せず、面の画像も無い）
 ///   → [`BootWiringError::ShellEmpty`]。
 /// - バルーン系列解決／target 構築失敗（走査失敗・面 0 不在・bake 脱落）
 ///   → [`BootWiringError::Balloon`]（`#[from] BalloonLoadError`・真因ログは権威側が既に出す）。
@@ -828,3 +828,15 @@ mod compose_tests;
 #[cfg(test)]
 #[path = "assets_composite_tests.rs"]
 pub(crate) mod composite_tests;
+
+#[cfg(test)]
+#[path = "assets_measure_bake_log_tests.rs"]
+mod measure_bake_log_tests;
+
+#[cfg(test)]
+#[path = "assets_measure_bake_count_tests.rs"]
+mod measure_bake_count_tests;
+
+#[cfg(test)]
+#[path = "assets_measure_template_tests.rs"]
+mod measure_template_tests;

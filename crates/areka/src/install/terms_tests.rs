@@ -226,3 +226,23 @@ fn terms_directly_under_a_nested_source_are_listed_but_not_its_parent() {
         "取り出し元の直下だけ・途中のフォルダは見ない"
     );
 }
+
+/// 書庫の値でない物からも、同じ優先順と読み方で引ける。
+#[test]
+fn terms_can_be_found_through_any_lookup() {
+    const FILES: [(&str, &[u8]); 2] = [
+        ("terms.md", b"md"),
+        ("terms.txt", b"charset,UTF-8\r\ntop terms\r\n"),
+    ];
+    let lookup = |files: &'static [(&'static str, &'static [u8])]| {
+        find_terms_in(|name| {
+            files
+                .iter()
+                .find(|(file, _)| *file == name)
+                .map(|(_, bytes)| *bytes)
+        })
+    };
+    assert_eq!(lookup(&FILES), body("terms.txt", "top terms"));
+    assert_eq!(lookup(&FILES[..1]), body("terms.md", "md"));
+    assert_eq!(lookup(&[]), None);
+}
