@@ -24,14 +24,16 @@
 //! 1 スパンのグリフ範囲が折返し境界を跨ぐ場合、跨いだ行ごとに 1 つの [`LineChoiceSegment`] を
 //! 出す（`\q` は emo2 正典上は自動折返ししないが、構造的に正しく扱う）。
 
-use areka_parsers::balloon::{BalloonCursor, BalloonModel, CursorColor};
+use areka_parsers::balloon::{BalloonCursor, BalloonModel};
 
+use crate::anchor_look::{AnchorState, AnchorStyle, VisitedAnchors, color_or, is_unwritten};
 use crate::canvas::{ChoiceLineContent, ChoiceRowSegment, ContentCanvas, ResidentContent};
 use crate::color::{
     ChoicePaint, CursorText, MarkerDef, MarkerFont, MarkerMethod, MarkerShape,
-    REASON_METHOD_NEEDS_BACKGROUND, Rgb,
+    REASON_METHOD_NEEDS_BACKGROUND, Rgb, complement,
 };
 use crate::layout::{GlyphMetrics, LineRect, PositionedLine};
+use crate::look::GlyphStyles;
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::{ChoiceSpan, SpanKind};
 use crate::writing::WritingMode;
@@ -481,22 +483,41 @@ pub fn glyph_cells(
 
 /// 選択肢の列と 1:1 の、印を描く結果（純粋）。
 ///
-/// `hover` の範囲は種類を問わず選択中の定義の値、ほかの選択肢は非選択中の定義の値に、それぞれの
-/// 上書きを重ねる。乗っていないアンカーは空。
+/// 選択肢は、`hover` なら選択中、ほかは非選択中の定義の値に、選択肢の上書きを重ねる。アンカーは
+/// `hover` なら選択中、飛び先が `visited` に在れば訪問済み、ほかは非選択中で、アンカーの上書きを重ねる。
+/// `looks` は `spans` と同じ場所の字の見た目（アンカーの字の元の色を引く）。
 pub fn choice_paints(
     spans: &[ChoiceSpan],
     hover: Option<usize>,
     style: &ResolvedChoiceStyle,
+    anchor: &AnchorStyle,
+    visited: &VisitedAnchors,
+    looks: &GlyphStyles<'_>,
 ) -> Vec<ChoicePaint> {
     spans
         .iter()
         .map(|span| {
-            if hover == Some(span.ordinal) {
-                style.selected.paint(&span.marker.selected)
-            } else if span.kind == SpanKind::Choice {
-                style.not_selected.paint(&span.marker.not_selected)
-            } else {
-                ChoicePaint::default()
+            let hovered = hover == Some(span.ordinal);
+            match span.kind {
+                SpanKind::Choice if hovered => style.selected.paint(&span.marker.choice.selected),
+                SpanKind::Choice => style.not_selected.paint(&span.marker.choice.not_selected),
+                SpanKind::Anchor => {
+                    let state = if hovered {
+                        AnchorState::Selected
+                    } else if visited.contains(&span.id, &span.references) {
+                        AnchorState::Visited
+                    } else {
+                        AnchorState::NotSelected
+                    };
+                    let mut originals = Vec::new();
+                    for ordinal in span.glyph_range.clone() {
+                        let color = looks.look_of(ordinal).color;
+                        if !originals.contains(&color) {
+                            originals.push(color);
+                        }
+                    }
+                    anchor.paint(state, &span.marker.anchor, &originals)
+                }
             }
         })
         .collect()
@@ -617,18 +638,17 @@ impl ResolvedChoiceStyle {
     ///   ほかは `font_color` の同じ成分。色の無い文字は元の色のまま。
     ///
     /// 記録は出さない（解き直し 1 回で 2 度呼ばれ、置き場の名前も知らない）。元の値は
-    /// [`cursor_fallbacks`] が取り出し、登録の側が警告する。
+    /// [`marker_fallbacks`] が取り出し、登録の側が警告する。
     pub fn resolve(
         selected: &BalloonCursor,
         not_selected: &BalloonCursor,
         font_color: Rgb,
     ) -> ResolvedChoiceStyle {
         let selected = if cursor_all_unspecified(selected) {
-            let (r, g, b) = font_color;
             MarkerDef {
                 shape: MarkerShape::Square,
                 brush: font_color,
-                font: MarkerFont::OnFill((255 - r, 255 - g, 255 - b)),
+                font: MarkerFont::OnFill(complement(font_color)),
                 pen: font_color,
                 method: MarkerMethod::Plain,
             }
@@ -672,7 +692,7 @@ fn marker_def(
             .and_then(|s| MarkerShape::parse(&s))
             .unwrap_or(shape),
         brush: color_or(cursor.brush_color(), brush),
-        font: if color_unspecified(cursor.font_color()) {
+        font: if is_unwritten(cursor.font_color()) {
             MarkerFont::Original
         } else {
             MarkerFont::Fixed(color_or(cursor.font_color(), font_color))
@@ -684,15 +704,6 @@ fn marker_def(
     }
 }
 
-/// 書かれた成分を採り、欠けた成分を `base` の同じ成分で埋める。
-fn color_or(c: CursorColor, base: Rgb) -> Rgb {
-    (
-        c.r().unwrap_or(base.0),
-        c.g().unwrap_or(base.1),
-        c.b().unwrap_or(base.2),
-    )
-}
-
 /// cursor.\* 全キー未指定（style/blendmethod/brush・pen・font 各色成分がすべて `None`）を判定する。
 ///
 /// 全キー未指定＝「未指定バルーン」（`ResolvedChoiceStyle::resolve` が反転の印にする）。
@@ -700,14 +711,9 @@ fn color_or(c: CursorColor, base: Rgb) -> Rgb {
 fn cursor_all_unspecified(cursor: &BalloonCursor) -> bool {
     cursor.style().is_none()
         && cursor.blendmethod().is_none()
-        && color_unspecified(cursor.brush_color())
-        && color_unspecified(cursor.pen_color())
-        && color_unspecified(cursor.font_color())
-}
-
-/// `CursorColor` の r/g/b 全成分が `None`（未指定）かを判定する。
-fn color_unspecified(c: CursorColor) -> bool {
-    c.r().is_none() && c.g().is_none() && c.b().is_none()
+        && is_unwritten(cursor.brush_color())
+        && is_unwritten(cursor.pen_color())
+        && is_unwritten(cursor.font_color())
 }
 
 /// 定義の形状が 4 つの語のどれでもない（定義の値は大小を問わないので、`\f` の側の理由とは分ける）。
@@ -720,42 +726,48 @@ pub(crate) const REASON_UNKNOWN_DEFINED_METHOD: &str = "未知の描画方法";
 /// [`ResolvedChoiceStyle::resolve`] は縮退しても記録を出さない。登録の側が本値を置き場ごとに
 /// 覚え、値が決まったとき（新しく在り、前と違うとき）に警告を 1 件出す。
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct CursorFallback {
+pub(crate) struct MarkerFallback {
     pub(crate) key: &'static str,
     pub(crate) value: String,
     pub(crate) reason: &'static str,
 }
 
-/// 知らない形状（選択中と非選択中）と、縮退するか知らない描画方法を、元の値つきで返す（純粋）。
+/// 選択肢とアンカーの知らない形状と、縮退するか知らない描画方法を、元の値つきで返す（純粋）。
 ///
 /// 値の読み方は [`marker_def`] と同じ（小文字に直して引く）。
-pub(crate) fn cursor_fallbacks(model: &BalloonModel) -> Vec<CursorFallback> {
-    let shape = |key, cursor: &BalloonCursor| {
-        let value = cursor.style()?;
+pub(crate) fn marker_fallbacks(model: &BalloonModel) -> Vec<MarkerFallback> {
+    let shape = |key, marker: &BalloonCursor| {
+        let value = marker.style()?;
         MarkerShape::parse(&value.to_ascii_lowercase())
             .is_none()
-            .then(|| CursorFallback {
+            .then(|| MarkerFallback {
                 key,
                 value: value.to_string(),
                 reason: REASON_UNKNOWN_DEFINED_SHAPE,
             })
     };
-    let method = model.cursor().blendmethod().and_then(|value| {
+    let method = |key, marker: &BalloonCursor| {
+        let value = marker.blendmethod()?;
         let reason = match MarkerMethod::parse(&value.to_ascii_lowercase()) {
             None => REASON_UNKNOWN_DEFINED_METHOD,
             Some(MarkerMethod::Fallback) => REASON_METHOD_NEEDS_BACKGROUND,
             Some(_) => return None,
         };
-        Some(CursorFallback {
-            key: "cursor.blendmethod",
+        Some(MarkerFallback {
+            key,
             value: value.to_string(),
             reason,
         })
-    });
+    };
+    let anchor = model.anchor();
     [
         shape("cursor.style", model.cursor()),
         shape("cursor.notselect.style", model.cursor_notselect()),
-        method,
+        method("cursor.blendmethod", model.cursor()),
+        shape("anchor.style", &anchor.selected),
+        shape("anchor.notselect.style", &anchor.not_selected),
+        shape("anchor.visited.style", &anchor.visited),
+        method("anchor.blendmethod", &anchor.selected),
     ]
     .into_iter()
     .flatten()

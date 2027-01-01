@@ -1,0 +1,220 @@
+# 的のビルドの確かめ: nicxlive の 2 クレートが、2 つの MSVC の的（動的・静的な CRT）と Linux で通ることを見る。
+# ARM64 は、配布物と同じく x64 の機械から作る形と、ARM64 の機械で作ってテストまで走らせる形の両方で見る。
+# きっかけは 2 クレートに関わるファイルを変える PR と、手での起動。何も公開せず、秘密の値も使わない。
+name: nicxlive-targets
+
+on:
+  pull_request:
+    paths:
+      - 'crates/nicxlive-sys/**'
+      - 'crates/nicxlive/**'
+      - '.github/workflows/nicxlive-targets.yml'
+      - 'vendors/puppet_models/**'
+      - 'tools/puppet-model-fetch.ps1'
+      - 'tools/nicxlive-vendor.ps1'
+      - 'tools/nicxlive-bindings.ps1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nicxlive-targets-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # release.yml と同じ版にする
+  RUST_TOOLCHAIN: 1.99.0
+
+jobs:
+  msvc:
+    name: ${{ matrix.job }} (${{ matrix.target }}, ${{ matrix.crt }} CRT)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { job: x64-md, runner: windows-2025, target: x86_64-pc-windows-msvc, crt: dynamic, runnable: true }
+          - { job: x64-mt, runner: windows-2025, target: x86_64-pc-windows-msvc, crt: static, runnable: true }
+          - { job: arm64-md, runner: windows-2025, target: aarch64-pc-windows-msvc, crt: dynamic, runnable: false }
+          - { job: arm64-mt, runner: windows-2025, target: aarch64-pc-windows-msvc, crt: static, runnable: false }
+          - { job: arm64-run-md, runner: windows-11-arm, target: aarch64-pc-windows-msvc, crt: dynamic, runnable: true }
+          - { job: arm64-run-mt, runner: windows-11-arm, target: aarch64-pc-windows-msvc, crt: static, runnable: true }
+    env:
+      TARGET: ${{ matrix.target }}
+      RUSTFLAGS: ${{ matrix.crt == 'static' && '-C target-feature=+crt-static' || '' }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: 取り出し
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: モデルの控え
+        if: matrix.runnable
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/puppet-models
+          key: puppet-models-${{ hashFiles('vendors/puppet_models/models.tsv') }}
+
+      - name: モデルの取り寄せ
+        if: matrix.runnable
+        timeout-minutes: 10
+        run: pwsh -NoProfile -File tools/puppet-model-fetch.ps1
+
+      - name: Rust の固定
+        timeout-minutes: 10
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target $env:TARGET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default $env:RUST_TOOLCHAIN
+
+      - name: ビルド
+        run: cargo build --locked -p nicxlive-sys -p nicxlive --target $env:TARGET
+
+      - name: テスト
+        if: matrix.runnable
+        run: cargo test --locked -p nicxlive-sys -p nicxlive --target $env:TARGET
+
+      - name: テストの実行ファイルのリンク
+        if: ${{ !matrix.runnable }}
+        run: cargo test --locked -p nicxlive-sys -p nicxlive --target $env:TARGET --no-run
+
+      - name: AVX2 の指定が無いことの検査
+        if: matrix.job == 'arm64-md'
+        run: |
+          # ビルドの出力の置き場と名前は cargo の版で変わるので、build/ の下の全部のファイルから行で探す
+          $lines = @(Get-ChildItem "target/$env:TARGET/debug/build" -Recurse -File |
+            Select-String -Pattern '^nicxlive-sys: flags: ' | ForEach-Object Line)
+          if (-not $lines.Count) {
+            Write-Host 'no "nicxlive-sys: flags:" line in the build output'
+            exit 1
+          }
+          $lines | Write-Host
+          if ($lines -match 'arch:AVX2|mavx2') {
+            Write-Host 'the C++ flags ask for AVX2'
+            exit 1
+          }
+
+      - name: 取り込み表の検査
+        if: matrix.crt == 'static' && matrix.runner == 'windows-2025'
+        run: |
+          # 拒否表（$DLL_DENY_PREFIXES）は配布物の検査と同じ物を使う
+          . ./tools/package-common.ps1
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products '*' -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -Last 1
+          if (-not $dumpbin) {
+            Write-Host 'dumpbin.exe not found'
+            exit 1
+          }
+          $messages = cargo test --locked -p nicxlive-sys -p nicxlive --target $env:TARGET --no-run --message-format=json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exes = @($messages | ConvertFrom-Json | ForEach-Object { $_.executable } | Where-Object { $_ })
+          if (-not $exes.Count) {
+            Write-Host 'no test executable'
+            exit 1
+          }
+          $bad = $false
+          foreach ($exe in $exes) {
+            $text = & $dumpbin /nologo /dependents $exe
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $dlls = @($text | ForEach-Object { if ($_ -match '^\s+(\S+\.dll)\s*$') { $Matches[1] } })
+            $denied = @(Get-DeniedImports $dlls)
+            Write-Host "$(Split-Path -Leaf $exe): $($dlls -join ' ')"
+            if (-not $dlls.Count) {
+              Write-Host '  no DLL name in the dumpbin output'
+              $bad = $true
+            }
+            if ($denied.Count) {
+              Write-Host "  VC++ runtime DLL: $($denied -join ' ')"
+              $bad = $true
+            }
+          }
+          if ($bad) { exit 1 }
+
+  linux:
+    name: linux-x64 (x86_64-unknown-linux-gnu)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TARGET: x86_64-unknown-linux-gnu
+      # tools/nicxlive-bindings.ps1 が求める版。違えば、束縛の検査が赤になる
+      BINDGEN_VERSION: 0.73.2
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: 取り出し
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 取り寄せの道具の自己検査
+        run: pwsh -NoProfile -File tools/puppet-model-fetch.ps1 -SelfTest
+
+      - name: モデルの控え
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/puppet-models
+          key: puppet-models-${{ hashFiles('vendors/puppet_models/models.tsv') }}
+
+      - name: モデルの取り寄せ
+        timeout-minutes: 10
+        run: pwsh -NoProfile -File tools/puppet-model-fetch.ps1
+
+      - name: Rust の固定
+        timeout-minutes: 10
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --component rustfmt --target $env:TARGET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default $env:RUST_TOOLCHAIN
+
+      - name: 同梱の照合
+        run: ./tools/nicxlive-vendor.ps1 -Check
+
+      - name: shim のヘッダーが C で読めることの検査
+        run: gcc -x c -std=c11 -Wall -Wextra -Werror -fsyntax-only crates/nicxlive-sys/shim/nicx_shim.h
+
+      - name: ビルド
+        run: cargo build --locked -p nicxlive-sys -p nicxlive --target $env:TARGET
+
+      - name: ソースの木に何も書いていないことの検査
+        run: |
+          $changes = @(git status --porcelain)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($changes.Count) {
+            Write-Host 'the build changed the source tree:'
+            $changes | Write-Host
+            exit 1
+          }
+
+      - name: テスト
+        run: cargo test --locked -p nicxlive-sys -p nicxlive --target $env:TARGET
+
+      - name: bindgen の控え
+        id: bindgen
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/bindgen-cli
+          key: bindgen-cli-${{ env.BINDGEN_VERSION }}-ubuntu-24.04
+
+      - name: bindgen の用意
+        if: steps.bindgen.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        run: cargo install bindgen-cli --version $env:BINDGEN_VERSION --locked --root target/bindgen-cli
+
+      - name: 束縛の検査
+        env:
+          # ランナーに入っている clang-18 の libclang
+          LIBCLANG_PATH: /usr/lib/llvm-18/lib
+        run: |
+          $env:PATH = "$PWD/target/bindgen-cli/bin:$env:PATH"
+          pwsh -NoProfile -File tools/nicxlive-bindings.ps1 -Check
+
+      - name: docs.rs と同じ条件の文書
+        env:
+          DOCS_RS: 1
+        run: cargo doc --locked --no-deps -p nicxlive-sys -p nicxlive --target $env:TARGET

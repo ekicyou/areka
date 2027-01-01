@@ -1,14 +1,15 @@
 //! 選択肢のテストの共有の部品（`choice_*_tests.rs` が引く・写しを 1 つに）。
 
 use super::{LineChoiceSegment, ResolvedChoiceStyle, choice_paints};
+use crate::anchor_look::{AnchorStyle, VisitedAnchors};
 use crate::color::ChoicePaint;
 use crate::layout::test_support::model_rect;
 use crate::layout::{LineRect, PositionedGlyph, PositionedLine};
-use crate::look::StyleId;
+use crate::look::{GlyphStyles, StyleId, StyleTable, TextLook};
 use crate::region::TextRegion;
 use crate::state::{ChoiceSpan, SpanKind, TextItem};
 use crate::writing::WritingMode;
-use areka_parsers::balloon::{BalloonCursor, CursorColor};
+use areka_parsers::balloon::{BalloonAnchor, BalloonCursor, CursorColor};
 
 /// 帯の寄せ＝0（行ボックス丈 ＝ 帯の丈のフォント＝既定 ＭＳ ゴシックと同じ関係）。
 /// 帯は行矩形の block 近端に揃い、寄せを入れる前と完全一致する（非退行）。
@@ -103,7 +104,28 @@ pub(crate) fn hover_paints(
     style: ResolvedChoiceStyle,
 ) -> Vec<ChoicePaint> {
     let spans: Vec<_> = (0..count).map(|ordinal| span(ordinal, 0..0)).collect();
-    choice_paints(&spans, hover, &style)
+    plain_paints(&spans, hover, &style)
+}
+
+/// アンカーの指定も覚えた飛び先も字の飾りも無いときの、印を描く結果の列。
+pub(crate) fn plain_paints(
+    spans: &[ChoiceSpan],
+    hover: Option<usize>,
+    style: &ResolvedChoiceStyle,
+) -> Vec<ChoicePaint> {
+    let look = TextLook::ukadoc_default();
+    choice_paints(
+        spans,
+        hover,
+        style,
+        &AnchorStyle::resolve(&BalloonAnchor::default(), style.selected, look.color),
+        &VisitedAnchors::default(),
+        &GlyphStyles {
+            table: &StyleTable::default(),
+            ids: &[],
+            default: &look,
+        },
+    )
 }
 
 /// 「は い ⏎ い い え」の字の列と、「はい」「いいえ」の選択肢 2 つ。

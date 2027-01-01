@@ -16,12 +16,12 @@ use areka_sakura::talk_path::{self, SearchOrder, Unresolved};
 use areka_talk::{GhostPlace, TalkRunner};
 use bevy_ecs::world::World;
 
-use super::destination::{Destination, Store, Target};
 use super::os_port::{OsCall, OsPort, Verb};
 use crate::ghost_switch::{GhostSpec, resolve_switch_target};
 use crate::log_history::TARGET_ERROR;
 use areka_interface::boot_context::BootContext;
 use areka_placement::seat::GhostSeatId;
+use areka_runtime::link_destination::{Destination, Store, Target};
 use areka_runtime::script_impact::ImpactStamp;
 use areka_runtime::shell_balloon_resolve::{
     balloon_candidates, find_by_name_or_folder, shell_candidates_in,

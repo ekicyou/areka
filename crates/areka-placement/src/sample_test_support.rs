@@ -1,6 +1,7 @@
 //! 見本のゴーストの入口（配置のテストだけ・`sample-ghost-kit` はここからだけ引く）。
 //!
-//! 本体の側の同じ働きの入口は`crates/areka/src/sample_test_support.rs` と `crates/areka-runtime/src/sample_test_support.rs`（crate ごとに 1 つ）。
+//! ゴーストを起動するテストの取得は `sample_ghost_kit::emo2` が持つ。`areka-runtime` の同じ働きの入口は
+//! `crates/areka-runtime/src/sample_test_support.rs` にある。
 
 use std::path::PathBuf;
 use std::sync::LazyLock;

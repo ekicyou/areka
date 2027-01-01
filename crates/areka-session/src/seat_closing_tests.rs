@@ -288,3 +288,36 @@ fn seat_leaving_is_true_for_each_of_the_three_endings() {
         "(閉じた席, もう 1 つの席) が 何も無し・1 体・全体・アプリの終わり の順で違う"
     );
 }
+
+#[test]
+fn the_app_is_not_closing_before_anything_starts_even_with_one_seat_closing() {
+    let mut world = World::new();
+    assert!(!is_app_closing(&world));
+    let (a, _a_rx) = seat(&mut world, "a");
+    let (_b, _b_rx) = seat(&mut world, "b");
+
+    request_close(&mut world, a, 0);
+
+    assert!(!is_app_closing(&world), "1 体だけの終了は含めない");
+}
+
+#[test]
+fn the_app_is_closing_once_app_exit_is_requested() {
+    let mut world = World::new();
+
+    quit_app(&mut world, ExitOrigin::Escape);
+
+    assert!(is_app_closing(&world));
+}
+
+#[test]
+fn the_app_is_closing_while_close_all_is_in_progress() {
+    let mut world = World::new();
+    let (a, _a_rx) = seat(&mut world, "a");
+    let (_b, _b_rx) = seat(&mut world, "b");
+
+    request_close_all(&mut world, a, 0);
+
+    assert!(is_app_closing(&world));
+    assert!(!world.contains_resource::<FirstExit>());
+}

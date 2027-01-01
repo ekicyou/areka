@@ -70,7 +70,7 @@ impl ActorTextState {
         );
         from.reveal.move_to(keep, &mut self.reveal);
 
-        let written = from.decor.look_to_push(from.anchor_is_open()).into_owned();
+        let written = from.decor.look_to_push().into_owned();
         self.take_spans(from, keep, base);
         // 今の見た目で足された字は、こちらの場所の今の見た目で足し直す（箱の既定の見た目に従う）。
         let current = self.intern_current_look();
@@ -86,7 +86,8 @@ impl ActorTextState {
     }
 
     /// `keep` より後ろの範囲を、字 `keep` が `base` へ移る分だけずらして移す。分かれ目をまたぐ範囲は両方に残す。
-    /// 元の場所の今の印の上書きを持つ選択肢は、字の見た目と同じく、こちらの場所の今の上書きに替える。
+    /// 元の場所の今の印の上書きを持つ範囲は、字の見た目と同じく、こちらの場所の今の上書きに替える。上書きは種類ごとの
+    /// 欄だけを比べる（丸ごと比べると、足した後に書いたほかの種類の指定で、移る範囲の印が変わる）。
     fn take_spans(&mut self, from: &mut ActorTextState, keep: usize, base: usize) {
         let first = from.choices.partition_point(|s| s.glyph_range.start < keep);
         let open = from.anchor_open;
@@ -107,8 +108,14 @@ impl ActorTextState {
         for (i, mut span) in moved {
             span.glyph_range =
                 span.glyph_range.start - keep + base..span.glyph_range.end - keep + base;
-            if span.kind == SpanKind::Choice && span.marker == written {
-                span.marker = current;
+            match span.kind {
+                SpanKind::Choice if span.marker.choice == written.choice => {
+                    span.marker.choice = current.choice;
+                }
+                SpanKind::Anchor if span.marker.anchor == written.anchor => {
+                    span.marker.anchor = current.anchor;
+                }
+                SpanKind::Choice | SpanKind::Anchor => {}
             }
             let at = self.place_span(span, i < was_settled);
             if open == Some(i) {
@@ -123,7 +130,10 @@ impl ActorTextState {
         let before = self.choices.iter().position(|s| {
             s.glyph_range.end == span.glyph_range.start
                 && (s.kind, &s.id, &s.references) == (span.kind, &span.id, &span.references)
-                && (s.kind == SpanKind::Anchor || is_rest_of_choice(s, &span))
+                && match s.kind {
+                    SpanKind::Choice => is_rest_of_choice(s, &span),
+                    SpanKind::Anchor => s.marker.anchor == span.marker.anchor,
+                }
         });
         if let Some(i) = before {
             self.choices[i].glyph_range.end = span.glyph_range.end;

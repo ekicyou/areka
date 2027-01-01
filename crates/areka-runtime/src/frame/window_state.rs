@@ -239,7 +239,7 @@ fn state_text(on: bool) -> &'static str {
 #[path = "window_state_tests.rs"]
 mod tests;
 
-// areka-runtime のテストと本体のテストの両方が使う補助。
+// areka-runtime と上の層のテストが使う補助。
 #[cfg(any(test, feature = "test-support"))]
 #[path = "window_state_test_support.rs"]
 pub mod test_support;

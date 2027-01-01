@@ -14,7 +14,7 @@ use dola::time::testing::ms;
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::test_support::{
-    COARSE_WRAP_MESSAGE, CURSOR_FALLBACK_MESSAGE, FONT_HEIGHT_ZERO, IGNORED_ORIGIN_MESSAGE,
+    COARSE_WRAP_MESSAGE, FONT_HEIGHT_ZERO, IGNORED_ORIGIN_MESSAGE, MARKER_FALLBACK_MESSAGE,
     box_layout, box_name, capture_checked, cue, emote, fake_resolver, items_at, physical,
     spawn_reserved_slot, text,
 };
@@ -616,9 +616,9 @@ fn box_definition_warnings_name_the_brace_and_fire_once_per_box_name() {
     );
 }
 
-// ══ 箱の選択肢の飾りの警告は箱の名前ごとに 1 度 ══
+// ══ 箱の印の定義の警告は箱の名前ごとに 1 度 ══
 
-/// 知らない形状（選択中と非選択中）・下線の形でない縮退する描画方法を書いた箱 r。
+/// 選択肢とアンカーの知らない形状・描けない描画方法を書いた箱 r。
 const ROP_BOX_SHELL: &str = "\
 balloon.r
 {
@@ -626,6 +626,10 @@ size,100,50
 cursor.style,squre
 cursor.notselect.style,sqare
 cursor.blendmethod,mergepennot
+anchor.style,squre
+anchor.notselect.style,sqare
+anchor.visited.style,squar
+anchor.blendmethod,xor
 }
 surface0
 {
@@ -636,7 +640,7 @@ element1,balloon,r,0,0
 /// 箱の定義で、最初の登録に項目ごとに 1 件（`balloon` の欄は箱の名前）、
 /// 外して付け直しても 0 件、箱の束を差し替えた後の登録で 1 件。
 #[test]
-fn box_cursor_fallback_warns_once_per_box_name() {
+fn box_marker_fallback_warns_once_per_box_name() {
     let layout = box_layout(ROP_BOX_SHELL);
     let mut f = fixture();
     f.rt.set_box_layout(&mut f.world, layout.clone(), fake_resolver(), vec![]);
@@ -647,7 +651,7 @@ fn box_cursor_fallback_warns_once_per_box_name() {
     let ((), events) = capture(|| f.sync(Some(1.0)));
     let warns: Vec<&CapturedEvent> = events
         .iter()
-        .filter(|e| e.level == tracing::Level::WARN && e.message() == CURSOR_FALLBACK_MESSAGE)
+        .filter(|e| e.level == tracing::Level::WARN && e.message() == MARKER_FALLBACK_MESSAGE)
         .collect();
     let fields: Vec<_> = warns
         .iter()
@@ -659,6 +663,10 @@ fn box_cursor_fallback_warns_once_per_box_name() {
             ["r", "cursor.style", "squre"],
             ["r", "cursor.notselect.style", "sqare"],
             ["r", "cursor.blendmethod", "mergepennot"],
+            ["r", "anchor.style", "squre"],
+            ["r", "anchor.notselect.style", "sqare"],
+            ["r", "anchor.visited.style", "squar"],
+            ["r", "anchor.blendmethod", "xor"],
         ]
         .map(|it| it.map(Some)),
         "最初の登録で項目ごとに 1 件・名前の欄は箱の名前"
@@ -677,7 +685,7 @@ fn box_cursor_fallback_warns_once_per_box_name() {
         "外して付け直す・作り直すの登録し直しは起きている"
     );
     assert_eq!(
-        messages(&events, CURSOR_FALLBACK_MESSAGE),
+        messages(&events, MARKER_FALLBACK_MESSAGE),
         0,
         "外して付け直しても 0 件"
     );
@@ -687,8 +695,8 @@ fn box_cursor_fallback_warns_once_per_box_name() {
     f.rt.apply_cue(&text("0", "あ"));
     let ((), events) = capture(|| f.sync(Some(1.0)));
     assert_eq!(
-        messages(&events, CURSOR_FALLBACK_MESSAGE),
-        3,
+        messages(&events, MARKER_FALLBACK_MESSAGE),
+        7,
         "箱の束を差し替えた後の登録で項目ごとに 1 件"
     );
 }

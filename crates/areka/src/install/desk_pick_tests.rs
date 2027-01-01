@@ -16,7 +16,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named, levels_of, warn_or_worse};
 use tracing::Level;
 
 use super::*;
@@ -24,7 +24,6 @@ use crate::install::InstallOrigin;
 use crate::install::judge::{ScriptRequest, script_request};
 use crate::menu::{Frame, MenuContext, install_frame, wire_menu};
 use crate::seat_cues::test_support::put_fake_cues_for_test;
-use crate::session_tests::{events_named, levels_of, warn_or_worse};
 use areka_placement::seat::{GhostSeatIndex, GhostSeatNames};
 use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_runtime::spine::{SPIN_WAIT, join_thread_bounded};

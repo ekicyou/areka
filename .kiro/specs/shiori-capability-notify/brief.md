@@ -93,3 +93,11 @@ main `436b5074` で確かめた。
 - 起動の並びが 1 件増えるので、`dressup-change-events`・`ghost-communicate`・`os-state-events` と期待の並びを書いた同じテストを触る。後から入る側が、増えた後の値から数え直す。
 - 触るファイル: 設計のとおり。`crate-tangle-tests-home` が先に着地し、`crates/areka/src/{runtime_tests,session_tests}/` のテストは持ち主のクレートへ移る。`spine_boot_smoke_tests.rs`・`spine_conformance_script.rs`・`spine_test_support.rs` は移った先で直す。
 - 規模: 12 タスク。先に要るもの: 無し。優先度の区分: C。要件定義のモデル: 済み（実装から始める）。
+
+## 申し送り（`shiori-error-level-keep-value` より・2026-12-31）
+
+- 変わった事実: 状態が 204 を除く 200 番台で `Value` の在る応答は、`ErrorLevel` が付いていても値を使う（空の `Value` も在るとして扱う）。定義点は `crates/areka-shiori-client/src/client.rs` の `keeps_value`。
+- 変わった事実: ふつうの NOTIFY の応答も読み、`ErrorLevel` が在れば `shiori_reply_with_error_level` を 1 行記録する（同じ中身の 2 度目からは DEBUG）。成否は変えず、`ErrorLevel` では断られたとしない。
+- 見直しが要る所: `design.md` の「NOTIFY の応答は `client.rs` が読まずに捨てる」と「`notify_with_headers` が応答を読まずに捨てる」の 2 か所が古い。続く動きは変わらない。
+- 里々は、`capability` の知らせを受けてから `ErrorLevel` を返す。この spec の着地の後は、里々の辞書のエラーが WARN で記録に出る。里々での実機の確かめに使える。
+- 参照先: `completed/shiori-error-level-keep-value/` の `design.md` と `research.md` の 19 章。

@@ -17,13 +17,12 @@ use areka_session::ghost_seat_extra::boot_extra_seat;
 use areka_session::ghost_seats_test_support::first_seat;
 use areka_session::ghost_session::GhostSeatOrigin;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::log_shared_shell_users;
 use crate::sample_test_support::switch_rig;
-use crate::session_tests::events_named;
 
 fn wear(rig: &mut SwitchRig, seat: GhostSeatId, shell: &Path) {
     let memory = rig.root.dir().join("shell-memory");

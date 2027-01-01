@@ -2,7 +2,6 @@
 //! 偽の取得口だけを差し、ネットワークへ出ない。一時フォルダは `temp-path-kit`。
 //! 通信中の数はテストごとの `static` を渡し、プロセスの数（`PROCESS`）には触れない。
 
-use crate::session_tests::events_named;
 use std::fs::{self, File};
 use std::path::Path;
 use std::sync::Arc;
@@ -12,7 +11,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use areka_kanade::online::OnlineCounter;
 use areka_update::FetchError;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 use temp_path_kit::TempPath;
 use tracing::Level;
 

@@ -14,7 +14,7 @@ use std::{cell::RefCell, rc::Rc};
 use super::describe::describe;
 use super::readme_window;
 use super::runtime_guide::{add_guide, guide_wanted};
-use super::trigger::{ReadyMenu, Via, act, log_shown, record_result};
+use super::trigger::{MenuOrigin, ReadyMenu, Via, act, log_shown, record_result};
 use super::{MenuDesk, desk};
 use crate::reactor::ReactorDesk;
 
@@ -320,6 +320,7 @@ fn settle(world: &mut World, open: OpenMenu, outcome: Outcome) {
 }
 
 /// 逃げた記録を残し、案内を要るときだけ足して Win32 の道を起こす。入力の門は開いていること。
+/// リンクのメニューには案内を足さない。
 pub(crate) fn fall_back(world: &mut World, ready: ReadyMenu, reason: FallbackReason) {
     let (scope, origin) = (ready.request.scope, ready.request.origin_field());
     let mut desk = desk(world);
@@ -343,10 +344,14 @@ pub(crate) fn fall_back(world: &mut World, ready: ReadyMenu, reason: FallbackRea
     }
     let spawn = desk.spawn_win32;
     let ready = match &reason {
-        FallbackReason::Unavailable(r) if guide_wanted(&reason) => ReadyMenu {
-            plan: add_guide(ready.plan, r.clone()),
-            ..ready
-        },
+        FallbackReason::Unavailable(r)
+            if guide_wanted(&reason) && ready.request.origin != MenuOrigin::Link =>
+        {
+            ReadyMenu {
+                plan: add_guide(ready.plan, r.clone()),
+                ..ready
+            }
+        }
         _ => ready,
     };
     spawn(world, ready);

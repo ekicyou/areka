@@ -13,12 +13,11 @@ use bevy_ecs::world::World;
 
 use super::{reset_balloon_enabled, reset_balloon_item};
 use crate::menu::{ItemBody, MenuContext, MenuItem};
-use crate::session_tests::events_named;
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::source::{DescriptSource, GhostTitles};
 use areka_session::ghost_session::GhostSession;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 
 fn basis() -> DefaultPlacementBasis {
     DefaultPlacementBasis {

@@ -10,12 +10,11 @@ use std::sync::mpsc;
 use std::thread;
 
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{capture, events_named};
 
 use super::*;
 use crate::install::procedure::procedure_test_support::order_of;
 use crate::install::worker::OrderGuard;
-use crate::session_tests::events_named;
 use areka_actor::reply_channel;
 use areka_runtime::spine::join_thread_bounded;
 use areka_session::exit_wait::{begin_close, register_gate};

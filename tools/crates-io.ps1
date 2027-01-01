@@ -65,7 +65,7 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 # =============================================================================
 # 較正値（説明の一覧と対応。変更はここだけ）
 # =============================================================================
-$PUBLISH   = @('dola', 'wintf', 'wintf-winmsg-executor')
+$PUBLISH   = @('dola', 'wintf', 'wintf-winmsg-executor', 'nicxlive-sys', 'nicxlive')
 $MAX_CRATE = 10485760
 $INDEX_URL = 'https://index.crates.io/'
 $WORK_DIR  = 'target/crates-io'
@@ -187,6 +187,8 @@ $good = '{"packages":[
   {"name":"dola","version":"0.0.1","publish":null,"description":"d","license":"MIT","repository":"r"},
   {"name":"wintf","version":"0.0.1","publish":null,"description":"d","license":"MIT","repository":"r"},
   {"name":"wintf-winmsg-executor","version":"0.0.1","publish":null,"description":"d","license":"MIT OR Apache-2.0","repository":"r"},
+  {"name":"nicxlive-sys","version":"0.0.1","publish":null,"description":"d","license":"MIT","repository":"r"},
+  {"name":"nicxlive","version":"0.0.1","publish":null,"description":"d","license":"MIT","repository":"r"},
   {"name":"areka","version":"0.0.1","publish":[],"description":null,"license":null,"repository":null}]}'
 
 function Calibrate([string]$Judgment, [string]$Sample, [string[]]$Got, [bool]$ShouldPass, [string[]]$Mention = @()) {
@@ -203,6 +205,8 @@ Calibrate 'list' 'good sample' (Test-List $p $PUBLISH) $true
 Calibrate 'list' 'crate outside the list publishes' (Test-List (Pkgs ($good -replace '"publish":\[\]', '"publish":null')) $PUBLISH) $false 'areka'
 Calibrate 'list' 'crate outside the list names a registry' (Test-List (Pkgs ($good -replace '"publish":\[\]', '"publish":["crates-io"]')) $PUBLISH) $false 'areka'
 Calibrate 'list' 'wintf does not publish' (Test-List (Pkgs ($good -replace '("wintf","version":"0.0.1","publish"):null', '$1:[]')) $PUBLISH) $false 'wintf'
+Calibrate 'list' 'nicxlive-sys does not publish' (Test-List (Pkgs ($good -replace '("nicxlive-sys","version":"0.0.1","publish"):null', '$1:[]')) $PUBLISH) $false 'nicxlive-sys'
+Calibrate 'list' 'nicxlive does not publish' (Test-List (Pkgs ($good -replace '("nicxlive","version":"0.0.1","publish"):null', '$1:[]')) $PUBLISH) $false 'nicxlive'
 Calibrate 'fields' 'good sample' (Test-Fields $p $PUBLISH) $true
 Calibrate 'fields' 'empty description' (Test-Fields (Pkgs ($good -replace '("dola".*?"description"):"d"', '$1:""')) $PUBLISH) $false 'dola'
 Calibrate 'reason' 'line with a reason' (Test-Reason 'areka' "[package]`r`nname = `"areka`"`r`npublish = false # reason`r`n") $true

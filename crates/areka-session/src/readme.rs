@@ -15,6 +15,7 @@ use areka_parsers::package::{README_NAMES, is_markdown_name, readme_candidates};
 use areka_placement::seat::{
     GhostSeatId, GhostSeatMap, in_seat_map, put_in_seat_map, seat_ghost_name, take_from_seat_map,
 };
+use areka_runtime::link_destination;
 use areka_runtime::script_impact::ImpactStamp;
 use areka_talk::TalkRunner;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
@@ -24,7 +25,7 @@ use wintf::ecs::pointer::dispatch_pointer_events;
 
 /// 台本の受け口から届く開く系の要求（行き先と、そのトークの実行するゴースト）。
 pub struct ReadmeRequest {
-    pub(crate) dest: destination::Destination,
+    pub(crate) dest: link_destination::Destination,
     pub(crate) runner: TalkRunner,
     /// 開くときに残す影響の記録の材料（影響の低いタグは `None`）。
     pub impact: Option<ImpactStamp>,
@@ -255,8 +256,8 @@ pub fn open_from_world(world: &World, seat: GhostSeatId, tag: &str) {
     opener::submit(
         world,
         seat,
-        destination::Destination {
-            target: destination::Target::Path(written.clone()),
+        link_destination::Destination {
+            target: link_destination::Target::Path(written.clone()),
             written,
             tag: tag.to_owned(),
         },
@@ -265,12 +266,12 @@ pub fn open_from_world(world: &World, seat: GhostSeatId, tag: &str) {
 
 /// 説明書のリンクとして開いてよい行き先か（`http://`・`https://`・`mailto:`）。
 pub fn is_openable_link(url: &str) -> bool {
-    destination::classify_link(url).is_some()
+    link_destination::classify_link(url).is_some()
 }
 
 /// 説明書のリンクを開く処理へ渡す。開いてよい行き先でなければ記録だけ残す。
 pub fn open_link(world: &World, url: &str, runner: TalkRunner) {
-    let Some(target) = destination::classify_link(url) else {
+    let Some(target) = link_destination::classify_link(url) else {
         tracing::error!(
             target: crate::log_history::TARGET_ERROR,
             ghost = %runner.name,
@@ -282,7 +283,7 @@ pub fn open_link(world: &World, url: &str, runner: TalkRunner) {
     };
     opener::submit_for_talk(
         world,
-        destination::Destination {
+        link_destination::Destination {
             target,
             written: url.to_owned(),
             tag: LINK_TAG.to_owned(),
@@ -317,9 +318,6 @@ pub fn drain_readme_requests(world: &mut World) {
 }
 
 pub mod os_port;
-
-// 行き先の規則。台本の受け口と台本からの取り出しが同じ関数を呼ぶ。
-pub(crate) mod destination;
 
 mod opener;
 pub use opener::runner_of;

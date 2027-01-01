@@ -482,16 +482,7 @@ fn an_open_anchor_is_closed_and_takes_no_added_text() {
     };
     assert_eq!(anchor(&state), (1..3, "いう".to_owned()));
     let s = place(&state, &balloon("0"));
-    let underlined = |i: usize| {
-        s.styles()
-            .resolve(s.glyph_styles()[i], s.current_look())
-            .underline
-    };
-    assert_eq!(
-        [1, 2, 3, 4].map(underlined),
-        [true, true, false, false],
-        "足した字にアンカーの下線が付かない"
-    );
+    assert_eq!(s.glyph_styles(), [StyleId::DEFAULT; 5]);
     state.apply_cue(&cue("0", ms(2_000), CueCommand::AnchorEnd));
     assert_eq!(anchor(&state), (1..3, "いう".to_owned()));
 }

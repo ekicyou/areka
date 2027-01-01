@@ -27,18 +27,24 @@ use wintf::*;
 #[global_allocator]
 static ALLOC: alloc_count_kit::CountingAlloc = alloc_count_kit::CountingAlloc::new();
 
-/// 配置の crate は本体を使えないので、配置と本体のほかの部分をまたぐテストと判定器はここに置く。
+/// 本体のソースと書き込みの口が、決まりを守っているかを調べるテスト。
 #[cfg(test)]
-mod placement_tests;
-/// `areka-runtime` は本体を使えないので、本体の部品も使う runtime のテストはここに置く。
+mod body_rule_tests;
+/// 本体の系を登録した World で、切替・起動・読み直しを通すテスト。
 #[cfg(test)]
-mod runtime_tests;
+mod body_switch_tests;
+#[cfg(test)]
+mod crash_report_tests;
+#[cfg(test)]
+mod file_tree_test_support;
+#[cfg(test)]
+mod memory_test_support;
 /// 本体のテストへ emo2 検体を配る入口（crate ごとに 1 つ）。
 #[cfg(test)]
 mod sample_test_support;
-/// 集めた層は本体を使えないので、本体の部品も使う session のテストはここに置く。
+/// 確保を数える 3 組（`tools/test-all.ps1` が組の名前で選び、ほかと分けて走らせる）。
 #[cfg(test)]
-mod session_tests;
+mod talk_alloc_tests;
 
 #[allow(
     non_snake_case,
@@ -48,6 +54,8 @@ mod session_tests;
     clippy::too_many_arguments,
     clippy::type_complexity
 )]
+// 生成物には、ほかのクレートのテストだけが同じ値を使う定数も残る。使われない物の警告は通常のビルドが出す。
+#[cfg_attr(test, allow(dead_code))]
 mod bindings;
 
 /// 生の値から Win32 の取っ手を組む（この crate で取っ手を組み直すのはここだけ）。
@@ -668,3 +676,23 @@ mod main_winapp_log_tests;
 #[cfg(test)]
 #[path = "main_package_order_tests.rs"]
 mod main_package_order_tests;
+
+/// examples がシェルの読み込みを自前でやり直していないことの本文の確かめ。
+#[cfg(test)]
+#[path = "main_examples_shell_parse_tests.rs"]
+mod main_examples_shell_parse_tests;
+
+/// 重なりの設定の値を起動の結線へ運ぶ行の本文の確かめ。
+#[cfg(test)]
+#[path = "main_zorder_wiring_tests.rs"]
+mod main_zorder_wiring_tests;
+
+/// スコープごとの既定の着せ替えと既定の面が、シェルの資産に届くことのテスト。
+#[cfg(test)]
+#[path = "main_scope_bind_assets_tests.rs"]
+mod main_scope_bind_assets_tests;
+
+/// 据え付けた起動の文脈の指定どおりの結線が組まれることのテスト。
+#[cfg(test)]
+#[path = "main_module_policy_tests.rs"]
+mod main_module_policy_tests;

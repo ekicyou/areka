@@ -1,0 +1,27 @@
+{
+  "feature_name": "crate-tangle-tests-home",
+  "created_at": "2026-12-31T04:45:22Z",
+  "updated_at": "2026-12-31T23:53:48Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-31T23:19:47Z",
+      "full_test": { "passed_at": "2026-12-31T23:53:48Z", "commit": "2a7848b76bb50d2aa5c8e1fd7b48ba9cc9183712" }
+    }
+  },
+  "ready_for_implementation": true
+}

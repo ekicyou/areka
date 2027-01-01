@@ -359,7 +359,7 @@ mod tests;
 #[path = "status_report_stage_tests.rs"]
 mod stage_tests;
 
-// areka-runtime のテストと本体のテストの両方が使う補助。
+// areka-runtime と areka-session のテストの両方が使う補助。
 #[cfg(any(test, feature = "test-support"))]
 #[path = "status_report_test_support.rs"]
 pub mod test_support;

@@ -28,8 +28,8 @@ use super::tests::{ghost_archive, root_with_ghost};
 use super::*;
 use crate::install::procedure::procedure_test_support::order_of;
 use crate::install::submit;
-use crate::session_tests::reservation;
 use crate::update;
+use areka_session::session_end::test_support::reservation;
 
 /// 席と、偽の kanade の受信端と、運行の通知の送出端。
 struct Seat {

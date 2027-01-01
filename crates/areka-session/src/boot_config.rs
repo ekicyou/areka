@@ -186,12 +186,15 @@ pub fn resolve_boot_with(
         report::log_root_error(&err, ReportOccasion::Boot);
         AlertScene::RootMissing(err)
     })?;
-    // `--ghost` の指し先。一時の置き場は並びと状態の先頭に同じ順で足し、
+    // `--ghost` か `package_ghost` の指し先。一時の置き場は並びと状態の先頭に同じ順で足し、
     // 以後の目録はこの並びで読む。
-    let pointed = request
-        .ghost
-        .as_deref()
-        .map_or(Pointed::Miss, |v| point_ghost(v, &resolved.roots));
+    let pointed = match (request.ghost.as_deref(), request.package_ghost.as_deref()) {
+        (Some(value), _) => point_ghost(value, &resolved.roots),
+        (None, Some(folder)) if request.positional_ghost.is_none() && !request.random => {
+            point_package_ghost(folder, &resolved.roots)
+        }
+        _ => Pointed::Miss,
+    };
     if let Pointed::Path {
         temporary: Some(dir),
         ..
@@ -383,7 +386,7 @@ fn restore_dirs(
         .collect()
 }
 
-/// `--ghost` の値の指し先。
+/// `--ghost` か `package_ghost` の値の指し先。
 enum Pointed {
     /// 絶対パス。`temporary` は先頭に足す一時の置き場・None は一時の置き場なし。
     Path {
@@ -396,8 +399,26 @@ enum Pointed {
         dir: std::path::PathBuf,
         folder: String,
     },
-    /// 指せなかった・値が無い（warn は `point_ghost` が出す）。
+    /// 指せなかった・値が無い（warn は値を解く関数が出す）。
     Miss,
+}
+
+/// `package_ghost` の値を指し先へ解く（fs を読む）。フォルダ名だけで引き、`name` も絶対パスも当たらない。
+fn point_package_ghost(folder: &str, roots: &areka_ghost::BasewareRoots) -> Pointed {
+    match areka_ghost::catalog_roots::find_ghost(roots, folder) {
+        Some(hit) => Pointed::Name {
+            dir: hit.dir,
+            folder: hit.identity.folder,
+        },
+        None => {
+            tracing::warn!(
+                event = "package_ghost_not_found",
+                value = folder,
+                "入れたパッケージが指すフォルダ名のゴーストが置き場に見つからないので、いつもの選び方で起こします"
+            );
+            Pointed::Miss
+        }
+    }
 }
 
 /// `--ghost` の値を指し先へ解く（fs を読む）。絶対パスは `ghost\master\descript.txt` を持つかを見て、
@@ -783,6 +804,10 @@ mod roots_tests;
 #[cfg(test)]
 #[path = "boot_config_guard_tests.rs"]
 mod guard_tests;
+
+#[cfg(test)]
+#[path = "boot_config_package_ghost_tests.rs"]
+mod package_ghost_tests;
 
 #[cfg(test)]
 #[path = "boot_config_last_resort_tests.rs"]

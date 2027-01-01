@@ -1971,7 +1971,7 @@ note = """
 ログ: 出る（OS へ渡すたびに info 1 行〔event=open_external・取得したログでは status の種別〕、引数が無い・空で
 warn! 1 行〔open_external_rejected〕、OS が断ったときに error! 1 行〔open_external_failed の reason=os〕、
 ゴーストが居ないなどで送れないときに error! 1 行〔open_external_dropped〕）。
-根拠の場所: crates/areka-session/src/readme/destination.rs の classify（行き先の規則）と crates/areka-session/src/readme/opener.rs
+根拠の場所: crates/areka-runtime/src/link_destination.rs の classify（行き先の規則）と crates/areka-session/src/readme/opener.rs
 の execute（開く処理の 1 か所）。受け口は crates/areka-session/src/readme/readme_cue.rs で、正準台帳
 （consumer_ledger.rs）が ("open","browser") の 1 組を CommandConsumer::ReadmeSink で登記する。
 [運搬: 名前はキャリアに載って受け口まで運ばれ、正準台帳が名前＋第 1 引数で担当を決める]
@@ -2175,7 +2175,7 @@ ghost/master から探す）。表示行は常に無視する（ukadoc の「エ
 無い・空で warn! 1 行〔open_external_rejected〕、ファイルが無い・OS が断ったときに error! 1 行
 〔open_external_failed の reason=not_found／os〕、ゴーストが居ないなどで送れないときに error! 1 行
 〔open_external_dropped〕）。
-根拠の場所: crates/areka-session/src/readme/destination.rs の classify（行き先の規則）と crates/areka-session/src/readme/opener.rs
+根拠の場所: crates/areka-runtime/src/link_destination.rs の classify（行き先の規則）と crates/areka-session/src/readme/opener.rs
 の execute（開く処理の 1 か所）。受け口は crates/areka-session/src/readme/readme_cue.rs で、正準台帳
 （consumer_ledger.rs）が ("open","editor") の 1 組を CommandConsumer::ReadmeSink で登記する。
 [運搬: 名前はキャリアに載って受け口まで運ばれ、正準台帳が名前＋第 1 引数で担当を決める]
@@ -2219,7 +2219,7 @@ ghost・balloon・shell は、descript.txt の name かフォルダ名で名指�
 headline・plugin・知らない種類で warn! 1 行〔open_external_rejected〕、行き先が無い・名前に当たらない・目録を引く
 根が無い・OS が断ったときに error! 1 行〔open_external_failed の reason=not_found／no_match／no_baseware_root／os〕、
 ゴーストが居ないなどで送れないときに error! 1 行〔open_external_dropped〕）。
-根拠の場所: crates/areka-session/src/readme/destination.rs の classify（行き先の規則）と crates/areka-session/src/readme/opener.rs
+根拠の場所: crates/areka-runtime/src/link_destination.rs の classify（行き先の規則）と crates/areka-session/src/readme/opener.rs
 の execute と named_folder（開く処理の 1 か所）。受け口は crates/areka-session/src/readme/readme_cue.rs で、正準台帳
 （consumer_ledger.rs）が ("open","explorer") の 1 組を CommandConsumer::ReadmeSink で登記する。
 [運搬: 名前はキャリアに載って受け口まで運ばれ、正準台帳が名前＋第 1 引数で担当を決める]
@@ -2245,7 +2245,7 @@ note = """
 ログ: 出る（OS へ渡すたびに info 1 行〔event=open_external・取得したログでは status の種別〕、引数が無い・空で
 warn! 1 行〔open_external_rejected〕、ファイルが無い・OS が断ったときに error! 1 行〔open_external_failed の
 reason=not_found／os〕、ゴーストが居ないなどで送れないときに error! 1 行〔open_external_dropped〕）。
-根拠の場所: crates/areka-session/src/readme/destination.rs の classify（行き先の規則）と crates/areka-session/src/readme/opener.rs
+根拠の場所: crates/areka-runtime/src/link_destination.rs の classify（行き先の規則）と crates/areka-session/src/readme/opener.rs
 の execute（開く処理の 1 か所）、関連付けの確認は crates/areka-session/src/readme/os_port.rs。受け口は
 crates/areka-session/src/readme/readme_cue.rs で、正準台帳
 （consumer_ledger.rs）が ("open","file") の 1 組を CommandConsumer::ReadmeSink で登記する。
@@ -2348,7 +2348,7 @@ note = """
 ログ: 出る（OS へ渡すたびに info 1 行〔event=open_external・取得したログでは status の種別〕、引数が無い・空で
 warn! 1 行〔open_external_rejected〕、OS が断ったときに error! 1 行〔open_external_failed の reason=os〕、
 ゴーストが居ないなどで送れないときに error! 1 行〔open_external_dropped〕）。
-根拠の場所: crates/areka-session/src/readme/destination.rs の classify（行き先の規則）と crates/areka-session/src/readme/opener.rs
+根拠の場所: crates/areka-runtime/src/link_destination.rs の classify（行き先の規則）と crates/areka-session/src/readme/opener.rs
 の execute（開く処理の 1 か所）。受け口は crates/areka-session/src/readme/readme_cue.rs で、正準台帳
 （consumer_ledger.rs）が ("open","mailer") の 1 組を CommandConsumer::ReadmeSink で登記する。
 [運搬: 名前はキャリアに載って受け口まで運ばれ、正準台帳が名前＋第 1 引数で担当を決める]
@@ -4549,7 +4549,7 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchor.font.color_2c_8272_6307_5b9a_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4560,14 +4560,14 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.font.color.r_2c_6570_5024:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— アンカーの文字色の指定が失われ、アンカーはバルーン設定の色のまま出る。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの文字の色（AnchorMarkerOverride.font）を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。受ける形は \\f[anchorfontcolor,…] と同じ。選択中と非選択中の文字の色になり、バルーンの anchor.font.color.* の代わりにもなるので、それをもとに決まる線の色と訪問済みの文字の色も決め直す。状態ごとのキー（anchorfontcolor ほか）が在る状態では、書いた順に関わらずそちらの色を使う。効く範囲は areka の決めで、doc/anchor-compat.md の 2.4 に書いた。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: アンカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchorcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5banchorbrushcolor_2c_8272_6307_5b9a_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4578,15 +4578,15 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.brush.color.r_2c_6570_5024:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 選択中のアンカーの矩形の中の色の指定が失われる。2 つの綴りは同じ受け皿へ落ちるので扱いが分かれない。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの選択中側の塗りの色を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。選択中は、マウスが乗っているアンカーである。受ける形は \\f[color,…] と同じ 3 成分・#RGB／#RRGGBB・色名と、default・disable・default.anchor 系。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。2 つの綴りは同じ項目で、後に書いた方が勝つ。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: アンカーの見た目]
 [並べられた綴り: \\f[anchorbrushcolor,色指定]。正典に独立した id を持たない]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchorfontcolor_2c_8272_6307_5b9a_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4597,14 +4597,14 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.font.color.r_2c_6570_5024:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 選択中のアンカーの文字色の指定が失われる。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの選択中側の文字の色を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。選択中は、マウスが乗っているアンカーである。受ける形は \\f[color,…] と同じ（default.plain・default.cursor・default.cursornotselect・default.anchor 系を含む）。形状に関わらずアンカーの文字に使い、\\f[color,…] の色と \\f[anchor.font.color] より優先する。線の色は変えない。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: アンカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchormethod_2c_63cf_753b_65b9_6cd5_5d:1"]
-status = "absent"
+status = "degraded"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4613,14 +4613,14 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.blendmethod_2c_30b3_30de_30f3_30c9:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 選択中のアンカーの矩形の塗り方の指定が失われる。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差（11 個の描画方法は、背景と混ざらない塗りになる） — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの選択中側の描画方法を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。選択中は、マウスが乗っているアンカーである。SetROP2 の 16 個と none と default を小文字の完全一致で受ける。black・white・copypen・notcopypen・nop の 5 つは正典どおりに塗る。残りの 11 個は計算に背景の色が要るので再現せず、none と同じに塗る。形状が矩形を持たなければ見た目に使わない。
+ログ: 出る（縮退する名前は warn_marker_method_once が、読めない値は warn_once が、キーと値の組ごとに 1 台詞 1 度の warn を残す）。
 [群: アンカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchornotselectcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5banchornotselectbrushcolor_2c_8272_6307_5b9a_5:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4631,15 +4631,15 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.notselect.brush.color.r_2c_6570_5024:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 非選択のアンカーの矩形の中の色の指定が失われる。2 つの綴りは同じ受け皿へ落ちるので扱いが分かれない。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの非選択中側の塗りの色を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。非選択中は、マウスが乗っておらず、押したことも無い飛び先のアンカーである。受ける形は \\f[color,…] と同じ 3 成分・#RGB／#RRGGBB・色名と、default・disable・default.anchor 系。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。2 つの綴りは同じ項目で、後に書いた方が勝つ。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: アンカーの見た目]
 [並べられた綴り: \\f[anchornotselectbrushcolor,色指定]。正典に独立した id を持たない]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchornotselectfontcolor_2c_8272_6307_5b9a_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4650,28 +4650,28 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.notselect.font.color.r_2c_6570_5024:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 非選択のアンカーの文字色の指定が失われる。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの非選択中側の文字の色を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。非選択中は、マウスが乗っておらず、押したことも無い飛び先のアンカーである。受ける形は \\f[color,…] と同じ（default.plain・default.cursor・default.cursornotselect・default.anchor 系を含む）。形状に関わらずアンカーの文字に使い、\\f[color,…] の色と \\f[anchor.font.color] より優先する。線の色は変えない。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: アンカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchornotselectmethod_2c_63cf_753b_65b9_6cd5_5d:1"]
-status = "absent"
+status = "degraded"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 非選択のアンカーの矩形の塗り方の指定が失われる。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差（11 個の描画方法は、背景と混ざらない塗りになる） — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの非選択中側の描画方法を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。非選択中は、マウスが乗っておらず、押したことも無い飛び先のアンカーである。SetROP2 の 16 個と none と default を小文字の完全一致で受ける。black・white・copypen・notcopypen・nop の 5 つは正典どおりに塗る。残りの 11 個は計算に背景の色が要るので再現せず、none と同じに塗る。形状が矩形を持たなければ見た目に使わない。
+ログ: 出る（縮退する名前は warn_marker_method_once が、読めない値は warn_once が、キーと値の組ごとに 1 台詞 1 度の warn を残す）。
 [群: アンカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchornotselectpencolor_2c_8272_6307_5b9a_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4682,14 +4682,14 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.notselect.pen.color.r_2c_6570_5024:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 非選択のアンカーの枠線と下線の色の指定が失われる。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの非選択中側の線の色を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。非選択中は、マウスが乗っておらず、押したことも無い飛び先のアンカーである。受ける形は \\f[color,…] と同じ 3 成分・#RGB／#RRGGBB・色名と、default・disable・default.anchor 系。形状が矩形を持てば枠に、下線を持てば下線に使う。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: アンカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchornotselectstyle_2c_5f62_72b6_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4698,14 +4698,14 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.notselect.style_2c_5f62_72b6:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 非選択のアンカーの形（枠・下線・無し）の指定が失われる。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの非選択中側の形状を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。非選択中は、マウスが乗っておらず、押したことも無い飛び先のアンカーである。受ける語は square・underline・square+underline・none・default の小文字の完全一致。描くのは矩形（塗りと枠）と下線で、どちらの有無も形状が決める。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: アンカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchorpencolor_2c_8272_6307_5b9a_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4716,14 +4716,14 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.pen.color.r_2c_6570_5024:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 選択中のアンカーの枠線と下線の色の指定が失われる。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの選択中側の線の色を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。選択中は、マウスが乗っているアンカーである。受ける形は \\f[color,…] と同じ 3 成分・#RGB／#RRGGBB・色名と、default・disable・default.anchor 系。形状が矩形を持てば枠に、下線を持てば下線に使う。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: アンカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchorstyle_2c_5f62_72b6_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4732,14 +4732,14 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.style_2c_5f62_72b6:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 選択中のアンカーの形（枠・下線・無し）の指定が失われる。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの選択中側の形状を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。選択中は、マウスが乗っているアンカーである。受ける語は square・underline・square+underline・none・default の小文字の完全一致。描くのは矩形（塗りと枠）と下線で、どちらの有無も形状が決める。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: アンカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchorvisitedcolor_2c_8272_6307_5b9a_5d_3082_3057_304f_306f_5cf_5banchorvisitedbrushcolor_2c_8272_6307_5b9a_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4750,15 +4750,15 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.visited.brush.color.r_2c_6570_5024:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 訪問済みのアンカーの矩形の中の色の指定が失われる。2 つの綴りは同じ受け皿へ落ちるので扱いが分かれない。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの訪問済み側の塗りの色を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。訪問済みは、ゴーストが起きてから左ボタンで押したことのある飛び先（ID と引数が全部同じ）のアンカーで、マウスが乗っていないものである。受ける形は \\f[color,…] と同じ 3 成分・#RGB／#RRGGBB・色名と、default・disable・default.anchor 系。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。2 つの綴りは同じ項目で、後に書いた方が勝つ。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: アンカーの見た目]
 [並べられた綴り: \\f[anchorvisitedbrushcolor,色指定]。正典に独立した id を持たない]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchorvisitedfontcolor_2c_8272_6307_5b9a_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4769,28 +4769,28 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.visited.font.color.r_2c_6570_5024:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 訪問済みのアンカーの文字色の指定が失われる。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの訪問済み側の文字の色を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。訪問済みは、ゴーストが起きてから左ボタンで押したことのある飛び先（ID と引数が全部同じ）のアンカーで、マウスが乗っていないものである。受ける形は \\f[color,…] と同じ（default.plain・default.cursor・default.cursornotselect・default.anchor 系を含む）。形状に関わらずアンカーの文字に使い、\\f[color,…] の色と \\f[anchor.font.color] より優先する。線の色は変えない。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: アンカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchorvisitedmethod_2c_63cf_753b_65b9_6cd5_5d:1"]
-status = "absent"
+status = "degraded"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 訪問済みのアンカーの矩形の塗り方の指定が失われる。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差（11 個の描画方法は、背景と混ざらない塗りになる） — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの訪問済み側の描画方法を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。訪問済みは、ゴーストが起きてから左ボタンで押したことのある飛び先（ID と引数が全部同じ）のアンカーで、マウスが乗っていないものである。SetROP2 の 16 個と none と default を小文字の完全一致で受ける。black・white・copypen・notcopypen・nop の 5 つは正典どおりに塗る。残りの 11 個は計算に背景の色が要るので再現せず、none と同じに塗る。形状が矩形を持たなければ見た目に使わない。
+ログ: 出る（縮退する名前は warn_marker_method_once が、読めない値は warn_once が、キーと値の組ごとに 1 台詞 1 度の warn を残す）。
 [群: アンカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchorvisitedpencolor_2c_8272_6307_5b9a_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4801,14 +4801,14 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.visited.pen.color.r_2c_6570_5024:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 訪問済みのアンカーの枠線と下線の色の指定が失われる。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの訪問済み側の線の色を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。訪問済みは、ゴーストが起きてから左ボタンで押したことのある飛び先（ID と引数が全部同じ）のアンカーで、マウスが乗っていないものである。受ける形は \\f[color,…] と同じ 3 成分・#RGB／#RRGGBB・色名と、default・disable・default.anchor 系。形状が矩形を持てば枠に、下線を持てば下線に使う。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: アンカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
 [entry."ukadoc:list_sakura_script:_5cf_5banchorvisitedstyle_2c_5f62_72b6_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "anchor-style-canon"
 priority = "A10"
@@ -4817,8 +4817,8 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:anchor.visited.style_2c_5f62_72b6:1" },
 ]
 note = """
-壊れ方: 黙って壊れる（タグが消える）— 訪問済みのアンカーの形（枠・下線・無し）の指定が失われる。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が anchor_look.rs の MarkerOverrides::apply へ渡して、TextLook.marker のアンカーの訪問済み側の形状を動かす。アンカーを開くときに ChoiceSpan.marker へ写すので、後に開いたアンカーだけに効く。default は指定を消し、残る指定とバルーンの定義の値から決め直す。訪問済みは、ゴーストが起きてから左ボタンで押したことのある飛び先（ID と引数が全部同じ）のアンカーで、マウスが乗っていないものである。受ける語は square・underline・square+underline・none・default の小文字の完全一致。描くのは矩形（塗りと枠）と下線で、どちらの有無も形状が決める。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: アンカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
@@ -4850,8 +4850,8 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:font.color.r_2c_6570_5024:1" },
 ]
 note = """
-壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、apply_font_tag の color の腕が TextLook.color を動かす。描画は apply_font_ranges が差すブラシ（SetDrawingEffect）。受ける形は 10 進 3 成分・百分率 3 成分・#RGB／#RRGGBB・色名 147 語（SVG 1.1／CSS Color 3 の小文字の完全一致）・default・disable。10 進と百分率の混在と先頭の符号は受けない。
-ログ: 出ない（正常経路）。受けない形のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残す。default.anchor 系はアンカーの色定義がまだ無いので default と同じ色を当て、そのことをキーと値の組ごとに 1 台詞 1 度記録する。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、apply_font_tag の color の腕が TextLook.color を動かす。描画は apply_font_ranges が差すブラシ（SetDrawingEffect）。受ける形は 10 進 3 成分・百分率 3 成分・#RGB／#RRGGBB・色名 147 語（SVG 1.1／CSS Color 3 の小文字の完全一致）・default・disable・default.anchor 系。default.anchor・default.anchornotselect・default.anchorvisited は、バルーンの定義の選択中・非選択中・訪問済みのアンカーの文字の色になる（文字の色を決めない状態と、アンカーの指定が無いバルーンでは、普通の文字の既定の色）。10 進と百分率の混在と先頭の符号は受けない。
+ログ: 出ない（正常経路）。受けない形のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残す。
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
@@ -4868,7 +4868,7 @@ links = [
 ]
 note = """
 壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が color.rs の ChoiceMarkerOverride::apply へ渡して、TextLook.marker の選択中側の塗りの色を動かす。選択肢を足すときに ChoiceSpan.marker へ写すので、後に書いた選択肢だけに効く。default はバルーンの定義の値へ戻す。受ける形は \\f[color,…] と同じ 3 成分・#RGB／#RRGGBB・色名と、default・disable・default.anchor 系。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。2 つの綴りは同じ項目で、後に書いた方が勝つ。
-ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。default.anchor 系は普通の文字の既定の色で代え、そのこともキーと値の組ごとに 1 台詞 1 度の warn に残す。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: 選択肢マーカーの見た目]
 [並べられた綴り: \\f[cursorbrushcolor,色指定]。正典に独立した id を持たない]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
@@ -4887,7 +4887,7 @@ links = [
 ]
 note = """
 壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が color.rs の ChoiceMarkerOverride::apply へ渡して、TextLook.marker の選択中側の文字の色を動かす。選択肢を足すときに ChoiceSpan.marker へ写すので、後に書いた選択肢だけに効く。default はバルーンの定義の値へ戻す。受ける形は \\f[color,…] と同じ（default.plain・default.cursor・default.cursornotselect を含む）。形状に関わらず選択肢の文字に使い、\\f[color,…] の色より優先する。
-ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。default.anchor 系は普通の文字の既定の色で代え、そのこともキーと値の組ごとに 1 台詞 1 度の warn に残す。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: 選択肢マーカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
@@ -4921,7 +4921,7 @@ links = [
 ]
 note = """
 壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が color.rs の ChoiceMarkerOverride::apply へ渡して、TextLook.marker の非選択中側の塗りの色を動かす。選択肢を足すときに ChoiceSpan.marker へ写すので、後に書いた選択肢だけに効く。default はバルーンの定義の値へ戻す。受ける形は \\f[color,…] と同じ 3 成分・#RGB／#RRGGBB・色名と、default・disable・default.anchor 系。形状が矩形を持つときに、矩形の中を描画方法に従って塗る。2 つの綴りは同じ項目で、後に書いた方が勝つ。
-ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。default.anchor 系は普通の文字の既定の色で代え、そのこともキーと値の組ごとに 1 台詞 1 度の warn に残す。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: 選択肢マーカーの見た目]
 [並べられた綴り: \\f[cursornotselectbrushcolor,色指定]。正典に独立した id を持たない]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
@@ -4940,7 +4940,7 @@ links = [
 ]
 note = """
 壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が color.rs の ChoiceMarkerOverride::apply へ渡して、TextLook.marker の非選択中側の文字の色を動かす。選択肢を足すときに ChoiceSpan.marker へ写すので、後に書いた選択肢だけに効く。default はバルーンの定義の値へ戻す。受ける形は \\f[color,…] と同じ（default.plain・default.cursor・default.cursornotselect を含む）。形状に関わらず選択肢の文字に使い、\\f[color,…] の色より優先する。
-ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。default.anchor 系は普通の文字の既定の色で代え、そのこともキーと値の組ごとに 1 台詞 1 度の warn に残す。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: 選択肢マーカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
@@ -4972,7 +4972,7 @@ links = [
 ]
 note = """
 壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が color.rs の ChoiceMarkerOverride::apply へ渡して、TextLook.marker の非選択中側の線の色を動かす。選択肢を足すときに ChoiceSpan.marker へ写すので、後に書いた選択肢だけに効く。default はバルーンの定義の値へ戻す。受ける形は \\f[color,…] と同じ 3 成分・#RGB／#RRGGBB・色名と、default・disable・default.anchor 系。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。
-ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。default.anchor 系は普通の文字の既定の色で代え、そのこともキーと値の組ごとに 1 台詞 1 度の warn に残す。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: 選択肢マーカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
@@ -5006,7 +5006,7 @@ links = [
 ]
 note = """
 壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、look.rs の apply_font_tag が color.rs の ChoiceMarkerOverride::apply へ渡して、TextLook.marker の選択中側の線の色を動かす。選択肢を足すときに ChoiceSpan.marker へ写すので、後に書いた選択肢だけに効く。default はバルーンの定義の値へ戻す。受ける形は \\f[color,…] と同じ 3 成分・#RGB／#RRGGBB・色名と、default・disable・default.anchor 系。形状が矩形を持てば枠に、下線を持てば下線に使う。枠の太さと、塗りと同じ色の枠を描かないことは areka の決め（doc/compat-architecture.md の 8 章）。
-ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。default.anchor 系は普通の文字の既定の色で代え、そのこともキーと値の組ごとに 1 台詞 1 度の warn に残す。
+ログ: 出ない（正常経路）。受けない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
 [群: 選択肢マーカーの見た目]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
@@ -5292,7 +5292,7 @@ note = """
 ID・残りが空の file:/// で warn! 1 行〔open_external_rejected〕、ファイルが無い・OS が断ったときに error! 1 行
 〔open_external_failed の reason=not_found／os〕、ゴーストが居ないなどで送れないときに error! 1 行
 〔open_external_dropped〕）。
-根拠の場所: crates/areka-session/src/readme/destination.rs の classify_jump（行き先の規則）と crates/areka-session/src/readme/opener.rs
+根拠の場所: crates/areka-runtime/src/link_destination.rs の classify_jump（行き先の規則）と crates/areka-session/src/readme/opener.rs
 の execute（開く処理の 1 か所）。タグは汎用の運び手（JUMP_TAG_CARRIER）に載り、受け口は
 crates/areka-session/src/readme/readme_cue.rs で、正準台帳（consumer_ledger.rs）が運び手の名前の 1 組を
 CommandConsumer::ReadmeSink で登記する。

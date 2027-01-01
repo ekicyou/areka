@@ -61,7 +61,7 @@ use workspace_scan::{
 /// **行数は理由欄に書かない**——書けば当該ファイルへの
 /// 無関係な編集で表が陳腐化し、そのファイルを触らせる圧力になる。表が表すのは「上限を超えている」という事実だけで、超過の程度ではない。
 const OVER_LIMIT_ALLOWED: &[(&str, &str)] = &[(
-    "crates/areka-runtime/src/placement_tests/transition_judge_verdict_tests.rs",
+    "crates/areka-runtime/src/transition_judge_tests/transition_judge_verdict_tests.rs",
     "この見張りを置く前から超過している本番の隣の兄弟テストファイル。見張りは新しい超過だけを止め、既存のファイルの分割は受け持たない",
 )];
 

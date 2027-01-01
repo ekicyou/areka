@@ -1,4 +1,4 @@
-# 公開の段: その版の wintf・dola・wintf-winmsg-executor を、確かめてから crates.io へ出す（認証は Trusted Publishing だけ）。
+# 公開の段: その版の dola・wintf・wintf-winmsg-executor・nicxlive-sys・nicxlive を、確かめてから crates.io へ出す（認証は Trusted Publishing だけ）。
 # きっかけは 2 つだけ:
 #   - タグ v{版} の push: 同じタグの release.yml の回が緑で終わるのを待ってから出す（release.yml はこの段を呼ばない）
 #   - 手での起動（workflow_dispatch・入力 version）: やり直しの口。GitHub の Actions の画面の「Run workflow」から
@@ -30,7 +30,7 @@ jobs:
   publish:
     runs-on: windows-latest
     # 「release を待つ」の LIMIT_MINUTES（120 分）に、後の段のぶんを足した長さ
-    timeout-minutes: 150
+    timeout-minutes: 210
     defaults:
       run:
         shell: pwsh
@@ -135,7 +135,7 @@ jobs:
         run: rustup update stable --no-self-update
 
       - name: 公開前の確認
-        timeout-minutes: 30
+        timeout-minutes: 60
         run: pwsh -NoProfile -File tools/crates-io.ps1 -Verify -Version $env:VERSION
 
       - name: 残りの判定

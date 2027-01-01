@@ -10,9 +10,9 @@ use super::procedure_test_support::{
     Call, FakePorts, GHOST_URL, SHELL_URL, order, run, script_changed, script_none, spec,
 };
 use super::{Raised, run_order};
-use crate::session_tests::events_named;
 use crate::update::refs::TargetEnd;
 use crate::update::{SummaryKind, TargetKind, TargetSpec, UpdateReason};
+use log_capture_kit::events_named;
 
 fn s(v: &[&str]) -> Vec<String> {
     v.iter().map(|x| (*x).to_owned()).collect()
