@@ -115,7 +115,6 @@ impl LoadStage {
 /// 32 ビットの補助のプロセスに DLL を読ませる手を作る。呼ぶまでは、ファイルを読まず、何も起こさない。
 ///
 /// `dll` は `side_dir` からの相対パスで、書かれた名前のファイルだけを読む。
-#[cfg_attr(not(test), expect(dead_code, reason = "鎖の材料を作る側がまだ無い"))]
 pub(crate) fn helper_connector(
     helpers: &HelperSet,
     side_dir: &Path,

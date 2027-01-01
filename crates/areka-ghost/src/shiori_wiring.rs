@@ -91,6 +91,22 @@ pub(crate) fn decide_charset<'a>(
     }
 }
 
+/// ゴーストの descript の `shiori.` の 2 キーを、優先順の候補にする。
+pub(crate) fn shiori_candidates(shiori: &ShioriMount) -> [CharsetCandidate<'_>; 2] {
+    [
+        CharsetCandidate {
+            key: "shiori.forceencoding",
+            label: shiori.force_encoding.as_deref(),
+            forced: true,
+        },
+        CharsetCandidate {
+            key: "shiori.encoding",
+            label: shiori.encoding.as_deref(),
+            forced: false,
+        },
+    ]
+}
+
 /// descript の 2 キーから初期の文字コードを決め、交渉状態を組み立てる。
 ///
 /// 優先順は `shiori.forceencoding` ＞ `shiori.encoding` ＞ 既定（[`default_charset`]）。
@@ -105,21 +121,7 @@ pub(crate) fn initial_charset(shiori: &ShioriMount, default: DefaultEncoding) ->
         forced,
         source,
         rejected,
-    } = decide_charset(
-        &[
-            CharsetCandidate {
-                key: "shiori.forceencoding",
-                label: shiori.force_encoding.as_deref(),
-                forced: true,
-            },
-            CharsetCandidate {
-                key: "shiori.encoding",
-                label: shiori.encoding.as_deref(),
-                forced: false,
-            },
-        ],
-        default,
-    );
+    } = decide_charset(&shiori_candidates(shiori), default);
 
     for (key, label, reason) in rejected {
         tracing::warn!(
@@ -383,7 +385,7 @@ fn record_version(ghost: &str, verdict: VersionVerdict) -> ShioriVersion {
 ///
 /// `real_connect` は descript の `name` を受け取らないので、areka がゴーストを見分ける
 /// フォルダ名を使う。
-fn ghost_label(master_dir: &Path) -> String {
+pub(crate) fn ghost_label(master_dir: &Path) -> String {
     master_dir
         .parent()
         .and_then(Path::parent)

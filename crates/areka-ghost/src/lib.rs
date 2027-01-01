@@ -90,7 +90,10 @@ pub use makoto_link::{AlreadyAbandoned, KillSlot};
 pub use makoto_peer::{
     ExchangeFailure, KillPeer, LoadStage, MakotoConnector, MakotoLoadFailure, MakotoPeer,
 };
-pub use makoto_wiring::{LinkPlan, MakotoLimits, MakotoSide};
+pub use makoto_wiring::{
+    LinkPlan, MAKOTO_TEARDOWN_GRACE, MAKOTO_UNLOAD_LIMIT, MakotoLimits, MakotoSide, SideSource,
+    plan_side,
+};
 pub use outside_writes::OutsideWriteTicket;
 pub use runtime::{
     BootShell, GhostBootError, GhostBootOptions, GhostHandles, GhostParts, GhostRuntime,
