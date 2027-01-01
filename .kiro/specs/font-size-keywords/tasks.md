@@ -4,7 +4,7 @@
 > `/kiro-validate-design` は 2026-12-31 に `main` `69fb9a8e7` で済ませた（GO）。
 > `anchor-style-canon` と `crate-tangle-tests-home` の着地を待ち、`main` を取り込んで、設計の「着手の順」のとおり行番号・件数・テストの置き場を見直してから始める。
 
-- [ ] 1. 着手時の測り直し
+- [x] 1. 着手時の測り直し
   - 大きさの読みと計算を持つファイルの行数を測る。`rustfmt` の後に 1,000 行を超える見込みなら（目安は 994 行以上）、設計の案 B（表と読みを新しい兄弟ファイルへ移す形）に切り替える。`lib.rs` の一覧の重なりは待つ理由にしない。
   - 「効かない」の印を見ている本番のコードが、設計のとおり 2 か所のままかを検索で確かめる。
   - 先に着地した spec で変わった、書き直すテストの件数（T9・T10）と `strict_judges_tests.rs` の置き場を確かめる。
@@ -41,3 +41,8 @@
   - _Depends: 2_
   - _Dispatch: mechanical — 文面を設計が示している_
   - _Requirements: 5.1, 5.2, 5.3, 5.4_
+
+## Implementation Notes
+
+- タスク 1: 案 A で進める。行番号・件数・テストの置き場は `research.md` の最後の節が正しく、`design.md` の値は古い。
+- タスク 1: 表 `diagnostic-rows` を再生するテストは `crates/areka-session/src/log_history_strict_judges_tests.rs` に在る。T14 もここに置き、`cargo test -p areka-session` で確かめる。

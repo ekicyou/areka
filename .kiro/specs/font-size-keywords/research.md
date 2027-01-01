@@ -232,40 +232,60 @@
 - **議題 1（開発者が承認）**: `anchor-style-canon` と `crate-tangle-tests-home` の着地を待って実装する。同じテストのファイルを変えるか移すためである。
 - **議題 2（開発者が承認）**: 小さい字に下限を置かない。CSS は 9 デバイスピクセル未満を避けるよう勧めるが、数の指定には下限が無く、要件 3 とずれる。
 
-## 着手時の測り直し（2026-12-31・main fcbdb80a9）
+## 着手時の測り直し（2027-01-01・main c2eb114ce）
 
-**途中の値である。** `choice-marker-styling` は着地したが、着手の条件である `anchor-style-canon` と `crate-tangle-tests-home` はまだ着地していない。2 本の着地後に `main` を取り込み、この節の行数・件数・置き場・行番号をすべて測り直す。組み立てとテストは実行していない。
+着手の条件である `anchor-style-canon`（PR #944）と `crate-tangle-tests-home`（PR #942）は着地した。組み立てとテストは実行していない。
 
 ### 分かれ目
 
-- **行数**: `look.rs` は 986 行（`wc -l`）。994 行未満なので **案 A** を採る。+6〜+7 行で 992〜993 行になる見込み。設計の見込み（約 970 行）より多い。
-- **印を見ている本番のコード**: **2 か所**のまま。`look.rs:586`（`classify_font_tag`）と `state_decoration.rs:504`（`apply_font_args`）。
-- `git grep StylesheetKeyword -- crates` のほかの行は、定義（`look.rs:518`）、出す所（`look.rs:922`）、テスト（`look_font_tag_value_tests.rs:229`・`state_decoration_reset_tests.rs:648`）。
-- **T9 の今の件数**: **3**（直した後は 2）。
-- **T10 の `ARMS` の今の長さ**: **7**（直した後は 6）。設計の 6 は古い。選択肢の印の腕 `MarkerMethodFallback` が増えた。
-- **`diagnostic_rows_replay_as_the_document_says`**: `crates/areka/src/runtime_tests/strict_judges_tests.rs:233` にある。表 `diagnostic-rows` を回すのはこちらで、`cargo test -p areka` で走る。T14 もここへ足す。
-- `crates/areka-runtime/src/strict_judges_tests.rs` は同じ名前の別のファイルで、この表を読まない。
+- **行数**: `look.rs` は 960 行（`wc -l`）。994 行未満なので **案 A** を採る。+6〜+7 行で 966〜967 行になる見込み。
+- **印を見ている本番のコード**: **2 か所**。`look.rs:591`（`classify_font_tag`）と `state_decoration.rs:498`（`apply_font_args`）。
+- `git grep StylesheetKeyword -- crates` のほかの行は、定義（`look.rs:527`）、出す所（`look.rs:898`）、テスト（`look_font_tag_value_tests.rs:234`・`state_decoration_reset_tests.rs:717`）。
+- **T9 の今の件数**: **2**（直した後は 1。残るのは `outline` の 1 件）。
+- **T10 の `ARMS` の今の長さ**: **6**（直した後は 5）。
+- **表 `diagnostic-rows` を回すテスト**: `crates/areka-session/src/log_history_strict_judges_tests.rs:75` の `diagnostic_rows_replay_as_the_document_says`。`cargo test -p areka-session` で走る。
+- **T14 の置き場**: 同じファイル。52 行の支え `play(script)` が台本を strict で再生して記録の列を返すので、`assert_eq!(play(script), [])` と書ける（既存の「出ない台本」と同じ形）。`play` が返すのは strict の記録だけで、ほかの `warn` は含まない。警告 0 件は T12 が確かめる。
+- `crates/areka-runtime/src/strict_judges_tests.rs` は別のファイルで、この表を読まない。
+- **T13 のファイル**: `crates/areka/src/mcp/check_script_judge_tests.rs` に在る。
+- **実行するテスト**: 設計と tasks.md の一覧（`areka-emo-text`・`areka-runtime`・`areka`・`ukadoc-survey`・`log-capture-kit`）に `cargo test -p areka-session` を足す。
+
+### テストのファイルの行数
+
+上限は 1,000 行。どれも超えない見込みで、分割は要らない。例外の表にある 1 件は本 spec と関係しない。
+
+| ファイル | 今 | 設計のテストを足した後（見込み） |
+|---|---|---|
+| `look_font_tag_value_tests.rs` | 546 | 650 前後 |
+| `look_font_tag_tests.rs` | 608 | 620 前後 |
+| `state_decoration_reset_tests.rs` | 810 | 870 前後 |
+| `check_script_judge_tests.rs` | 627 | 635 前後 |
+| `log_history_strict_judges_tests.rs` | 179 | 200 前後 |
 
 ### 直す場所の今の行番号
 
 | ファイル | 今の場所 |
 |---|---|
-| `look.rs` | `Note::StylesheetKeyword` 515〜518、`FontClass::Ignored` の注記 572、`classify_font_tag` の腕 586、`STYLESHEET_SIZE_KEYWORDS` 611〜618、`apply_font_tag` の大きさの注記 741、`HeightSpec` 858〜876、`parse_height` 883（語の枝 889〜891）、`apply_height` 906（`Keyword` の腕 922） |
-| `state_decoration.rs` | `apply_font_args` の腕 504〜512 |
-| `look_font_tag_value_tests.rs` | `the_stylesheet_size_keywords_are_the_nine_css_words` 113、`a_height_value_that_cannot_be_read_leaves_the_size_alone` 209、`a_stylesheet_size_keyword_is_accepted_as_vocabulary_only` 224 |
-| `look_font_tag_tests.rs` | 注記 565、`classify_font_tag_tells_ignored_unknown_key_or_nothing` 568（`height,large` は 573） |
-| `state_decoration_reset_tests.rs` | 注記 295、T9 297（`x-large` は 302）、T10 638（`ARMS` 640、消す要素 647〜650）、T11・T12 は `attaching_re_resolves_a_relative_height_against_the_new_default`（187）の後 |
+| `look.rs` | `Note::StylesheetKeyword` 524〜527、`FontClass::Ignored` の注記 577、`classify_font_tag` の腕 591、`STYLESHEET_SIZE_KEYWORDS` 616〜623、`apply_font_tag` の大きさの注記 718、`HeightSpec` 834〜852、`parse_height` 859（語の枝 865〜867）、`apply_height` 882（`Keyword` の腕 898） |
+| `state_decoration.rs` | `apply_font_args` の腕 498〜506 |
+| `look_font_tag_value_tests.rs` | `the_stylesheet_size_keywords_are_the_nine_css_words` 118、`a_height_value_that_cannot_be_read_leaves_the_size_alone` 214、`a_stylesheet_size_keyword_is_accepted_as_vocabulary_only` 229 |
+| `look_font_tag_tests.rs` | 注記 553、`classify_font_tag_tells_ignored_unknown_key_or_nothing` 556（`height,large` は 561） |
+| `state_decoration_reset_tests.rs` | 注記 297、T9 299（`x-large` は 304）、T10 707（`ARMS` 709、消す要素 716〜719）、T11・T12 は `attaching_re_resolves_a_relative_height_against_the_new_default`（189）の後 |
 | `check_script_judge_tests.rs` | `row12_font_key_accepted_without_effect` 255〜260 |
 | `doc/compat-architecture.md` | 271 |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | `\f[height,数値]` の `note` の「ログ」の行 5069 |
 | `doc/ssp-mcp/areka-tools.md` | 表の 12 行目は 153 行 |
 
-案 B は採らないので、`lib.rs` は直さない（`PURE_SOURCES` の件数の期待値は今 135）。
+案 B は採らないので、`lib.rs` は直さない（`PURE_SOURCES` の件数の期待値は今 139）。
+
+### 着地した spec で変わった前提
+
+- テストの足場の値（既定 20・無効表示 14・今の大きさ 33）と、`attached_layers` の既定の大きさ 20 は、設計のとおり。T2〜T6・T11 の期待値は変えなくてよい。
+- 表 `diagnostic-rows` の行数は 22（5 章の 17 は古い）。`\f[height,large]` は今も 12 行目にある。
 
 ### 設計の一覧に無い言及（直していない）
 
-- `look.rs:603` の `REASON_BAD_HEIGHT` の注記に「スタイルシートの語」がある。読めない値の説明なので、変更後も誤りではない。
-- `look_font_tag_value_tests.rs` の 12 行目と 205 行目の注記に「スタイルシートの語」がある。変更後も意味は通る。
+- `look.rs:608` の `REASON_BAD_HEIGHT` の注記に「スタイルシートの語」がある。読めない値の説明なので、変更後も誤りではない。
+- `look_font_tag_value_tests.rs` の 12 行目と 210 行目の注記に「スタイルシートの語」がある。変更後も意味は通る。
 - `doc/ideas/easing-grammar-2026-12-12.md:109` は ukadoc の文を引いているだけで、今の動きは書いていない。
-- `doc/roadmap-overview-2026-10-16.html` の `font-size-keywords` の項に「今は語彙だけ受けて記録を出す」とある。ロードマップから作った一覧である。
+- `doc/roadmap-overview-2026-10-16.html` の `font-size-keywords` の項は、ロードマップから作った一覧である。
 - `.claude/skills` に該当する記述は無い。
