@@ -107,6 +107,9 @@ mod taskbar_button;
 /// 台本の要求を席ごとに受ける器。
 mod seat_cues;
 
+/// 席の見えている窓を集めて、1 回で手前へ出す。
+mod seat_raise;
+
 /// 台本から説明書と設定の窓を開く要求の受け口。
 mod window_open_cue;
 
