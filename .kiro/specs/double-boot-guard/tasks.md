@@ -85,7 +85,7 @@
   - _Requirements: 1.4, 1.6, 7.1, 7.3_
 
 - [ ] 2. 見張りの判断と受け口
-- [ ] 2.1 (P) 起動オプションの組み合わせと、待つ上限を決める
+- [x] 2.1 (P) 起動オプションの組み合わせと、待つ上限を決める
   - `readonly`・`bootunlock`・`standalone` と頼みの有無から、「調べない・取れなければ起動・取れなければ頼む」のどれかを決める。`--random` と位置のバルーンは頼みに数えない
   - 待つ上限を、始まりの時刻と最後の「終わる途中」の答えの時刻から計算する。時計は引数で受ける
   - `design.md` の Unit Tests の `policy_tests` の項目（語と頼みの全部の組・4 つの期限の例）が通る
@@ -371,3 +371,4 @@
 - 1.5: `exchange` は口が空くのを待たず、使用中ならすぐ `Busy` を返す（送り直しは 2.4）。`NotPicked` は `sent: true` で返るので、2.4 は `maybe_accepted` を `sent` だけで決めない。頭だけ読んで答える受け口（長すぎる・目印違い）は、答えの後にいつも `wait_peer_close` で残りを読み捨ててから切る（2.3。読み捨てないと 2 つ目は答えを読めない）。答えの種類で決め、頭の版では決めない。本番の `EntryPorts` は 2.5 が作る。設計の表に無い debug `boot_foreground_not_yielded` を足した。束縛 `ImpersonateNamedPipeClient`・`ERROR_BAD_IMPERSONATION_LEVEL` は src の単体テストだけが使う（lib だけの組み立ての「使っていない」警告は後者の 1 件）。
 - 1.6: 道具は `target\debug\examples\guard_facts.exe`（`hold`・`ask`・`crash`・`name`）。`ask --close` は `callghost` の旗を付けて送り、`hold` はそれを見て 200 ミリ秒待ってから相手を見る。その後の `Broken(232)` は閉じた相手へ答えを書いた失敗で、想定どおり。
 - 1.7: 7 つの番号を測り、直す所は無かった（`verification/measure.md`）。管理者の 1 つ目の見張りを、ふつうの側は開けて「ほかが持つ」になる（仮の答えの「開けない」と違うが、扱いは同じ）。
+- 2.1: `--random` と位置のバルーンを頼みに数えない決まりは `has_payload` の呼び手の側に在る（2.5 の `enter` か 5.1 の `build_ask` で作り、試験する）。
