@@ -19,6 +19,9 @@ pub(crate) struct Playback {
     tracks: Vec<DolaRuntime>,
     pub target: KeyframeTarget,
     pub composition: Composition,
+    /// 先の時刻を見るための写し。種と始まりが同じなので、同じ時刻には同じ値を答える。
+    /// 実行系の時刻は戻せないので、今の値を答える側とは別に進める。
+    scout: Option<Box<Playback>>,
 }
 
 /// 今の値。
@@ -51,7 +54,37 @@ impl Playback {
                 .collect::<Result<_, _>>()?,
             target: def.target.clone(),
             composition: def.composition,
+            scout: None,
         })
+    }
+
+    /// [`Self::start`] と同じ動きに、先の時刻を見る写しを付ける。
+    pub fn scouted(
+        applied: &AppliedKeyframe,
+        seed: u64,
+        now: TimePoint,
+    ) -> Result<Self, MotionFault> {
+        let mut playback = Self::start(applied, seed, now)?;
+        playback.scout = Some(Box::new(Self::start(applied, seed, now)?));
+        Ok(playback)
+    }
+
+    /// `ahead` なら先の時刻を見る写し、でなければ自分。
+    pub fn side(&self, ahead: bool) -> &Playback {
+        if ahead {
+            self.scout.as_deref().expect("先を見る再生は写しを持つ")
+        } else {
+            self
+        }
+    }
+
+    /// [`Self::side`] の書ける借り。
+    pub fn side_mut(&mut self, ahead: bool) -> &mut Playback {
+        if ahead {
+            self.scout.as_deref_mut().expect("先を見る再生は写しを持つ")
+        } else {
+            self
+        }
     }
 
     /// `now` まで進める。

@@ -5,18 +5,19 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use areka_emo_atlas::AtlasTable;
-use dola::TimePoint;
 use dola::runtime::{IterationCount, NextChange};
+use dola::{TimeDelta, TimePoint, TimeSpan};
 
 use super::issue::{Acceptance, DefId, MotionFault, MotionIssue, Slot, accepts};
 use super::layer::{Basis, Layers};
 use super::margin::{Margin, shell_margin};
 use super::place::{Applied, Place, applied_at, center_of};
 use super::playback::{Playback, earlier};
+use super::sight::{Shift, Widths, grow_of};
 use crate::draw_plan::DrawPlan;
 use crate::keyframe::{KeyframeDef, PlayOptions, ShellKeyframes};
 use crate::lenders::Lenders;
-use crate::look::Looks;
+use crate::look::{Look, Looks};
 use crate::origin::PicturePath;
 use crate::world::EmoWorld;
 
@@ -28,8 +29,21 @@ pub struct ShellMotions {
     reported: Reported,
     /// 最後に台帳を作ったシェルの実体。これと違う実体の台帳を作るときだけ、`reported` を空にする。
     latest: Option<Arc<ShellKeyframes>>,
+    /// 描き直す幅。`None` なら、値が変わるたびに描く。
+    widths: Option<Widths>,
     scopes: BTreeMap<u32, ScopeLedger>,
 }
+
+/// 1 度に先を見る回数の上限。これだけ見ても幅の内なら、そこで 1 度起きて見直す。
+const PROBES: usize = 32;
+
+/// 先を見る時刻を、更新が来る見込みの時刻から後ろへずらす長さ（更新の間隔をこれで割る）。
+/// 見込みより遅れて来た更新も、ずらした分の内なら値を確かめた時刻に入り、起こさずに済む。長くずらすと、
+/// 離れる時刻がずらした分に落ちて、描かない更新を起こす割合が増える。
+const LATE: i64 = 8;
+
+/// 画面の更新の間隔として数える範囲。フレームが落ちたり続けて届いたりした間隔を、そのまま信じないため。
+const REFRESH: [TimeSpan; 2] = [TimeSpan::from_millis(2), TimeSpan::from_millis(20)];
 
 type Reported = HashSet<(u32, Slot, DefId)>;
 
@@ -90,12 +104,24 @@ struct ScopeLedger {
     restart: bool,
     /// 今描いている相手の列。
     targets: Vec<Target>,
-    /// 前に答えた値。何も変えない値は入れない。
+    /// 最後に渡した値。何も変えない値は入れない。
     looks: Looks,
     next: NextChange,
     em: f64,
+    /// 絵の 1 画素が、画面の物理画素のいくつに当たるか。
+    scale: f64,
+    /// 最後に値を求めた時刻。見えない間は忘れる。
+    answered: Option<TimePoint>,
+    /// 画面の更新の間隔。次の更新を頼んでから起きるまでの長さで測る。
+    refresh: Option<TimeSpan>,
+    /// 先を見る写しを進めた時刻。
+    scouted: Option<TimePoint>,
+    /// 最後に値を求めたときの、動きごとの様子の印。
+    phase: u64,
     /// 時刻と 1em によらず、次の答えで値を返すか。
     stale: bool,
+    /// 前の答えで値を返したか。
+    handed: bool,
     /// 余白を見積もった 1em。まだ見積もっていなければ `None`。
     margin_em: Option<f64>,
     /// 今まで見積もった余白の、辺ごとの最大。渡した値でもある。
@@ -110,6 +136,16 @@ struct Target {
     center: (f64, f64),
     /// 参照の順。
     motions: Vec<Motion>,
+    /// 動きを当てた一番近い親の、`targets` の添字。
+    parent: Option<usize>,
+    /// 自分の外の長さ 1 が、根のサーフェスの画素のいくつに当たるか（拡大して置かれた分）。
+    whole: f64,
+    /// 今の時刻・先の時刻・最後に渡した姿。
+    now: Look,
+    ahead: Look,
+    drawn: Look,
+    /// 最後に渡した姿から、比べている姿への変わり方。
+    shift: Shift,
 }
 
 /// 相手に当てた動き 1 つ。
@@ -138,7 +174,23 @@ impl ShellMotions {
             seed,
             reported: HashSet::new(),
             latest: None,
+            widths: None,
             scopes: BTreeMap::new(),
+        }
+    }
+
+    /// 最後に描いた姿から `widths` より変わって見える時刻だけ値を渡し、その間は起こさない台帳にする。
+    pub fn skipping(mut self, widths: Widths) -> Self {
+        self.widths = (widths != Widths::EVERY_CHANGE).then_some(widths);
+        self
+    }
+
+    /// 絵の 1 画素が画面の物理画素のいくつに当たるかと、値を渡さなくても絵が描き直されたかを知らせる。
+    /// 倍率が替わるか描き直されていれば、次の答えで今の時刻の値を返す。
+    pub fn on_screen(&mut self, scope: u32, scale: f64, redrawn: bool) {
+        if let Some(ledger) = self.scopes.get_mut(&scope) {
+            ledger.stale |= redrawn || ledger.scale != scale;
+            ledger.scale = scale;
         }
     }
 
@@ -155,6 +207,7 @@ impl ShellMotions {
         input: MotionInput<'_>,
         issues: &mut Vec<MotionIssue>,
     ) -> MotionOutput<'_> {
+        let widths = self.widths;
         let (ledger, seed, reported) = self.ledger(input.scope, input.world.keyframes());
         ledger.watch(&input);
         if input.presence != Presence::Seen {
@@ -170,9 +223,10 @@ impl ShellMotions {
             reported,
             lenders: input.world.lenders(),
             issues,
+            scouted: widths.is_some(),
         };
         ledger.match_targets(&input, &mut starter);
-        ledger.answer(input.em, input.now)
+        ledger.answer(input.em, input.now, widths)
     }
 
     /// 渡す余白。渡し直さなくてよければ `None`。見積もるのは、台帳が新しいときと 1em が替わったときだけ。
@@ -241,6 +295,8 @@ struct Starter<'a> {
     reported: Option<&'a mut Reported>,
     lenders: &'a Lenders,
     issues: &'a mut Vec<MotionIssue>,
+    /// 先の時刻を見る写しを付けて始めるか。
+    scouted: bool,
 }
 
 impl Starter<'_> {
@@ -278,8 +334,14 @@ impl ScopeLedger {
             looks: Looks::new(),
             next: NextChange::Never,
             em: 0.0,
+            scale: 1.0,
+            answered: None,
+            refresh: None,
+            scouted: None,
+            phase: 0,
             // 前のシェルの値が画面に残っていても、最初の答えで替わる。
             stale: true,
+            handed: false,
             margin_em: None,
             margin: [0; 4],
         }
@@ -298,6 +360,7 @@ impl ScopeLedger {
     /// 見えない間の姿にする。終わらない動きは、消えていても残す。
     fn rest(&mut self, presence: Presence) {
         self.rematch = true;
+        self.answered = None;
         if presence == Presence::Gone {
             self.targets.clear();
             self.visible.clear();
@@ -334,7 +397,8 @@ impl ScopeLedger {
         if restart {
             before.clear();
         }
-        for facts in plan.picture_facts(input.atlas) {
+        let pictures = plan.picture_facts(input.atlas);
+        for facts in &pictures {
             let Some(applied) = applied_at(&self.keyframes, &facts.path) else {
                 continue;
             };
@@ -343,12 +407,26 @@ impl ScopeLedger {
                 Some(at) => before.swap_remove(at).motions,
                 None => start_motions(&applied, &mut self.endless, starter),
             };
+            let outer = pictures.iter().filter(|one| holds(&one.path, &facts.path));
             self.targets.push(Target {
-                basis: Basis::of(&facts, input.em),
+                basis: Basis::of(facts, input.em),
                 center: center_of(applied.kind, origin, facts.size),
-                path: facts.path,
+                path: facts.path.clone(),
                 motions,
+                parent: None,
+                whole: outer.map(|one| grow_of(&Basis::of(one, 0.0))).product(),
+                now: Look::default(),
+                ahead: Look::default(),
+                drawn: Look::default(),
+                shift: Shift::default(),
             });
+        }
+        for at in 0..self.targets.len() {
+            let inner = &self.targets[at].path;
+            let outer = self.targets.iter().enumerate();
+            let outer = outer.filter(|(_, outer)| holds(&outer.path, inner));
+            let nearest = outer.max_by_key(|(_, outer)| outer.path.steps.len());
+            self.targets[at].parent = nearest.map(|(parent, _)| parent);
         }
         self.list_visible();
     }
@@ -365,31 +443,122 @@ impl ScopeLedger {
         self.visible.dedup();
     }
 
-    /// 値が変わりうるときだけ求め直して返す。
-    fn answer(&mut self, em: f64, now: TimePoint) -> MotionOutput<'_> {
+    /// 値が変わりうるときだけ求め直す。`widths` が在れば、最後に渡した姿から幅より変わって見えるときだけ返し、
+    /// 次に起きる時刻を、幅より離れる手前まで延ばす。
+    fn answer(&mut self, em: f64, now: TimePoint, widths: Option<Widths>) -> MotionOutput<'_> {
         let due = match self.next {
             NextChange::EveryFrame => true,
             NextChange::At(at) => at <= now,
             NextChange::Never => false,
         };
-        let fresh = due || self.stale || self.em != em;
-        if fresh {
-            (self.stale, self.em) = (false, em);
-            self.measure(now);
+        let forced = self.stale || self.em != em;
+        if !due && !forced {
+            return MotionOutput {
+                looks: None,
+                next: self.next,
+            };
         }
+        (self.stale, self.em) = (false, em);
+        let asked_each = self.next == NextChange::EveryFrame;
+        let since = self.answered.replace(now).and_then(|at| now.span_since(at));
+        if let Some(span) = since.filter(|&span| asked_each && span > TimeSpan::ZERO) {
+            self.refresh = Some(span.clamp(REFRESH[0], REFRESH[1]));
+        }
+        let (next, phase) = self.measure(now, false);
+        let Some(widths) = widths else {
+            self.hand_over();
+            self.next = next;
+            return MotionOutput {
+                looks: Some(&self.looks),
+                next,
+            };
+        };
+        // 動きが始まった・止まった・待ちに入った時刻の値は、幅より小さい変化でも描く。
+        let settled = std::mem::replace(&mut self.phase, phase) != phase;
+        let moving = next == NextChange::EveryFrame;
+        let apart = if moving && !settled {
+            self.apart(false, widths)
+        } else {
+            self.targets.iter().any(|target| target.now != target.drawn)
+        };
+        let hand = forced || apart;
+        if hand {
+            self.hand_over();
+        }
+        let again = std::mem::replace(&mut self.handed, hand);
+        self.next = match next {
+            // 更新ごとに続けて描いている間は、先を見ない。
+            NextChange::EveryFrame if asked_each && apart && again => next,
+            NextChange::EveryFrame => self.look_ahead(now, phase, widths),
+            _ => next,
+        };
         MotionOutput {
-            looks: fresh.then_some(&self.looks),
+            looks: hand.then_some(&self.looks),
             next: self.next,
         }
     }
 
-    /// 描いている相手の動きを `now` まで進め、参照の順に重ねる。
-    fn measure(&mut self, now: TimePoint) {
-        self.next = NextChange::Never;
-        for &at in &self.visible {
-            let playback = &mut self.endless[at].1;
-            playback.tick(now);
-            self.next = earlier(self.next, playback.next_change());
+    /// 値が変わり続ける間の、次に起きる時刻。先を見る写しを画面の更新の間隔で進め、最後に渡した姿から
+    /// 幅より離れるか、どれかの動きの様子が替わる時刻の手前で、最後に値を確かめた時刻まで休む。
+    ///
+    /// 確かめた時刻より後の更新は、必ず起こす。離れる時刻も様子が替わる時刻も、確かめた時刻と次に見た時刻の
+    /// 間のどこかとしか分からないので、その間に来た更新を飛ばすと、跳んだ値や止まった値が 1 回遅れる。
+    fn look_ahead(&mut self, now: TimePoint, phase: u64, widths: Widths) -> NextChange {
+        let Some(refresh) = self.refresh else {
+            return NextChange::EveryFrame;
+        };
+        let late = TimeDelta::from_ticks(refresh.as_ticks() / LATE);
+        let (mut calm, mut at) = (now, now.checked_add_delta(late));
+        for _ in 0..PROBES {
+            at = at.and_then(|at| at.checked_add(refresh));
+            // 写しの時刻は戻せない。
+            let Some(at) = at.filter(|&at| self.scouted.is_none_or(|scouted| scouted <= at)) else {
+                break;
+            };
+            self.scouted = Some(at);
+            if self.measure(at, true).1 != phase || self.apart(true, widths) {
+                break;
+            }
+            calm = at;
+        }
+        match calm.checked_add_delta(TimeDelta::from_ticks(1)) {
+            Some(after) if calm != now => NextChange::At(after),
+            _ => NextChange::EveryFrame,
+        }
+    }
+
+    /// 今の時刻の姿を、渡す値の組へ写し、最後に渡した姿として覚える。
+    fn hand_over(&mut self) {
+        for target in &mut self.targets {
+            target.drawn = target.now;
+            if target.now.is_identity() {
+                self.looks.remove(&target.path);
+            } else if let Some(shown) = self.looks.get_mut(&target.path) {
+                *shown = target.now;
+            } else {
+                self.looks.insert(target.path.clone(), target.now);
+            }
+        }
+    }
+
+    /// 描いている相手の動きを `at` まで進め、参照の順に重ねた姿を相手ごとに置く。`ahead` なら、先を見る写しを
+    /// 進める。次に値か状態が変わる時刻と、動きごとの様子（変わり続ける・待つ・止まった）をまとめた印を返す。
+    fn measure(&mut self, at: TimePoint, ahead: bool) -> (NextChange, u64) {
+        let (mut next, mut phase) = (NextChange::Never, 0_u64);
+        let mut note = |change: NextChange| {
+            next = earlier(next, change);
+            let state = match change {
+                NextChange::Never => 0,
+                NextChange::EveryFrame => 1,
+                // 段で跳ぶ動きは、跳ぶ前も後も待っている。待つ終わりの時刻でしか見分けられない。
+                NextChange::At(at) => at.as_ticks().cast_unsigned().wrapping_add(2),
+            };
+            phase = phase.wrapping_mul(0x100_0000_01B3).wrapping_add(state);
+        };
+        for &visible in &self.visible {
+            let playback = self.endless[visible].1.side_mut(ahead);
+            playback.tick(at);
+            note(playback.next_change());
         }
         for target in &mut self.targets {
             target.basis.em = self.em;
@@ -397,11 +566,12 @@ impl ScopeLedger {
             for motion in &mut target.motions {
                 let playback = match motion {
                     Motion::Own(playback) => {
-                        playback.tick(now);
-                        self.next = earlier(self.next, playback.next_change());
-                        playback
+                        let playback = playback.side_mut(ahead);
+                        playback.tick(at);
+                        note(playback.next_change());
+                        &*playback
                     }
-                    Motion::Endless(at) => &self.endless[*at].1,
+                    Motion::Endless(at) => self.endless[*at].1.side(ahead),
                 };
                 if let Some(value) = playback.sample() {
                     let composition = playback.composition;
@@ -409,14 +579,36 @@ impl ScopeLedger {
                 }
             }
             let look = layers.look(target.center);
-            if look.is_identity() {
-                self.looks.remove(&target.path);
-            } else if let Some(shown) = self.looks.get_mut(&target.path) {
-                *shown = look;
+            *(if ahead {
+                &mut target.ahead
             } else {
-                self.looks.insert(target.path.clone(), look);
-            }
+                &mut target.now
+            }) = look;
         }
+        (next, phase)
+    }
+
+    /// 今の時刻（`ahead` なら先の時刻）の姿が、最後に渡した姿から幅より変わって見えるか。
+    /// 親の動きは中の絵も動かすので、親までの変わり方を足して比べる。
+    fn apart(&mut self, ahead: bool, widths: Widths) -> bool {
+        for target in &mut self.targets {
+            let seen = if ahead { &target.ahead } else { &target.now };
+            let grow = grow_of(&target.basis);
+            target.shift = Shift::between(&target.basis, grow, &target.drawn, seen);
+        }
+        self.targets.iter().any(|target| {
+            let (mut inner, mut shift) = (target, target.shift);
+            while let Some(outer) = inner.parent.map(|parent| &self.targets[parent]) {
+                // 自分の外の長さを、親の範囲の画素に直す。
+                let unit = inner.whole / outer.whole;
+                let (moved, reach, up) = (shift.moved * unit, shift.reach * unit, outer.shift);
+                shift.moved = up.stretch * moved + up.moved + up.turn * (reach + moved);
+                shift.reach = up.stretch * reach + up.reach;
+                shift.fade += up.fade;
+                inner = outer;
+            }
+            !widths.hides(shift.moved * inner.whole * self.scale, shift.fade)
+        })
     }
 }
 
@@ -459,7 +651,12 @@ fn start_motions(
             motions.push(Motion::Endless(at));
             continue;
         }
-        let playback = Playback::start(one, *starter.seed, starter.now);
+        let start = if starter.scouted {
+            Playback::scouted
+        } else {
+            Playback::start
+        };
+        let playback = start(one, *starter.seed, starter.now);
         *starter.seed = starter.seed.wrapping_add(1);
         let playback = match playback {
             Ok(playback) => playback,
@@ -484,6 +681,14 @@ fn id_of(def: &KeyframeDef) -> DefId {
         shell: def.shell,
         name: def.name.clone(),
     }
+}
+
+/// `outer` が、`inner` を中に持つ相手の道筋か。
+fn holds(outer: &PicturePath, inner: &PicturePath) -> bool {
+    let (outer_steps, inner_steps) = (&outer.steps, &inner.steps);
+    outer.root == inner.root
+        && outer_steps.len() < inner_steps.len()
+        && inner_steps.starts_with(outer_steps)
 }
 
 /// どれかのサーフェスのどれかの相手に、定義が当たっているか。
@@ -519,3 +724,7 @@ mod issue_tests;
 #[cfg(test)]
 #[path = "ledger_margin_tests.rs"]
 mod margin_tests;
+
+#[cfg(test)]
+#[path = "ledger_skip_tests.rs"]
+mod skip_tests;

@@ -7,6 +7,9 @@ use wintf::ecs::{Visual, VisualDrawContent, VisualGroup, VisualTransform};
 
 use super::*;
 
+#[path = "keyframe_motion_rest_tests.rs"]
+mod rest;
+
 /// 0.5 秒待ち、1 秒の動きを 0.3 秒空けて 2 回見せて止まる。
 const PAUSING: &str = "target,translate-x\ntime,1s\neasing,linear\ndelay,500ms\n\
     iteration-count,2\niteration-delay,300ms\nfill-mode,both\nframe,0%,1\nframe,100%,3";
@@ -127,6 +130,7 @@ impl Watched {
 /// 待つ間・間の間・終わった後は、待つ終わりまで起こさず、描き直さない。
 #[test]
 fn a_motion_sleeps_through_its_delay_its_pause_and_after_its_end() {
+    let _every = draw_every_change();
     let mut watched = Watched::new(&[PAUSING]);
     let (first, second) = (watched.at(500), watched.at(1_800));
     use NextChange::{EveryFrame, Never};
@@ -174,6 +178,7 @@ fn a_stepping_motion_sleeps_until_the_first_frame_at_or_after_each_jump() {
 
 #[test]
 fn the_earliest_change_among_the_scopes_in_sight_wakes_the_seat() {
+    let _every = draw_every_change();
     let (slow, quick) = (&*hopping(500), &*hopping(300));
     for (defs, next) in [
         ([slow, quick], Some(300)),
@@ -209,6 +214,7 @@ fn a_scope_out_of_sight_wakes_nothing() {
 /// 描けない間に起こし続けると、直るまで毎フレーム失敗する。
 #[test]
 fn a_scope_that_could_not_be_drawn_wakes_nothing() {
+    let _every = draw_every_change();
     let slow = hopping(500);
     let mut watched = Watched::new(&[FLOWING, &slow]);
     let core = watched.stage.rig.world.remove_resource::<GraphicsCore>();

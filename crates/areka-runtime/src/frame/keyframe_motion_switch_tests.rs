@@ -486,6 +486,7 @@ fn a_narrower_margin_arrives_in_the_frame_of_the_new_picture() {
 
 #[test]
 fn a_shell_without_a_motion_leaves_no_margin_no_value_and_no_wake() {
+    let _every = draw_every_change();
     let mut desktop = Desktop::shown("own");
     assert!(desktop.wakes(FIRST, 0, NextChange::EveryFrame));
     desktop.switch("still", 1);
@@ -564,6 +565,7 @@ fn scopes_replaced_in_consecutive_frames_each_start_over_in_their_own_frame() {
 /// もう片方の席は `own` か `hop` で動き続ける。`own` は、切り替える席の前のシェルとも後のシェルとも同じ定義を持つ。
 #[test]
 fn a_switch_in_one_seat_changes_nothing_in_the_other_seat() {
+    let _every = draw_every_change();
     let mut desktop = Desktop::shown("own");
     let same = desktop.another_seat("own");
     desktop.say(same, "0");

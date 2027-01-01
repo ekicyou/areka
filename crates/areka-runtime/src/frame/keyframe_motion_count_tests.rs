@@ -17,6 +17,9 @@ mod quiet;
 #[path = "keyframe_motion_beside_tests.rs"]
 mod beside;
 
+#[path = "keyframe_motion_skip_tests.rs"]
+mod skip;
+
 /// `drift`・`fade`・`trim`・`breath` は終わらずに変わり続ける。`pause` は 1 秒待ち、1 秒の動きを 1 秒空けて
 /// 2 回見せて止まる。`hop` は 2 秒ごとに跳ぶ。
 const MOTIONS: &str = "\
@@ -137,6 +140,11 @@ impl Desktop {
     /// [`Self::count`] と、そのフレームの全部の記録。
     fn traced(&mut self, ms: u32) -> (Counted, Vec<CapturedEvent>) {
         self.set_time(ms);
+        self.traced_now()
+    }
+
+    /// 今入っている時刻のフレームを、全部の席で画面まで回して数える。
+    fn traced_now(&mut self) -> (Counted, Vec<CapturedEvent>) {
         let ((), shown) = capture(|| frame_system(&mut self.world));
         let owners = self.owners();
         for (label, owner) in &owners {
@@ -170,6 +178,7 @@ impl Desktop {
 /// 60 Hz の画面の更新ごとのフレームを、1.6 秒続ける。
 #[test]
 fn only_the_moving_character_is_drawn_again_once_in_each_frame_without_a_new_plan() {
+    let _every = draw_every_change();
     for (faces, moving) in [([0, 8], BODIES[0]), ([9, 1], BODIES[1])] {
         let mut desktop = Desktop::posed(faces);
         for n in 1..=100 {
@@ -181,6 +190,7 @@ fn only_the_moving_character_is_drawn_again_once_in_each_frame_without_a_new_pla
 
 #[test]
 fn the_still_characters_of_two_seats_are_not_drawn_beside_the_moving_ones() {
+    let _every = draw_every_change();
     let mut desktop = Desktop::posed([1, 8]);
     let other = desktop.another_seat("busy");
     desktop.pose(other, [9, 0]);
@@ -223,6 +233,7 @@ fn a_frame_in_which_no_value_changes_draws_nothing() {
 /// スコープ 1 は、捨てたときに値が止まっている。次に値が変わるフレームまで、計画も絵も作り直さない。
 #[test]
 fn a_forgotten_plan_is_made_once_in_the_next_frame_that_draws() {
+    let _every = draw_every_change();
     let mut desktop = Desktop::posed([1, 3]);
     let [flow, hop] = BODIES;
     let [flow_target, hop_target] = [0, 1].map(shell_target);
@@ -244,6 +255,7 @@ fn a_forgotten_plan_is_made_once_in_the_next_frame_that_draws() {
 /// （文字の出ていないバルーンは見えていない）。
 #[test]
 fn a_changed_device_makes_each_visible_plan_once() {
+    let _every = draw_every_change();
     let mut desktop = Desktop::posed([1, 8]);
     desktop.world.resource_mut::<GraphicsCore>().set_changed();
     assert_eq!(
@@ -259,6 +271,7 @@ fn a_changed_device_makes_each_visible_plan_once() {
 /// 覚えている面へ戻るときと、最後の絵を別の大きさで書き出した後は、計画を組み直さない。
 #[test]
 fn another_surface_or_shell_makes_one_plan_and_an_export_makes_none() {
+    let _every = draw_every_change();
     let mut desktop = Desktop::posed([1, 8]);
     let moving = || Counted::new([BODIES[0]], []);
     let bodies = [0, 1].map(shell_target);
@@ -287,6 +300,7 @@ fn another_surface_or_shell_makes_one_plan_and_an_export_makes_none() {
 
 #[test]
 fn a_neighbor_changed_in_the_same_frame_adds_no_draw_to_the_moving_character() {
+    let _every = draw_every_change();
     let mut desktop = Desktop::posed([1, 8]);
     desktop.speak(r"\0あ", 1);
     desktop.face(FIRST, 1, 9);
