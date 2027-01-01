@@ -833,7 +833,7 @@ pub fn boot_with_hooks(
 
 ### 記録の一覧
 
-宛先は `ghost-makoto`（宣言の読みだけは `areka-parsers` の今の宛先）。どの行も `ghost`・`side`・`dll` を持つ。
+宛先は `ghost-makoto`（宣言の読みだけは `areka-parsers` の今の宛先）。どの行も `ghost`・`side`・`dll` を持つ（`read_makoto_decl` の 2 種は、関数がゴーストと側を受け取らないので、代わりに読んだフォルダ `dir` を持つ）。
 
 | event | 段 | 書く所 | 1 件に保つ仕組み |
 |---|---|---|---|

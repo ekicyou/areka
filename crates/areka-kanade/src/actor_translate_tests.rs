@@ -48,6 +48,7 @@ fn spy_seams() -> (TranslateSeams, MakotoCalls) {
                 .push((script.to_owned(), source_id.to_owned()));
             format!("{script}#makoto")
         }),
+        ..TranslateSeams::passthrough()
     };
     (seams, calls)
 }

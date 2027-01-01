@@ -532,10 +532,10 @@ pub(crate) fn boot_wired(
     let (prop_writes, prop_writes_handle) = spawn_prop_write_queue(prop_write_port);
     let translate_source = settled_source(prop_writes.clone(), translate_source);
     let system_var_source = settled_source(prop_writes.clone(), system_var_source);
-    // 展開は写しの源から組み、MAKOTO は素通し。
+    // 展開は写しの源から組み、ほかの口は素通し。
     let seams = TranslateSeams {
         expand: crate::translate_wiring::make_script_expander(translate_source),
-        makoto: TranslateSeams::passthrough().makoto,
+        ..TranslateSeams::passthrough()
     };
     let (kanade_tx, kanade_handle) = spawn_kanade_translating(
         config,
