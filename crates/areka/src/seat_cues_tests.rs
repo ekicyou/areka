@@ -8,8 +8,10 @@ use areka_kanade::{KanadeMsg, ShioriMethod};
 use areka_placement::seat::{GhostSeatIndex, GhostSeatNames, forget_seat};
 use areka_runtime::consumer_ledger::test_support::carrier_cue;
 use areka_runtime::layer_notice_drain::drain_layer_notices;
+use areka_runtime::tray_icon_cue::{PictureField, TrayIconCue, TrayIconDirective};
 use areka_session::ghost_session::{RuntimeRebuild, rebuild_runtime_in_place};
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
+use areka_talk::TalkRunner;
 use bevy_ecs::world::World;
 use log_capture_kit::{CapturedEvent, capture, events_named, warns};
 
@@ -34,13 +36,19 @@ fn cue_world() -> World {
     world
 }
 
-/// 起動 1 回ぶんの受け口のうち、インストールと更新（列はこの 2 つと窓を開く受け口の順）。
-fn boot_sinks(world: &World, boot: BootKey) -> [Box<dyn BootCueSink>; 2] {
-    let [install, update, _window_open]: [_; 3] = world
+/// 起動 1 回ぶんの受け口の全部（列はインストール・更新・通知領域のアイコン・窓を開く要求の順）。
+fn all_boot_sinks(world: &World, boot: BootKey) -> [Box<dyn BootCueSink>; 4] {
+    world
         .resource::<ScriptCueSinks>()
         .for_boot(boot)
         .try_into()
-        .unwrap_or_else(|_| panic!("受け口はインストール・更新・窓を開く要求の 3 つ"));
+        .unwrap_or_else(|_| {
+            panic!("受け口はインストール・更新・通知領域のアイコン・窓を開く要求の 4 つ")
+        })
+}
+
+fn boot_sinks(world: &World, boot: BootKey) -> [Box<dyn BootCueSink>; 2] {
+    let [install, update, ..] = all_boot_sinks(world, boot);
     [install, update]
 }
 
@@ -117,6 +125,49 @@ fn each_boot_binds_its_sinks_to_the_seat_seated_after_it() {
         "B の受け口の要求は B の席で汲まれる"
     );
     assert!(take_install(&mut world).is_empty(), "汲んだ要求は残らない");
+}
+
+/// 台本ごとの複製の全部へ配った差し替えの合図は、その起動の席にだけ 1 つずつ、届いた順に出る。
+#[test]
+fn tray_icon_cues_come_out_on_the_seat_of_their_boot() {
+    let mut world = cue_world();
+    let (a, b) = (new_seat(&mut world), new_seat(&mut world));
+    let mut a_talk = all_boot_sinks(&world, BootKey(1)).map(|sink| sink.clone_box());
+    seat_boot(&world, a, BootKey(1));
+    let mut b_talk = all_boot_sinks(&world, BootKey(2)).map(|sink| sink.clone_box());
+    seat_boot(&world, b, BootKey(2));
+    let emit = |talk: &mut [Box<dyn BootCueSink>], file: &str| {
+        for sink in talk {
+            sink.emit(carrier_cue("set", &["tasktrayicon", file]));
+        }
+    };
+    let cue = |file: &str| TrayIconCue {
+        directive: TrayIconDirective::Set {
+            picture: PictureField::File {
+                written: file.to_owned(),
+                numbered: false,
+            },
+            text: None,
+        },
+        runner: TalkRunner::default(),
+    };
+
+    emit(&mut a_talk, "a.png");
+    assert_eq!(take::<TrayIconCue>(&mut world), [(a, cue("a.png"))]);
+
+    emit(&mut b_talk, "b1.png");
+    emit(&mut a_talk, "a1.png");
+    emit(&mut b_talk, "b2.png");
+    emit(&mut a_talk, "a2.png");
+    assert_eq!(
+        take::<TrayIconCue>(&mut world),
+        [
+            (a, cue("a1.png")),
+            (a, cue("a2.png")),
+            (b, cue("b1.png")),
+            (b, cue("b2.png")),
+        ]
+    );
 }
 
 #[test]

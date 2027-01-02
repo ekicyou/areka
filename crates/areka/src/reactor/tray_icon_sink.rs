@@ -1,12 +1,14 @@
 //! 通知領域のアイコンを差し替えるタグ（`\![set,tasktrayicon,…]`）の受け口。
 
 use areka_ghost::sink::{BootCueSink, BootKey};
+use areka_interface::cue_sinks::ScriptCueSinks;
 use areka_runtime::tray_icon_cue::{TagRefusal, TrayIconCue, parse_tray_icon};
 use areka_talk::{ScriptOrigin, TalkId, TalkMeta, TalkRunner};
+use bevy_ecs::world::World;
 use dola::cue::TalkCue;
 use tracing::{debug, info, warn};
 
-use crate::seat_cues::{BootSender, Unsent};
+use crate::seat_cues::{self, BootSender, Unsent};
 
 /// 差し替えのタグを拾い、実行したゴーストを添えて送る受け口。
 pub(crate) struct TrayIconCueSink {
@@ -102,6 +104,14 @@ impl dola::cue::CueSink for TrayIconCueSink {
             );
         }
     }
+}
+
+/// 受け端を開き、受け口を登録する。
+pub(super) fn register(world: &mut World) {
+    let sink = TrayIconCueSink::new(seat_cues::open(world));
+    world
+        .get_resource_or_init::<ScriptCueSinks>()
+        .register(Box::new(sink));
 }
 
 #[cfg(test)]

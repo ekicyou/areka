@@ -7,7 +7,6 @@ mod icon_image;
 mod icon_override;
 mod seat_icons;
 mod tooltip;
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) mod tray_icon_sink;
 mod trial;
 
@@ -15,11 +14,12 @@ use bevy_ecs::world::World;
 
 pub(crate) use desk::{ReactorDesk, ReactorPumped, STOP_LIMIT, stop};
 
-/// 汲む系と、席の変化の observer を足す。
+/// 汲む系と、席の変化の observer と、差し替えのタグの受け口を足す。
 pub(crate) fn register(world: &mut World) {
     desk::register(world);
     seat_icons::register(world);
     icon_override::register(world);
+    tray_icon_sink::register(world);
 }
 
 /// 環境変数を 1 回読み、土台を起こし、確かめの走りが在れば最小の消費者も足す。
