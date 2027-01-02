@@ -21,6 +21,8 @@ mod emit_dissolve_sheet_tests;
 #[cfg(test)]
 mod emit_dissolve_tests;
 #[cfg(test)]
+mod emit_group_outer_layer_tests;
+#[cfg(test)]
 mod emit_group_sampling_tests;
 #[cfg(test)]
 mod emit_group_tests;

@@ -64,7 +64,7 @@ pub(super) fn wake_deadline(at: TimePoint, frame_now: TimePoint) -> Option<TimeP
 }
 
 /// `at` に次のフレームを起こす予約を置く（預けられる期限は最も早い 1 つだけなので、相が走るたびに預け直す）。
-fn arm_wake_at(at: TimePoint, frame_now: TimePoint) {
+pub(super) fn arm_wake_at(at: TimePoint, frame_now: TimePoint) {
     match wake_deadline(at, frame_now) {
         Some(deadline) => TickWaker::new().wake_at(deadline),
         None => TickWaker::new().wake(),

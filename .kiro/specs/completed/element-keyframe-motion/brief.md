@@ -1,6 +1,6 @@
 # Brief: element-keyframe-motion
 
-> 文法の正本は [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md)。この spec は、シェルの側（element とアニメーションの行）で当てたキーフレームの、数の値を動かして見せる所を作る。
+> 文法の正本は [doc/keyframe-grammar.md](../../../../doc/keyframe-grammar.md)。この spec は、シェルの側（element とアニメーションの行）で当てたキーフレームの、数の値を動かして見せる所を作る。
 
 ## Problem
 

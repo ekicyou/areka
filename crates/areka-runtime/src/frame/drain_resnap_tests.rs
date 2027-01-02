@@ -13,8 +13,9 @@ use areka_actor::reply_channel;
 use areka_emo_compose::{BindSet, PatternState};
 use areka_emo_present::{PresentCommand, PresentOutcome, TargetId};
 
+use super::super::drain_fold::MAX_DRAIN_PER_FRAME;
 use super::super::test_support::{capture_logs, count_level};
-use super::{DrainFold, MAX_DRAIN_PER_FRAME, drain_present_commands};
+use super::{DrainFold, drain_present_commands};
 use crate::spine::{Progress, wait_recv};
 
 fn show(target: u32, surface_id: u32) -> PresentCommand {

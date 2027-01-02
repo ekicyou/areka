@@ -59,7 +59,7 @@ pub(super) fn emote(scope: u32, key: &str) -> TalkCue {
     }
 }
 
-fn built(fixture: &Fixture, folder: &str) -> SwapBuilt {
+pub(super) fn built(fixture: &Fixture, folder: &str) -> SwapBuilt {
     let request = SwitchBuildRequest::Shell {
         ghost_root: fixture.ghost(),
         folder: folder.to_owned(),

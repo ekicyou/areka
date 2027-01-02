@@ -87,3 +87,7 @@
 
 - `talk-flow-tags` が先に着地していたら、`settle_until` が終わらせた移動も、ほかと同じ `EndedMoves` の道に載せる。`\4`・`\5` は一瞬で終わるので、`in_motion` に数えない。
 - 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」。
+
+## 申し送り（`element-keyframe-motion` より・2027-01-02）
+
+- 見切れと重なりは、キーフレームで動く前の絵の場所で判定すると決めてある（`doc/compat-architecture.md` §8「キーフレームの動き」）。イベントがまだ無いので、動くシェルでの判定は確かめていない。この spec で、動く絵の在るシェルのテストを足す。

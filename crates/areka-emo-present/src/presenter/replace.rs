@@ -50,6 +50,8 @@ pub struct DetachedState {
     pub opacity: f32,
     /// 見えていない間に窓の大きさだけを先に合わせた倍率とタグの倍率（窓が同じなので引き継ぐ）。
     pub window_scale: Option<(ScaleRatio, TagScale)>,
+    /// 表示が替わるたびに進む番号（差し替えの前後で同じ番号を出さない）。
+    pub shown_serial: u64,
 }
 
 impl EmoPresenter {
@@ -87,6 +89,7 @@ impl EmoPresenter {
             tag: old.tag,
             opacity: old.opacity,
             window_scale: old.window_scale,
+            shown_serial: old.shown_serial,
         })
     }
 }
@@ -140,6 +143,8 @@ impl EmoPresenter {
         target.tag = carried.tag;
         target.opacity = carried.opacity;
         target.window_scale = carried.window_scale;
+        // 続く表示が無いか失敗しても、面の表は替わっている。
+        target.shown_serial = carried.shown_serial + 1;
         target.overflow.noted = noted;
         tracing::info!(
             ?target_id,
