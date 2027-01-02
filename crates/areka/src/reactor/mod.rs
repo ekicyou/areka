@@ -4,6 +4,8 @@ mod desk;
 mod env;
 pub(crate) mod icon_actions;
 mod icon_image;
+#[cfg_attr(not(test), expect(dead_code))]
+mod icon_override;
 mod seat_icons;
 mod tooltip;
 #[cfg_attr(not(test), expect(dead_code))]
