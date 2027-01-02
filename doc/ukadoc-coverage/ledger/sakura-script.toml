@@ -5065,8 +5065,8 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:font.height_2c_6570_5024:1" },
 ]
 note = """
-壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、apply_font_tag の height の腕が TextLook.height を動かす。描画は apply_font_ranges の SetFontSize。受ける形は絶対値・相対値（+N／-N はそのとき効いている大きさが基準）・百分率（既定の大きさが基準）・default・disable。行送りは閉じる行の em の最大値から決まる。
-ログ: 出ない（正常経路）。スタイルシートの大きさの語（larger など）は語彙のみで大きさを変えず、そのことをキーと値の組ごとに 1 台詞 1 度記録する。受けない形のときも同じくキーと値の組ごとに 1 台詞 1 度記録する。
+壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、apply_font_tag の height の腕が TextLook.height を動かす。描画は apply_font_ranges の SetFontSize。受ける形は絶対値・相対値（+N／-N はそのとき効いている大きさが基準）・百分率（既定の大きさが基準）・スタイルシートの 9 語（xx-small〜xx-large は既定の大きさ、larger／smaller はそのとき効いている大きさに倍率を掛ける）・default・disable。行送りは閉じる行の em の最大値から決まる。
+ログ: 出ない（正常経路）。受けない形のときはキーと値の組ごとに 1 台詞 1 度記録する。
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 

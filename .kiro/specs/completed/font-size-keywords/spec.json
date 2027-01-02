@@ -1,9 +1,9 @@
 {
   "feature_name": "font-size-keywords",
   "created_at": "2026-12-23T10:38:25Z",
-  "updated_at": "2026-12-23T11:01:39Z",
+  "updated_at": "2027-01-01T11:50:41Z",
   "language": "ja",
-  "phase": "tasks-generated",
+  "phase": "completed",
   "approvals": {
     "requirements": {
       "generated": true,
@@ -16,7 +16,12 @@
     "tasks": {
       "generated": true,
       "approved": true
+    },
+    "implementation": {
+      "full_test": { "passed_at": "2027-01-01T11:50:41Z", "commit": "355e62d71c29aa943332d5a5e1bcb964a168154f" },
+      "completed": true,
+      "completed_at": "2027-01-01T10:37:52Z"
     }
   },
-  "ready_for_implementation": true
+  "ready_for_implementation": false
 }

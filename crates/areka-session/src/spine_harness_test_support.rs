@@ -780,7 +780,7 @@ impl<K: SpineKit> SpineHarness<K> {
         drop(wiring);
         drop(world);
         drop(runtime);
-        drop(text_pump);
+        finish_ui_task("emo-text", text_pump);
         drop(zorder_rx);
         // 検体の複製は最後に捨てる（`SpineHarness::sample` の用心・テストの裏付けは無い）。
         drop(sample);

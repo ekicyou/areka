@@ -549,16 +549,15 @@ fn a_failed_font_tag_tells_unknown_key_missing_key_or_bad_value() {
     }
 }
 
-/// `\f` の分類（`check_script` と strict の再生が引く）: 受け取るだけ（語彙だけ・所有外・
-/// スタイルシートの語）は `Ignored`、知らないキー・キーなしは `UnknownKey`、値の誤りと
-/// それ以外の受理は診ない。
+/// `\f` の分類（`check_script` と strict の再生が引く）: 受け取るだけ（語彙だけ・所有外）は
+/// `Ignored`、知らないキー・キーなしは `UnknownKey`、値の誤りとそれ以外の受理は診ない。
 #[test]
 fn classify_font_tag_tells_ignored_unknown_key_or_nothing() {
     let rows: [(&[&str], Option<FontClass>); 16] = [
         (&["sub", "1"], Some(FontClass::Ignored)),
         (&["outline", "1"], Some(FontClass::Ignored)),
         (&["align", "center"], Some(FontClass::Ignored)),
-        (&["height", "large"], Some(FontClass::Ignored)),
+        (&["height", "large"], None),
         (&["colour", "red"], Some(FontClass::UnknownKey)),
         (&["Bold", "1"], Some(FontClass::UnknownKey)),
         (&[], Some(FontClass::UnknownKey)),
@@ -575,6 +574,13 @@ fn classify_font_tag_tells_ignored_unknown_key_or_nothing() {
     for (args, want) in rows {
         let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
         assert_eq!(classify_font_tag(&args), want, "{args:?} の分類");
+    }
+    for word in [
+        "xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "larger",
+        "smaller",
+    ] {
+        let args = ["height".to_owned(), word.to_owned()];
+        assert_eq!(classify_font_tag(&args), None, "{word} の分類");
     }
 }
 

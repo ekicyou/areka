@@ -18,7 +18,7 @@ use areka_runtime::hold;
 
 use super::user_break::UserBreakWiring;
 use super::{BalloonWiring, click_selection, dispatch_selection};
-use crate::link_press::{LinkAt, forget_on_right_press, link_at};
+use crate::link_press::{LinkAt, copy_key, forget_on_right_press, link_at};
 
 /// バルーン窓のポインタ押下ハンドラ（Bubble のみ処理・確定クリック発行）。
 ///
@@ -180,14 +180,14 @@ fn record_link(
     scope: usize,
     point: (f32, f32),
 ) -> bool {
-    let Some(link) = link_under_point(world, runtime, seat, scope, point) else {
+    let Some(key) = link_under_point(world, runtime, seat, scope, point).and_then(copy_key) else {
         return false;
     };
-    world.insert_resource(link.key);
+    world.insert_resource(key);
     true
 }
 
-/// 普通のバルーンの窓の、離した点の下のリンク。
+/// 普通のバルーンの窓の、ポインタの点の下のリンク。
 pub(crate) fn balloon_link_under(
     world: &World,
     window: Entity,

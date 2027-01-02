@@ -200,6 +200,49 @@ fn attaching_re_resolves_a_relative_height_against_the_new_default() {
     );
 }
 
+/// 語で変えた大きさも、装着で新しい既定を基準に解き直される。
+#[test]
+fn attaching_re_resolves_a_size_word_against_the_new_default() {
+    let mut state = TextLayerState::default();
+    state.apply_cue(&font("0", &["height", "large"]));
+    assert_eq!(st(&state, "0").current_look().height, 14.4);
+    state.apply_cue(&font("0", &["height", "larger"]));
+    assert_eq!(st(&state, "0").current_look().height, 17.279999);
+
+    state.set_look_layers(&ActorKey::from("0"), attached_layers());
+
+    assert_eq!(st(&state, "0").current_look().height, 28.8);
+}
+
+/// 大きさの語は記録を出さず、戻す指定で既定の大きさに戻る。
+#[test]
+fn the_size_words_are_silent_and_can_be_reset() {
+    let ((), events) = capture(|| {
+        let mut state = TextLayerState::default();
+        for word in [
+            "xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "larger",
+            "smaller",
+        ] {
+            state.apply_cue(&font("0", &["height", word]));
+        }
+        state.apply_cue(&font("0", &["height", "default"]));
+        assert_eq!(st(&state, "0").current_look().height, 12.0);
+
+        state.apply_cue(&font("0", &["height", "large"]));
+        state.apply_cue(&font("0", &["default"]));
+        assert_eq!(st(&state, "0").current_look().height, 12.0);
+
+        // 掛けると無限大になる値。件数 0 の主張が捕捉の空振りでないことの対照。
+        // 同じ値の記録は 1 台詞に 1 度だけなので、上の `larger` の記録に隠れないよう状態を作り直す。
+        let mut state = TextLayerState::default();
+        state.apply_cue(&font("0", &["height", "3e38"]));
+        state.apply_cue(&font("0", &["height", "larger"]));
+        assert_eq!(st(&state, "0").current_look().height, 3e38);
+    });
+
+    assert_eq!(warns(&events, ""), 1, "{events:?}");
+}
+
 /// 無効表示を土台にした状態で装着すると、**新しい無効表示の層**へ載せ直す。
 ///
 /// 較正——土台の層を憶えず既定へ載せ直す実装なら、色が新しい既定の色（255,0,0）になって赤。
@@ -294,18 +337,17 @@ fn the_record_returns_after_the_talk_starts_again() {
     );
 }
 
-/// 語彙のみの項目・スタイルシートの語も同じ 1 度化を通る。
+/// 語彙のみの項目も同じ 1 度化を通る。
 #[test]
 fn the_vocabulary_only_records_are_also_capped_at_one() {
     let ((), events) = capture(|| {
         let mut state = TextLayerState::default();
         for _ in 0..2 {
             state.apply_cue(&font("0", &["outline", "1"]));
-            state.apply_cue(&font("0", &["height", "x-large"]));
         }
     });
 
-    assert_eq!(warns(&events, "\\f の指定を適用できない"), 2);
+    assert_eq!(warns(&events, "\\f の指定を適用できない"), 1);
 }
 
 // ----------------------------------- 上下付きが有効なまま文字が追記された
@@ -706,15 +748,11 @@ fn the_disable_tag_is_a_bulk_reset_too() {
 #[test]
 fn no_failure_path_is_swallowed_without_a_record() {
     // （腕の綴り, その腕が通る記録）——`Ok(None)` だけが「失敗でないので記録なし」。
-    const ARMS: [(&str, Option<&str>); 6] = [
+    const ARMS: [(&str, Option<&str>); 5] = [
         ("Ok(None) => {}", None),
         ("Ok(Some(Note::Unowned)) =>", Some("tracing::debug!")),
         (
             "Ok(Some(Note::VocabularyOnly { key })) =>",
-            Some("self.warn_once("),
-        ),
-        (
-            "Ok(Some(Note::StylesheetKeyword)) =>",
             Some("self.warn_once("),
         ),
         (
