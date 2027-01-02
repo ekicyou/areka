@@ -72,6 +72,7 @@ ukadoc プロパティ **`currentghost.seriko.zorder`**（SSP 2.8.78・[SET有�
 ## 2026-12-31 棚卸69の再測定（main 137efa233）
 
 - **起動の入口の形が 5 本で食い違う**: `crates/areka-ghost/src/runtime_gate.rs` の `boot_with_gate` の最後の引数を、`system-property-values` と `property-catalog-lists` は `BootHooks`、`zorder-property` は `BootExtras`、`currentghost-property-others` は引数 `props`、`makoto-dll-host` は別の関数 `boot_with_makoto` に変える設計で、互いに触れていない。**提案（未決）**: 先に着地する spec が 1 つの構造体 `BootHooks` を作り、後の spec は欄を足す。
+- **決まった形（2027-01-02・`makoto-dll-host` の着地）**: `BootHooks` が `crates/areka-ghost/src/runtime_gate.rs` に在り、欄は `gate` と `makoto` である。この spec は欄を足す。
 - **消すファイルの相手**: この spec が削除する `crates/areka-placement/src/zorder_property_deferral_tests.rs` を、`property-catalog-lists` は直す設計である。後に着地した側が合わせる。
 - **行数の余裕**: `crates/areka-ghost/src/runtime.rs` は 940 行（上限 1,000 行）。
 - **先に要るもの**: 無し。`zorder-front-back` がこの spec の実装を待つ。`element-keyframe-motion` とは `crates/areka-runtime/src/{lib,frame}.rs` と `frame/wiring.rs` が重なる。

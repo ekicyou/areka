@@ -61,6 +61,7 @@ Win32 の採り口を 1 か所に集め（偽の値を差せる継ぎ目つき�
 ## 2026-12-31 棚卸69の再測定（main 137efa233）
 
 - **起動の入口の形が 5 本で食い違う**: `crates/areka-ghost/src/runtime_gate.rs` の `boot_with_gate` の最後の引数を、`system-property-values` と `property-catalog-lists` は `BootHooks`、`zorder-property` は `BootExtras`、`currentghost-property-others` は引数 `props`、`makoto-dll-host` は別の関数 `boot_with_makoto` に変える設計で、互いに触れていない。**提案（未決）**: 先に着地する spec が 1 つの構造体 `BootHooks` を作り、後の spec は欄を足す。 `os-state-events` と `desktop-change-events` も `BootHooks` に欄を足す設計なので、この spec の形を元にすると直しが少ない。
+- **決まった形（2027-01-02・`makoto-dll-host` の着地）**: `BootHooks` が `crates/areka-ghost/src/runtime_gate.rs` に在り、欄は `gate` と `makoto` である。この spec は欄を足す。
 - **守ること**: 動く値の読み手は、ほかのスレッドの返事を待たない。`system.dnd.mode` は「邪魔しない」モード（`quiet`／`normal`）である。
 - **Windows での測定**: 最初の測定（M1〜M19）は、スリープ・ロック・VPN の切断などを実際に起こすので、開発者の許しが要る。結果しだいで要件の文が変わる項目（M7・M8・M13）がある。
 - **行数の余裕**: `crates/areka-ghost/src/runtime.rs` は 940 行（上限 1,000 行）。
