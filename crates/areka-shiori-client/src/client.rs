@@ -333,7 +333,7 @@ impl<'a> Shiori3Client<'a> {
     /// [`request_timeout_from_env`] の `Option<Duration>` を `send_request` の `Duration` 引数へ写す:
     /// - env 不在 → `Some(REQUEST_TIMEOUT)`＝既定 60s（有限 timeout）。
     /// - env `"0"` → `None`＝**無限待ち**（デバッグ opt-in）を [`Duration::MAX`] に写す。凍結 ipc の
-    ///   `timeout_millis` が `Duration::MAX` を `u32::MAX` ミリ秒（≈49.7 日 ≈ 実質無限）へクランプ
+    ///   `timeout_millis` が `Duration::MAX` を `i32::MAX` ミリ秒（≈24.8 日 ≈ 実質無限）へクランプ
     ///   するため、無限待ちが有限復帰機構を壊さずに表現できる。
     fn effective_timeout(&self) -> Duration {
         match request_timeout_from_env() {

@@ -139,6 +139,28 @@ fn makoto_dll_that_never_replies_is_given_up_at_the_limit_and_not_called_again()
 }
 
 #[test]
+fn makoto_reply_is_used_when_the_reply_wait_has_no_limit() {
+    let ghost = MakotoGhost::new("makoto-e2e-no-limit", "");
+    ghost.place(
+        MakotoSide::Ghost,
+        &i686_makoto_dll(),
+        "makoto.dll",
+        "append=G\n",
+    );
+
+    let booted = ghost.boot(
+        r"\0hello\e",
+        MakotoLimits {
+            request_timeout: Duration::MAX,
+            ..AMPLE
+        },
+    );
+    assert_eq!(booted.next_script(), r"\0hello\eG");
+    shut_down(booted);
+    wait_for_no_helper(&ghost);
+}
+
+#[test]
 fn makoto_reply_wait_is_cut_by_a_bounded_shutdown_and_leaves_no_helper() {
     const REQUEST_MARK: &str = "asked.txt";
     let ghost = MakotoGhost::new("makoto-e2e-cut", "");
@@ -206,6 +228,25 @@ fn makoto_helper_that_ends_during_a_request_is_dropped_with_one_error() {
     });
 
     assert_eq!(only_error_reason(&events), Some("exited"));
+}
+
+/// 先の DLL は、自分の居るプロセスを終わらせる。後の DLL もこのテストも動き続ければ、どれも別のプロセスに居る。
+#[test]
+fn makoto_dlls_of_one_ghost_live_in_separate_helper_processes() {
+    let ghost = MakotoGhost::new("makoto-e2e-apart", "makoto,[ends.dll,stays.dll]\n");
+    for (name, settings) in [("ends.dll", "exit=request\n"), ("stays.dll", "append=S\n")] {
+        ghost.place(MakotoSide::Ghost, &i686_makoto_dll(), name, settings);
+    }
+
+    let (_chain, events) = capture(|| {
+        let booted = ghost.boot(r"\0hello\e", AMPLE);
+        assert_eq!(booted.next_script(), r"\0hello\eS");
+        assert!(ghost.helper_is_running(), "stays.dll is in a helper");
+        shut_down(booted)
+    });
+
+    assert_eq!(only_error_reason(&events), Some("exited"));
+    wait_for_no_helper(&ghost);
 }
 
 #[test]

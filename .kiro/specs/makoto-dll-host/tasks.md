@@ -249,7 +249,7 @@
   - _Dispatch: standard — 語と順は設計にあるが、相手の系への結線が要る_
   - _Requirements: 7.3_
 
-- [ ] 7. 確認と記録
+- [x] 7. 確認と記録
 - [x] 7.1 本物の補助のプロセスで、読み込みから変換、終了までを通しで確かめる
   - 試験用の DLL と設定ファイルを置いたゴーストを組む部品を作る。SHIORI は偽物とし、上限は環境変数でなく引数で渡す
   - 両側に 1 本ずつ置いた場合と、Shift_JIS で応答する場合を確かめる
@@ -276,7 +276,7 @@
   - _Dispatch: mechanical — 書く点と直す行が設計と要件にある_
   - _Requirements: 10.4, 10.5_
 
-- [ ] 7.4 Windows の実機で、開発者が本物の MAKOTO の DLL を確かめる
+- [x] 7.4 Windows の実機で、開発者が本物の MAKOTO の DLL を確かめる
   - 検体のゴーストの写しに YAYA as MAKOTO の UTF-8 改良版と語尾を変える小さな辞書を置き、ゴースト側・シェル側・両方の 3 通りを確かめる。Shift_JIS で応答する試験用の DLL で化けないことも確かめる
   - 残りの測る値（本物の DLL の降ろしの時間・1 秒の猶予で応答が間に合うか・YAYA の文字コードと 204 の扱い・OS の終了の全体の時間）を測る。外れたら「外れたら直す所」に従い、COMPAT に書いた内容との違いも直す
   - 配布物はリポジトリに入れない
@@ -301,12 +301,13 @@
 - 3.4: 仕事の送り端を持つ `sides` と、状態を持つ `LinkBoard` は別の鍵で、順は `sides` が先。3.6 の `swap` は、`sides` の鍵を持ったまま `LinkBoard` の片付けの旗を確かめ、起こして入れる。`start_unload` も `sides` の鍵を取る。外した DLL は送り端を落とすことで降ろし、`Unload` は送らない（翻訳の最中の台詞が前の鎖のまま終わるため）。
 - 3.5: `RetiredLinks::wait` は期限が来たら待つのをやめるだけで、DLL を終わらせない（設計に書かれていないので、終わらせるのは片付けの `wait_unloaded` だけにした）。`Condvar` の `wait_timeout_while` は、毒された鍵では最初の通知で戻るので使わない。
 - 3.6: 呼ぶ順は `begin_teardown` → kanade を待つ → `start_unload` → `wait_unloaded`。`start_unload` を飛ばすと、動いている DLL も `unload` を送らずに終わらせる。`hurry` だけが来ても片付けに入ったと扱う。上限は `MakotoHost::limits()` で読む。`LinkJob::Unload` は無くし、降ろしの頼みは送り端を落とすことだけにした（設計も直した）。
-- 4.1: 範囲外の不具合（`areka-shiori-host-ipc`・このタスクでは直していない）: 応答の上限を無制限（`AREKA_SHIORI_REQUEST_TIMEOUT_MS=0` → `Duration::MAX`）にすると、`timeout_millis` が `u32::MAX` に丸め、`SendMessageTimeoutW` は 0x80000000 ミリ秒以上をすぐ失敗にするので、健全な DLL も 1 回目の台詞で使えなくなる（実物の補助のプロセスで確認。SHIORI も同じ関数を通るが未確認）。直し方は `i32::MAX` で丸めること。7.2 は、往復の途中で切ったときに補助のプロセスが残らないことと `makoto_kill_failed` が出ないことを必ず確かめる（起動直後に終わらせる手を渡す配線を見るテストは、ほかに無い）。
+- 4.1: 応答の上限を無制限（`AREKA_SHIORI_REQUEST_TIMEOUT_MS=0` → `Duration::MAX`）にすると、`areka-shiori-host-ipc` の `timeout_millis` が `u32::MAX` に丸め、`SendMessageTimeoutW` は 0x80000000 ミリ秒以上をすぐ失敗にするので、健全な DLL も 1 回目の台詞で使えなくなっていた。最終検証の直しで `i32::MAX`（約 24.8 日）に丸めるようにした。SHIORI の要求も同じ関数を通る。7.2 は、往復の途中で切ったときに補助のプロセスが残らないことと `makoto_kill_failed` が出ないことを必ず確かめる（起動直後に終わらせる手を渡す配線を見るテストは、ほかに無い）。
 - 4.2: `plan_side` は片側につき 1 回だけ呼ぶ（`warn` もここで書く）。シェル側の `first_order` は、ゴースト側の本数の次から続ける。`request_timeout` が本物の相手まで届くことは、7.2 の `hang=request` の場面が上限の近くで終わることで確かめる（単体のテストでは見ていない）。
 - 5.1: `BootHooks` は `main` に無かったので、ここで作った（`runtime_gate.rs`）。鎖の入れ物は `GhostRuntime::makoto()` で取る（0 本でも在る）。このとき `areka` の単体テストに 1053 秒かかった（緑。記録にある値は 363 秒）。鎖の有無を比べても遅くなる様子は無く、理由は分かっていない。完了の段の全体テストで見比べる。
 - 5.2: `GhostRuntime` を終了の口を通さずに落とすと kanade が止まらず、鎖の DLL も areka の終わりまで残る（この spec より前からの作り。ふつうの道には無いことを読んで確かめた）。外への書き込みと DLL の両方が固まると、`shutdown` は約 5 秒かかりうる。OS の終了の 3 秒と猶予 1 秒の関係は、5.4 のテストで固定する。
 - 5.3: 降ろしの期限を鎖ごとに取り直す誤りは、実時間の上限を確かめないと捕まらないので、テストにせず読んで確かめた。
 - 6.2: 6.1 と 6.2 は結線していない。2027-01-02 の `main`（`c821e22f8`）に在るのは `config-parse-diagnostics` と `ghost-fmo` の文書だけで、コードは無い。後に着地する側が行う: `config-parse-diagnostics` は鍵 `makoto` を `(Ghost, Shell)` の `Folded` で登録し、`read_makoto_decl` を登録した鍵の表で読む。`ghost-fmo` は `MakotoHost::running(side)` を足し、`modulestate` に `makoto-ghost:running`・`makoto-shell:running` を入れ、FMO の片付けを `SessionEndDone::done` より前に置く（設計の「ほかの spec との順」）。完了の前に `main` をもう一度確かめる。
 - 7.1: 範囲外の不具合: `emo2_greeting_e2e_test` の 2 本は決まったフォルダ `target/test-roots/areka_emo2_greeting_ghost_shared` を共有するので、`ghost` のテストの exe を同時に何本も走らせると赤になることがある（1 本なら緑。新しいテストを外しても同じ）。
-- 7.2: 落ちた補助のプロセスへの送信も `Ipc(Timeout)` で戻るので、誤りの種類では落ちたのか応えないのかを分けられない。上限より前の失敗なら 5 秒まで（上限は越えない）、上限に達していれば 100 ミリ秒だけプロセスの終わりを待って決める。SHIORI の側（`areka-kanade` の `real.rs`）は今も 100 ミリ秒で決めており、機械が混むと同じ取り違えが起きるかは確かめていない（範囲外）。4.1 の上限が無制限の不具合では、外すまでに 5 秒かかる。要件 4.8 の記憶の後始末は、通しのテストが道を通るだけで、漏れを見つけるテストは無い。
+- 7.2: 落ちた補助のプロセスへの送信も `Ipc(Timeout)` で戻るので、誤りの種類では落ちたのか応えないのかを分けられない。上限より前の失敗なら 5 秒まで（上限は越えない）、上限に達していれば 100 ミリ秒だけプロセスの終わりを待って決める。SHIORI の側（`areka-kanade` の `real.rs`）は今も 100 ミリ秒で決めており、機械が混むと同じ取り違えが起きるかは確かめていない（範囲外）。要件 4.8 の記憶の後始末は、通しのテストが道を通るだけで、漏れを見つけるテストは無い。
 - 7.3: 台帳 `ledger/shiori.toml` の説明には写し元 `briefing-shiori.md` があり、`ukadoc-survey check` は両者の食い違いを見つけない。直すときは写し元を先に直して貼り直す。「トランスレータ」の行は `degraded`（シェルを切り替えても起動時のシェルの DLL が残る）とし、付け外しは `makoto-reload-directives` が持つ。`sstp.alwaystranslate` の「外から台本を受け取る口が無い」は MCP の `sakurascript` で古くなった疑いがあり、確かめていない（範囲外）。
+- 7.4: 最終検証で、`cargo test -p areka` を並べて走らせたときに `alloc_talk_shiori_tests` の 2 本が赤になった（−688 バイトと +164 バイト）。1 本だけの回し直しは 6 回ずつ緑。起票済みの揺れとして `alloc-talk-cage-flakes/brief.md` の表に足した。全体テストは /kiro-complete で回す。

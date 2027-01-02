@@ -6,7 +6,7 @@
 |---|---|
 | Shift_JIS で応答する試験用の DLL で化けない（要件 10.2） | 確かめた |
 | 3 通りの置き方の手順を、試験用の DLL で通す | 確かめた |
-| YAYA as MAKOTO の 3 通り（要件 10.1） | 未実施（配布物が無い） |
+| YAYA as MAKOTO の 3 通り（要件 10.1） | 確かめた |
 
 ## 確かめ方
 
@@ -52,51 +52,66 @@
 
 ## YAYA as MAKOTO の確認
 
-### 開発者が渡すもの
+### 使った物
 
-配布物を展開したフォルダのパスを渡す。配布物はリポジトリに入れず、置き場はリポジトリの外か `target\` の下にする。
+| 項目 | 値 |
+|---|---|
+| 配布物 | `YAYA_as_MAKOTO_UTF-8(20250116).7z`（353,707 バイト） |
+| 配布元 | NightWork <https://nightwork.sakura.ne.jp/ukagaka/tools/YAYA_as_MAKOTO_UTF-8/YAYA_as_MAKOTO_UTF-8.html> |
+| 配布物の SHA-256 | `1e585185f2267fe9a082890497c20747cba66367f2ba1ebbde19a3cfe0e1ac22` |
+| DLL | `makoto.dll`（32 ビット・ファイルの版は 5.71.9.0・説明書では yaya.dll Tc571-9） |
 
-### 配布物の説明書から読むこと
+配布物はリポジトリに入れていない。展開した物は `target\yaya-as-makoto\` に置いた。
 
-配布物を見ていないので、次の点は分かっていない。
+### 説明書と辞書から分かったこと
 
-- 版と配布元
-- DLL のファイル名と、32 ビットの DLL であること
-- DLL と同じフォルダに置く設定ファイルと辞書の名前、辞書の文字コード
-- 台詞を受け取る辞書の関数の名前と、引数、返す値
-- 台詞を変えないときの返し方（204 を返すか）
-- 要求の `Charset` を見るか、応答をどの文字コードで書くか
-- 記録をファイルに書くか
+- `makoto.dll` と `makoto.txt`（設定）を置くフォルダの下に、辞書のフォルダ `makoto\` を置く。文字コードは設定の `charset, UTF-8` で決まる。
+- 台詞の置き換えは `makoto\makoto.lst` に `'置換前の正規表現',"置換後"` の行で書く。
+- 辞書の `request` が `EXECUTE` を受け、`OnExecute` が台詞を置き換える。台詞が変わらなければ `204 No Content` を返す。
+- 要求の `Charset` は変数に入れるだけで、応答には設定の文字コード（`UTF-8`）を書く。
 
-### 手順
+### 置き方
 
-1. 展開したフォルダを 2 つに写す。DLL・設定ファイル・辞書は、写したフォルダの直下からの配置を説明書のとおりにする。DLL が `load` で受け取るのは、ゴースト側では `ghost\master`、シェル側では `shell\master` のパスである。
-2. 1 つ目の辞書は台詞の末尾に `【甲】` を、2 つ目の辞書は `【乙】` を足すだけのものにする。
-3. 排他テストの机を借り、次のコマンドを回す。所要の見込みは約 3 分である。
+展開した `YAYA_as_MAKOTO_UTF-8` の中身を 2 つに写し、`makoto\makoto.lst` だけを次の内容に替えた。写しの中身を、ゴースト側は `ghost\master`、シェル側は `shell\master` の直下に置いた。DLL の名前が `makoto.dll` なので、`descript.txt` の宣言は要らない。
 
-   ```powershell
-   $env:AREKA_MAKOTO_REAL_RUN_DIRS="<1 つ目のフォルダ>;<2 つ目のフォルダ>"; pwsh -NoProfile -File tools/real-run.ps1 -- cargo test --locked -p areka --test makoto_real_run -- --ignored gui_distribution --test-threads=1 --nocapture
-   ```
+| 置く側 | `makoto\makoto.lst` |
+|---|---|
+| ゴースト側 | `'。$',"。【甲】"` |
+| シェル側 | `'。$',"。【乙】"` と `'【甲】$',"【甲】【乙】"` |
 
-4. `target\makoto-real-run\distribution-*.txt` の値を下の表に写す。
-5. 降ろしの時間が 1 秒を超えたとき、台詞が化けたとき、`doc/compat-architecture.md` §8 の説明と動きが違ったときは、設計の「Windows で測る値」の「外れたら直す所」に従う。
+回したコマンド（2 つのフォルダは絶対パスで渡す）:
+
+```powershell
+$env:AREKA_MAKOTO_REAL_RUN_DIRS="<ゴースト側のフォルダ>;<シェル側のフォルダ>"; pwsh -NoProfile -File tools/real-run.ps1 -- cargo test --locked -p areka --test makoto_real_run -- --ignored gui_distribution --test-threads=1 --nocapture
+```
 
 ### 結果
 
-使った版: 未実施。DLL と辞書の名前: 未実施。
+2027-01-02 に、debug ビルドの areka を 3 回起こした。3 回とも上の判定をすべて満たした。
 
-| 置き方 | 再生へ渡った台本 | 使った文字コード（`charset`・`charset_switched`） | 台詞 1 つの往復 | 降ろしの時間 |
-|---|---|---|---|---|
-| ゴースト側 | 未実施 | 未実施 | 未実施 | 未実施 |
-| シェル側 | 未実施 | 未実施 | 未実施 | 未実施 |
-| 両方 | 未実施 | 未実施 | 未実施 | 未実施 |
+| 置き方 | 再生へ渡った 1 つ目の台本 | 台詞 1 つの往復（1 つ目・2 つ目） | 降ろしの時間 |
+|---|---|---|---|
+| ゴースト側 | `\0次の表をソースで見る能力。【甲】` | 1.55 ミリ秒・1.43 ミリ秒 | 31 ミリ秒 |
+| シェル側 | `\0次の表をソースで見る能力。【乙】` | 1.61 ミリ秒・1.52 ミリ秒 | 83 ミリ秒 |
+| 両方 | `\0次の表をソースで見る能力。【甲】【乙】` | 3.50 ミリ秒・3.37 ミリ秒 | 105 ミリ秒・106 ミリ秒 |
+
+記録の行の抜き書き（両方に置いた走り。`side` より後の欄だけを写し、終わりの挨拶 `OnClose` の `makoto_no_content` の 2 行は省いた）:
+
+```text
+side="ghost" dll="makoto.dll" event="makoto_loaded" order=1 charset="UTF-8" charset_source="charset"
+side="shell" dll="makoto.dll" event="makoto_loaded" order=2 charset="UTF-8" charset_source="charset"
+side="ghost" dll="makoto.dll" event="makoto_no_content" source_id="OnFirstBoot"
+side="shell" dll="makoto.dll" event="makoto_no_content" source_id="OnFirstBoot"
+side="ghost" dll="makoto.dll" event="makoto_unloaded"
+side="shell" dll="makoto.dll" event="makoto_unloaded"
+```
 
 | 測る値 | 仮の答え | 結果 |
 |---|---|---|
-| 降ろしの時間 | 100 ミリ秒まで | 未実施 |
-| 1 秒の猶予で応答が間に合うか | 間に合う | 未実施 |
-| 要求の `Charset` を見るか | UTF-8 で話す | 未実施 |
-| 台詞を変えないときの返し方 | 決めていない | 未実施 |
+| 降ろしの時間 | 100 ミリ秒まで | 31〜106 ミリ秒。上限の 1 秒に収まるので、直す所は無い |
+| 1 秒の猶予で応答が間に合うか | 間に合う | 往復は DLL 1 つで約 1.5 ミリ秒。猶予に入ってからの応答は試していない |
+| 要求の `Charset` を見るか | UTF-8 で話す | 見ない。UTF-8 で話し、最初の台詞から化けない。`charset_switched` は出なかった |
+| 台詞を変えないときの返し方 | 決めていない | 204 を返す。`emo2` の最初の挨拶と終わりの挨拶が元のまま再生へ渡り、`makoto_no_content` が出た |
 
 ## Windows の終了の時間
 
@@ -109,4 +124,11 @@ Windows の終了は実機で行っていない。DLL が止まっていると�
 | 同 `the_makoto_grace_leaves_at_least_half_of_each_limit` | 応答を待つ 1 秒が、上限の半分以下である | 0.01 秒未満 |
 | `seat_reaper_makoto_tests.rs` の `every_hung_unload_is_cut_at_the_unload_deadline_and_not_before` | 止まった降ろしが、期限で切られる | 1.02 秒 |
 
-本番の上限は 3 秒なので、止まった DLL は後始末を始めてから 2.8 秒で切られる。1 つ目と 2 つ目のテストは上限を 60 秒にして順と期限の値を確かめるもので、`on_os_session_end` 全体が 3 秒で終わることを実測したものではない。
+上の 1 つ目と 2 つ目のテストは、上限を 60 秒にして順と期限の値を確かめる。本番の上限（3 秒）での全体の時間は、同じ足場に一時のテストを足して 3 回ずつ測った（測った後に外した）。2 席のゴーストの DLL を 2 つとも止め、後始末の始まりから `SessionEndDone::done` が戻るまでを数えた。
+
+| DLL の止まり方 | 全体の時間 | 終わらせた回数 |
+|---|---|---|
+| 降ろしで止まる | 2.801 秒・2.801 秒・2.802 秒 | 2 つとも 1 回 |
+| 応答で止まる | 1.001 秒・1.001 秒・1.002 秒 | 2 つとも 1 回 |
+
+どちらも 3 秒に収まり、起動中の印も消えたので、直す所は無い。この値は偽の SHIORI と偽の DLL によるもので、本物の補助のプロセスを終わらせる時間と、本体の受け手が `done` の前に行う仕事（残った知らせを渡す `drain_layer_notices` と、土台を止める `stop_reactor`）は含まない。

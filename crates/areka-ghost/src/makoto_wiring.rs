@@ -18,7 +18,7 @@ use crate::shiori_wiring::{CharsetCandidate, decide_charset, ghost_label, shiori
 
 /// 片付けに入ってから、MAKOTO の応答か読み込みを待つ時間。
 pub const MAKOTO_TEARDOWN_GRACE: Duration = Duration::from_secs(1);
-/// 期限の無い終わり方で、MAKOTO の降ろしを始めてから待つ時間。
+/// 期限の無い終わり方で、ほかの後始末が済んでから、MAKOTO の降ろしの終わりを待つ時間。
 pub const MAKOTO_UNLOAD_LIMIT: Duration = Duration::from_secs(1);
 
 /// `makoto,` が書かれていない側で使う DLL。
@@ -72,7 +72,7 @@ pub struct MakotoLimits {
     pub request_timeout: Duration,
     /// 片付けに入ってから、応答か読み込みを待つ時間。
     pub teardown_grace: Duration,
-    /// 期限の無い終わり方で、降ろしを始めてから待つ時間。
+    /// 期限の無い終わり方で、ほかの後始末が済んでから、降ろしの終わりを待つ時間。
     pub unload_limit: Duration,
 }
 

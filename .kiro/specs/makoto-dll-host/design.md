@@ -35,7 +35,7 @@
 
 ### Out of Boundary
 - SHIORI の見張り `ShioriProbe`・`ShioriCut`・`WaitBudget` の意味と実装。
-- 補助のプロセスの exe（`areka-shiori-host`）、通信の書き方（`areka-shiori-host-ipc`）、`shiori3.rs`、`client.rs`。
+- 補助のプロセスの exe（`areka-shiori-host`）、通信の書き方（`areka-shiori-host-ipc`）、`shiori3.rs`、`client.rs`。例外として、上限なしの指定で送信がすぐ失敗する不具合だけは `areka-shiori-host-ipc` で直した（「Modified Files」）。
 - 入れ替えの口を呼ぶ側（台本の命令・MCP・シェルの切り替え）。
 - `GhostBootOptions`、`boot_config.rs`、根の `Cargo.toml`、`MountModel`。
 
@@ -121,12 +121,15 @@ crates/
 │   └── makoto_tests.rs
 ├── areka-ghost/src/
 │   ├── helper_launch.rs          # 補助のプロセスを起こす → 握手 → LOAD の返事（SHIORI と共用）
+│   ├── helper_launch_tests.rs    # 起こせないときの誤り
+│   ├── shiori_wiring_decide_charset_tests.rs  # 最初の文字コードの優先順
 │   ├── makoto_wiring.rs          # 使う DLL と最初の文字コードを決め、本番の接続を作る
 │   ├── makoto_wiring_tests.rs
 │   ├── makoto_peer.rs            # MakotoPeer の本物（補助のプロセスとの往復・降ろし・終わらせる手）
 │   ├── makoto_link.rs            # DLL 1 本のスレッドの本体（読み込み・往復・記録・保守）
 │   ├── makoto_peer_tests.rs      # 起こす前に決まる段
-│   ├── makoto_link_tests.rs
+│   ├── makoto_link_tests.rs      # 読み込み・降ろし・切るときの状態と記録
+│   ├── makoto_link_execute_tests.rs  # 台詞 1 つの往復の結果・状態・記録・文字コード
 │   ├── makoto_test_support.rs    # 偽の相手（areka-ghost の兄弟テストが共有する）
 │   ├── makoto_chain.rs           # MakotoHost（鎖・待ち・入れ替え・片付け）
 │   ├── makoto_chain_tests.rs     # 順序・失敗・入れ替え
@@ -141,11 +144,12 @@ crates/
 │   └── makoto_helper_e2e_test.rs # 本物の補助のプロセスの通しのテスト
 ├── areka-shiori-makoto-testdll/
 │   ├── Cargo.toml                # [lib] name = "makoto"・crate-type = ["cdylib"]
-│   └── src/{lib.rs, config.rs, config_tests.rs, bindings.rs}
+│   └── src/{lib.rs, lib_tests.rs, config.rs, config_tests.rs, bindings.rs}
 ├── areka-session/src/
 │   ├── session_end_makoto_tests.rs   # OS の終了で席をまたぐ順・時間・印
 │   ├── makoto_test_support.rs        # 席のテストが使う偽の相手
 │   └── seat_reaper_makoto_tests.rs   # 背景の席の期限を縮める
+├── areka/tests/makoto_real_run.rs    # 本物の areka での実機の確かめ
 └── tool-bindings/src/areka-shiori-makoto-testdll.txt
 ```
 
@@ -155,6 +159,8 @@ crates/
 |---|---|
 | `crates/areka-parsers/src/package/mod.rs` | `makoto` の宣言と公開 |
 | `crates/areka-shiori-client/src/lib.rs` | `pub mod makoto` |
+| `crates/areka-shiori-host-ipc/src/lib.rs`・`send_timeout_tests.rs` | `timeout_millis` の頭打ちを `i32::MAX` ミリ秒（約 24.8 日）に下げる。`SendMessageTimeoutW` は 0x80000000 ミリ秒以上を渡すとすぐ期限切れで戻るので、上限なしの指定では、正常な SHIORI も MAKOTO の DLL も最初の要求で失敗していた |
+| `crates/areka-shiori-client/src/client.rs` | 上の頭打ちの値を書いた説明のコメントだけ |
 | `crates/areka-kanade/src/translate.rs`・`actor_translate_tests.rs` | `TranslateSeams` に `discard_backlog`。素通しは偽 |
 | `crates/areka-kanade/src/actor.rs`（968 行）・`lib.rs` | `actor_backlog` を呼ぶ数行と宣言。1,000 行の番人に触れない |
 | `crates/areka-ghost/src/lib.rs` | モジュールの宣言と公開 |
@@ -168,12 +174,19 @@ crates/
 | `crates/areka-session/src/ghost_session_handle.rs`（227 行） | 「MAKOTO の降ろしを待たずに降ろす」口を、`GhostSession` から `GhostRuntime::shutdown_leaving_makoto` まで通す |
 | `crates/areka-session/src/session_end.rs`（204 行） | `SessionEndDone` に鎖の入れ物と待つ期限を持たせ、`done` が終わりの記録の直前に MAKOTO の降ろしを待つ |
 | `crates/areka-session/src/seat_reaper.rs`（257 行） | 背景で降ろし中の席の `MakotoHost` を持ち、待つ前に期限を縮める。`SessionRemains` に、MAKOTO の降ろしを待たない降ろし方を足す（上の行の口が通る） |
+| `crates/areka-session/src/lib.rs` | テスト支援 `makoto_test_support` の宣言 |
+| `crates/log-capture-kit/tests/workspace_scan/mod.rs` | 生成した束縛のファイルの数（36 → 37） |
 | `crates/tool-bindings/src/main.rs` | `INSTRUCTIONS` に `areka-shiori-makoto-testdll` |
 | `tools/bindings_api_guard.py` | `C_VOID_ALLOWLIST` に試験用の DLL の `load`・`request`（HGLOBAL の値を渡す口） |
 | `tools/test-all.ps1` | 「build i686 artifacts」の段に `-p areka-shiori-makoto-testdll`。冒頭の説明の DLL の数 |
 | `Cargo.lock` | 新しいクレートの 1 項目 |
 | `THIRD-PARTY-NOTICES.md` | 作り直す（試験用の DLL の名前も並ぶ） |
 | `doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/{assets,shiori}.toml` | 要件 10.4・10.5 |
+| `doc/ukadoc-coverage/` の `briefing.md`・`briefing-assets.md`・`briefing-shiori.md`・`linkage.md`・`roadmap-draft.md`・`report/{assets,summary}.md` | 台帳に合わせた件数と文 |
+| `doc/testing.md` | 実機の確かめ `makoto_real_run.rs` の回し方 |
+| `doc/ssp-mcp/log-convention.md` | `ghost-shutdown` を書くファイルの名前 |
+| `.kiro/steering/structure.md`・`crates/areka-shiori-client/README.md` | 試験用の DLL の一覧と建て方 |
+| `.claude/skills/kiro-complete/SKILL.md`・`.claude/skills/release/procedure.md` | i686 の成果物を建てるコマンドに試験用の DLL を足す |
 
 `boot_config.rs`（811 行）と `model.rs` は変えない。brief はどちらも触る先に挙げていたが、鎖は `ShioriWiring::Helper` の腕で組めばよく、`makoto,` の読みは鎖を組むときに 1 回読めば足りる。`resolve_with_shell` に入れると、1 回の起動で 3 回以上読まれ、警告も重なる。
 
@@ -323,6 +336,7 @@ kanade の待ちは、起きるたびに次の順で判断する。
 - 長い待ちが終わった直後で、kanade が溜まった通知をまだ処理している間に片付けに入ると、旗は立たず、通知は捨てられない。上限に達した DLL はもう呼ばないので、同じ DLL では 1 回しか起きない。
 - アプリの終了は、背景で降ろし中の席を待ってから残りの席を降ろす。両方に止まった DLL があると、MAKOTO の待ちは合わせて最長 4 秒ほどになる（計算で、測っていない）。このとき窓は閉じている。
 - 同じ場合に、書いている最中の背景の仕事を待つ 3 秒（`EXIT_WAIT_LIMIT`）も使い切ることがある。この 3 秒は、背景の席を待ち始めた時から数えるためである。
+- リンクの滞在の通知 `OnChoiceHover`・`OnAnchorHover`（`crates/areka-input/src/link_hover.rs`）は `RaiseEvent` で送られるので、溜まっていても捨てられず、SHIORI と往復する。カーソルがリンクに 1 回とどまるごとに 1 通なので、影響は小さい。
 
 ### 溜まった通知を捨てる
 
@@ -547,10 +561,14 @@ pub enum MakotoSide { Ghost, Shell }
 
 /// 起こす DLL 1 本の材料。
 pub struct LinkPlan {
+    /// ゴーストの名前（記録に使う）。
+    pub ghost: String,
     pub side: MakotoSide,
     /// 鎖の中の順番（1 から。記録に使う）。
     pub order: usize,
     pub dll: String,
+    /// DLL のパス（読み込みの失敗の記録に使う）。
+    pub dll_path: PathBuf,
     pub negotiator: CharsetNegotiator,
     pub charset_source: &'static str,
     pub connect: MakotoConnector,
@@ -844,7 +862,11 @@ pub fn boot_with_hooks(
 
 ### 記録の一覧
 
-宛先は `ghost-makoto`（宣言の読みだけは `areka-parsers` の今の宛先）。どの行も `ghost`・`side`・`dll` を持つ（`read_makoto_decl` の 2 種は、関数がゴーストと側を受け取らないので、代わりに読んだフォルダ `dir` を持つ）。
+宛先は `ghost-makoto`（宣言の読みだけは `areka-parsers` の今の宛先）。行は `ghost`・`side`・`dll` を持つ。例外は次のとおり。
+
+- `read_makoto_decl` の 2 種は、関数がゴーストと側を受け取らないので、代わりに読んだフォルダ `dir` を持つ。
+- `backlog_discarded` は `ghost` だけを持つ。
+- 起こした直後のプロセスを終わらせ損ねたときの `makoto_kill_failed`（`hand_over_kill`）と、文字コードの交渉の行（宛先は `shiori-charset`。表には載せない）は、行の欄には 3 つを持たない。接続のスレッドの span `makoto` が 3 つを持つ。
 
 | event | 段 | 書く所 | 1 件に保つ仕組み |
 |---|---|---|---|
@@ -913,6 +935,8 @@ pub fn boot_with_hooks(
 4. `hang=request` の最中に `shutdown_within`（猶予 200 ミリ秒・予算 60 秒）。`ShioriCut` なしで戻り、補助のプロセスが残らない（7.3, 7.5）。
 5. `exit=request` で、`reason` が `exited` の `error` 1 件（6.3）。
 6. `load=fail`・i686 の `shiori_v4.dll`・x64 の DLL・無いファイルを並べ、段の語がそれぞれ `load_refused`・`not_legacy_entry`・`not_32bit`・`file_missing` になり、同じ鎖の正しい DLL は働く（6.1, 6.2, 4.2）。
+7. `exit=request` の DLL と語を足す DLL を 1 体の鎖に並べる。先の DLL のプロセスが終わっても、後の DLL が別の補助のプロセスで語を足す（4.1）。
+8. 応答を待つ上限を `Duration::MAX` にしても、応答が使われる（6.4）。
 
 判断の網羅は決定論のテストに置き、通しのテストは「本物の境でも同じ形で現れること」だけを見る。
 

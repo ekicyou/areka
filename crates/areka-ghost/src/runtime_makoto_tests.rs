@@ -10,6 +10,7 @@ use dola::time::testing::at_ms;
 use temp_path_kit::TempPath;
 
 use super::*;
+use crate::makoto_peer::ExchangeFailure;
 use crate::makoto_test_support::{FakeCall, FakeDll, appending, plan};
 use crate::makoto_wiring::{MakotoLimits, MakotoSide, MakotoWiring};
 use crate::talk_gate::{Admission, TalkGate};
@@ -280,6 +281,21 @@ fn two_ghosts_keep_separate_chains() {
     dll_a.wait_called(FakeCall::Unload);
     assert_eq!(b.runtime.makoto().translate("x", "OnTest"), "xB");
     assert_eq!(dll_b.count(FakeCall::Unload), 0);
+    b.shut_down();
+}
+
+#[test]
+fn a_failed_dll_of_one_ghost_leaves_the_other_ghost_translating() {
+    let failing = FakeDll::new(|_| Err(ExchangeFailure::Exited));
+    let healthy = appending("B");
+    let mut a = Booted::new("runtime-makoto-fail-a", with(&failing));
+    let mut b = Booted::new("runtime-makoto-fail-b", with(&healthy));
+
+    assert_eq!(a.greeting(), GREETING);
+    assert_eq!(failing.count(FakeCall::Exchange), 1);
+    assert_eq!(b.greeting(), format!("{GREETING}B"));
+
+    a.shut_down();
     b.shut_down();
 }
 
