@@ -894,6 +894,9 @@ mod answers;
 #[path = "tooltip_hover.rs"]
 mod hover;
 
+#[path = "link_hover.rs"]
+mod link_hover;
+
 #[cfg(test)]
 #[path = "tooltip_tests.rs"]
 mod tests;

@@ -330,7 +330,7 @@ fn wheel_with_a_runtime_borrow_failure_is_recorded_and_sent_as_mouse_wheel() {
     assert_eq!(sent, vec![wheel(0, -120, (20, 10), Some("Head"))]);
     let failed = logs
         .iter()
-        .filter(|l| l.contains("level=ERROR") && l.contains("balloon_runtime_borrow_failed"))
+        .filter(|l| l.contains("level=ERROR") && l.contains("箱の上のホイール"))
         .count();
     assert_eq!(failed, 1, "{logs:?}");
 }

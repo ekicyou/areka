@@ -68,10 +68,11 @@ const ANCHOR_SELECTED: ChoicePaint = ChoicePaint {
 
 /// スコープ 0 の文字の場所 1 つ（普通のバルーンか箱）と、そこへ流す台本。
 struct Scene {
+    // 送信端を持つ `talk` は、ループを回す `rig` より先に落とす。
+    talk: Talk,
     rig: Rig,
     place: PlaceKey,
     binding: TextSlotBinding,
-    talk: Talk,
     now: TimeSpan,
 }
 

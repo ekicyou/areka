@@ -627,6 +627,21 @@ pub(crate) fn draw_to_pixels_as(
     draw: impl FnOnce(&ID2D1DeviceContext),
     mode: ComposeMode,
 ) -> Pixels {
+    draw_to_rows(w, h, root_transform, draw, mode, |rows, pitch| Pixels {
+        width: w,
+        bytes: rows_to_bgra8(rows, pitch, (w, h), mode),
+    })
+}
+
+/// [`draw_to_pixels_as`] と同じに描き、写し先の行（`mode` の形式のまま・`pitch` バイト刻み）を `read` へ渡す。
+pub(crate) fn draw_to_rows<R>(
+    w: u32,
+    h: u32,
+    root_transform: Matrix3x2,
+    draw: impl FnOnce(&ID2D1DeviceContext),
+    mode: ComposeMode,
+    read: impl FnOnce(&[u8], u32) -> R,
+) -> R {
     let format = intermediate_format(mode);
     let dc = warp_dc();
     prepare_dc(&dc, mode);
@@ -654,8 +669,8 @@ pub(crate) fn draw_to_pixels_as(
         let len =
             (h as usize).saturating_sub(1) * mapped.pitch as usize + w as usize * pixel_bytes(mode);
         let rows = std::slice::from_raw_parts(mapped.bits, len);
-        let bytes = rows_to_bgra8(rows, mapped.pitch, (w, h), mode);
+        let read = read(rows, mapped.pitch);
         staging.Unmap().unwrap();
-        Pixels { width: w, bytes }
+        read
     }
 }

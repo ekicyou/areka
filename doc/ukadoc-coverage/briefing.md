@@ -982,21 +982,22 @@ items = 166
 2026-12-19 に `mouse-hover-event` が `OnMouseHover` を未対応から実装済みへ移した（`list_shiori_event` は実装済み 75・未対応 211 になった）。
 2026-12-24 に `key-press-event` が `OnKeyPress` を未対応から実装済みへ移した（`list_shiori_event` は実装済み 76・未対応 210 になった）。
 2026-12-27 に `balloon-break-position` が `OnBalloonBreak` を縮退から実装済みへ移した（`list_shiori_event` は実装済み 77・縮退 0 になった）。
+2027-01-01 に `balloon-link-hover` が `OnChoiceHover`・`OnAnchorHover` を未対応から、`balloon_tooltip` を語彙のみから実装済みへ移した（`list_shiori_event` は実装済み 79・未対応 208、`list_shiori_resource` は実装済み 35・語彙のみ 124 になった）。
 
 ```toml
 [[barrier]]
 page = "list_shiori_event"
-implemented = 77
+implemented = 79
 vocabulary_only = 0
 degraded = 0
-absent = 210
+absent = 208
 alias = 3
 not_applicable = 0
 
 [[barrier]]
 page = "list_shiori_resource"
-implemented = 34
-vocabulary_only = 125
+implemented = 35
+vocabulary_only = 124
 degraded = 0
 absent = 0
 alias = 0

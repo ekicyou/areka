@@ -17,7 +17,7 @@ use areka_emo_text::actor::{TextLayerRuntime, present_frame, spawn_emo_text};
 use areka_emo_text::place::PlaceKey;
 use areka_emo_text::sink::EmoTextSink;
 use areka_emo_text::state::SpanKind;
-use areka_runtime::spine::pump_until_idle;
+use areka_runtime::spine::{finish_ui_task, pump_until_idle};
 use dola::cue::{ActorKey, CueSink};
 use wintf::executor::JoinHandle;
 
@@ -199,7 +199,7 @@ use super::test_support::{
 
 #[test]
 fn a_pressed_choice_row_settles_and_pressing_it_again_selects_nothing_without_warn() {
-    let (rt, _sink, _join) = runtime_in_choice_wait();
+    let (rt, sink, join) = runtime_in_choice_wait();
     let actor = ActorKey::from(ACTOR);
 
     let (_gpu, mut world, window) = gpu_balloon_world(&rt, 1.0, (120, 60), (0, 0));
@@ -254,4 +254,9 @@ fn a_pressed_choice_row_settles_and_pressing_it_again_selects_nothing_without_wa
             .any(|l| l.contains("choice_click_rejected") && l.contains("no_hit")),
         "当たらなかった押下として棄却される: {logs:?}"
     );
+
+    // 仕事が持つ実行時の複製を、装置の許可を返す前に手放す。
+    drop(sink);
+    finish_ui_task("emo-text", join);
+    drop(rt);
 }

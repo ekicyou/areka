@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::document::DolaDocument;
-use crate::runtime::keyframe_types::{FillMode, KeyframePoint, PointValue};
+use crate::runtime::keyframe_types::{FillMode, KeyframePoint, PointValue, SampleValue};
 use crate::runtime::types::{DirectRequest, DirectTarget};
 use crate::storyboard::{Storyboard, StoryboardEntry};
 use crate::time::testing::{at_ms, delta_ms, ms};
@@ -194,7 +194,7 @@ fn before_any_tick_instances_mean_every_frame() {
 }
 
 #[test]
-fn discrete_only_track_answers_the_next_point_and_numeric_steps_run_every_frame() {
+fn discrete_only_track_answers_the_next_point_and_numeric_steps_answer_the_next_jump() {
     let mut rt = DolaRuntime::with_seed(0);
     rt.start_keyframe(KeyframeRequest::new(
         "x",
@@ -219,7 +219,157 @@ fn discrete_only_track_answers_the_next_point_and_numeric_steps_run_every_frame(
         "steps(4)".parse().expect("steps easing"),
     ));
     rt.start_keyframe(request).expect("accepted");
-    assert_eq!(answer_after_tick(&mut rt, 100), NextChange::EveryFrame);
+    assert_eq!(answer_after_tick(&mut rt, 100), NextChange::At(at_ms(250)));
+}
+
+fn css(text: &str) -> EasingFunction {
+    EasingFunction::Css(text.parse().expect("css easing"))
+}
+
+fn sample(rt: &DolaRuntime) -> Option<f64> {
+    match rt.value("x") {
+        Some(EvaluatedValue::Keyframe(KeyframeSample::Applied {
+            value: SampleValue::Scalar(v),
+            ..
+        })) => Some(*v),
+        _ => None,
+    }
+}
+
+/// 答えた時刻の直前（2 刻み前と 1 刻み前）まで値が変わらないことを見てから、その時刻を刻む。
+fn tick_to_the_answer(rt: &mut DolaRuntime, case: &str) -> TimePoint {
+    let NextChange::At(answer) = rt.next_change() else {
+        panic!("{case}: expected a time, got {:?}", rt.next_change());
+    };
+    let before = rt.value("x").cloned();
+    for ticks in [2, 1] {
+        rt.tick(answer - TimeDelta::from_ticks(ticks));
+        assert_eq!(
+            rt.value("x"),
+            before.as_ref(),
+            "{case}: {ticks} ticks before"
+        );
+    }
+    rt.tick(answer);
+    answer
+}
+
+#[test]
+fn stepped_segments_sleep_until_each_jump_and_show_the_new_value_on_waking() {
+    let kinds: [(&str, &[f64]); 8] = [
+        ("step-start", &[1.0]),
+        ("step-end", &[0.0]),
+        ("steps(4)", &[0.0, 0.25, 0.5, 0.75]),
+        ("steps(4, start)", &[0.25, 0.5, 0.75, 1.0]),
+        (
+            "steps(7, end)",
+            &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0].map(|n| n / 7.0),
+        ),
+        ("steps(3, jump-start)", &[1.0, 2.0, 3.0].map(|n| n / 3.0)),
+        ("steps(3, jump-none)", &[0.0, 0.5, 1.0]),
+        ("steps(4, jump-both)", &[0.2, 0.4, 0.6, 0.8]),
+    ];
+    for (easing, levels) in kinds {
+        for duration_ms in [1, 333, 1001, 60_000, 86_400_000] {
+            for offset in [0.07, 1.0 / 3.0, 0.577] {
+                let case = format!("{easing}, {duration_ms} ms, point at {offset}");
+                let mut rt = DolaRuntime::with_seed(0);
+                let mut request = KeyframeRequest::new(
+                    "x",
+                    vec![scalar(0.0, 0.0), scalar(offset, 10.0), scalar(1.0, 30.0)],
+                    ms(duration_ms),
+                    at_ms(0),
+                );
+                request.easing = css(easing);
+                request.fill_mode = FillMode::Forwards;
+                rt.start_keyframe(request).expect("accepted");
+                let mut now = at_ms(0);
+                rt.tick(now);
+                for (from, to) in [(0.0, 10.0), (10.0, 30.0)] {
+                    if levels[0] != 0.0 && rt.next_change() == NextChange::EveryFrame {
+                        assert_eq!(sample(&rt), Some(from), "{case}: on the point");
+                        rt.tick(now + TimeDelta::from_ticks(1));
+                    }
+                    for level in levels {
+                        let expected = from + (to - from) * level;
+                        let got = sample(&rt).expect("applied");
+                        assert!((got - expected).abs() < 1e-9, "{case}: {got} != {expected}");
+                        now = tick_to_the_answer(&mut rt, &case);
+                    }
+                }
+                assert_eq!(now, at_ms(i64::from(duration_ms)), "{case}");
+                assert_eq!(sample(&rt), Some(30.0), "{case}");
+                assert_eq!(rt.next_change(), NextChange::Never, "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn stepped_laps_sleep_through_delays_gaps_scales_and_pauses() {
+    for scale in [0.3, 1.0, 7.0] {
+        for (gap, between) in [
+            (IterationDelay::None, None),
+            (IterationDelay::Fixed(ms(11)), Some(None)),
+        ] {
+            for pause_ticks in [0, 37] {
+                let case = format!("scale {scale}, gap {gap:?}, pause {pause_ticks}");
+                let mut rt = DolaRuntime::with_seed(0);
+                let mut request = ramp_on("x", 0);
+                request.easing = css("steps(4)");
+                request.time_scale = TimeScale::new(scale).expect("valid scale");
+                request.delay = delta_ms(37);
+                request.iterations = count(3);
+                request.iteration_delay = gap;
+                let group_id = rt.start_keyframe(request).expect("accepted").group_id;
+                rt.tick(at_ms(0));
+                assert_eq!(tick_to_the_answer(&mut rt, &case), at_ms(37), "{case}");
+                rt.pause(group_id, at_ms(37)).expect("pause");
+                let resumed = at_ms(37) + TimeDelta::from_ticks(pause_ticks);
+                rt.resume(group_id, resumed).expect("resume");
+                rt.tick(resumed);
+
+                let mut seen = vec![sample(&rt)];
+                while rt.next_change() != NextChange::Never {
+                    tick_to_the_answer(&mut rt, &case);
+                    seen.push(sample(&rt));
+                }
+                let lap = [Some(0.0), Some(0.25), Some(0.5), Some(0.75)];
+                let mut expected = Vec::new();
+                for last in [false, false, true] {
+                    expected.extend(lap);
+                    expected.extend(if last { Some(None) } else { between });
+                }
+                assert_eq!(seen, expected, "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn equal_points_and_flat_stretches_sleep_until_they_end() {
+    let mut rt = DolaRuntime::with_seed(0);
+    let mut request = ramp_on("x", 0);
+    request.points = vec![
+        scalar(0.0, 5.0),
+        scalar(0.3, 5.0),
+        scalar(0.6, 10.0),
+        scalar(1.0, 20.0),
+    ];
+    request.points[2].easing = Some(css("linear(0, 0.5 25%, 0.5 75%, 1)"));
+    rt.start_keyframe(request).expect("accepted");
+    rt.tick(at_ms(0));
+    assert_eq!(tick_to_the_answer(&mut rt, "equal points"), at_ms(300));
+    assert_eq!(rt.next_change(), NextChange::EveryFrame);
+    assert_eq!(answer_after_tick(&mut rt, 301), NextChange::EveryFrame);
+    assert!(sample(&rt).expect("applied") > 5.0);
+
+    assert_eq!(answer_after_tick(&mut rt, 650), NextChange::EveryFrame);
+    rt.tick(at_ms(750));
+    assert_eq!(sample(&rt), Some(15.0));
+    assert_eq!(tick_to_the_answer(&mut rt, "flat stretch"), at_ms(900));
+    assert_eq!(answer_after_tick(&mut rt, 901), NextChange::EveryFrame);
+    assert!(sample(&rt).expect("applied") > 15.0);
 }
 
 #[test]

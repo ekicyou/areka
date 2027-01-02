@@ -1,0 +1,27 @@
+{
+  "feature_name": "spine-gpu-device-release",
+  "created_at": "2027-01-01T10:08:21+09:00",
+  "updated_at": "2027-01-01T14:14:18Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2027-01-01T13:23:15Z",
+      "full_test": { "passed_at": "2027-01-01T14:14:18Z", "commit": "16745100147c5e6fbd705a473fdef24df20828e9" }
+    }
+  },
+  "ready_for_implementation": false
+}

@@ -1,0 +1,26 @@
+{
+  "feature_name": "element-keyframe-motion",
+  "created_at": "2026-12-30T14:09:56Z",
+  "updated_at": "2027-01-02T00:09:33Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2027-01-02T00:09:33Z"
+    }
+  },
+  "ready_for_implementation": true
+}

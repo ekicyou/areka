@@ -10,7 +10,7 @@ use tracing::debug;
 use crate::api::*;
 use crate::bindings::{
     AdjustWindowRectExForDpi, GWL_EXSTYLE, GWL_STYLE, GetDpiForWindow, HANDLE, HCURSOR, HMODULE,
-    HMONITOR, HWND,
+    HMONITOR, HWND, IsIconic,
 };
 use crate::ecs::types::{RectI, from_rect, to_rect};
 use crate::win_style::{WindowExStyleFlags, WindowStyleFlags};
@@ -39,7 +39,8 @@ pub struct WindowHandle {
 // `WindowMessage::from_executor` が値を写すために一時に作る。World は UI スレッドの `WinApp` が `Rc<RefCell<EcsWorld>>` で持ち、
 // `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。例外は 1 つで、areka-session の矩形の読み手
 // （`ghost_session_scope_rect.rs` の `standing`）は、`WindowKey` の整数から一時の値を自分のスレッドで作り、錠つきの表を引く
-// `standing_rect` にだけ渡して、そこで捨てる。
+// `standing_rect` にだけ渡して、そこで捨てる。UI スレッドの中では、`window_insets.rs` の `receive` が、最小化を
+// 尋ねるために `HWND` から一時に作る。
 // 使う: 上の一時の値を除き、同じ UI スレッドだけ。wintf の Input の `dispatch_drag_events`、UISetup の `apply_window_pos_changes`・`apply_window_insets`・`apply_window_hidden`、GraphicsSetup の
 // `init_window_graphics`、PreRenderSurface の `update_output_white`、FrameFinalize の `tooltip_frame`・`establish_owner_links`・
 // `apply_window_band`・`apply_window_beside`・`apply_zorder_pair_maintenance`・`apply_zorder_chain`・
@@ -49,7 +50,8 @@ pub struct WindowHandle {
 // FrameFinalize の `register_ghost_windows_click_through` とドラッグの observer が呼ぶ `balloon_drag_held`・`apply_balloon_shift`・
 // `enqueue_window_set_pos`、`&mut World` を取る `refresh_osuwari_targets`（`osuwari_watch.rs`。`as_raw` で窓の番号の
 // 整数に写すだけ）、`begin_osuwari` が呼ぶ `acquire_osuwari_target`（`osuwari_watch.rs`。同じく番号に写すだけ）、areka-runtime の
-// `publish_beside` が呼ぶ `owner_of`（`frame/osuwari_follow.rs`。`&World` で読み、`as_raw` の値を比べるだけ）、areka-session の FrameFinalize の `sync_scope_window_table` と `&mut World` を取る `wire_reader`（読み手のスレッドと
+// `publish_beside` が呼ぶ `owner_of`（`frame/osuwari_follow.rs`。`&World` で読み、`as_raw` の値を比べるだけ）、同じ crate の
+// シェルの動きの相の `window_presence`（`frame/keyframe_motion.rs`。`&World` で読み、最小化を尋ねるだけ）、areka-placement の `resize_window_by`（`follow/window_move.rs`。最小化を尋ねるだけ）、areka-session の FrameFinalize の `sync_scope_window_table` と `&mut World` を取る `wire_reader`（読み手のスレッドと
 // 分ける表へは `WindowKey` の整数に写して渡す）、本体のメニューの Input の `poll_menu_query` と押し離しの受け手が呼ぶ
 // `handle_release`・`poll_once`・`finish`。係はどれも `par_iter`／`ComputeTaskPool` へ仕事を出さない。
 // 捨てる: UI スレッド（窓の実体の despawn か、UI スレッドが持つ World と一緒に落ちる。窓そのものを壊すのは `WM_NCDESTROY`／
@@ -80,6 +82,12 @@ impl WindowHandle {
 
     pub(crate) fn hwnd(self) -> HWND {
         self.hwnd
+    }
+
+    /// 窓が最小化されているかを答える。
+    pub fn is_minimized(&self) -> bool {
+        // SAFETY: Win32 境界。取っ手の値を渡すだけの読みで、無効な取っ手には偽が返る。
+        unsafe { IsIconic(self.hwnd) }.as_bool()
     }
 
     /// ウィンドウのDPI値を取得
@@ -439,5 +447,15 @@ mod tests {
                 );
             },
         );
+    }
+
+    #[test]
+    fn is_minimized_follows_the_os_mark() {
+        crate::api::with_test_window(0, crate::bindings::WS_POPUP, None, |hwnd| {
+            let handle = WindowHandle::new(hwnd);
+            assert!(!handle.is_minimized());
+            crate::api::mark_minimized(hwnd);
+            assert!(handle.is_minimized());
+        });
     }
 }

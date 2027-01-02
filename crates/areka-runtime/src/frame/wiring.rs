@@ -26,6 +26,7 @@ use super::super::switch_assets::SwapPayload;
 use super::super::talk_lifecycle::TalkLifecycleSignal;
 use super::super::window_state_cue::WindowStateDirective;
 use super::super::zorder_cue::ZOrderDirective;
+use super::keyframe_motion::KeyframeMotionPhase;
 use super::move_hold::HeldCue;
 use super::raise_on_talk::RaiseOnTalkState;
 use super::scope_add::ScopeAdds;
@@ -38,6 +39,7 @@ use crate::scaling_write::{ScalingChange, ScalingSender};
 use crate::scope_scale::ScopeScaleCells;
 use crate::shell_tooltip_table::ShellTooltipTable;
 use areka_emo_text::state::TextLayerConfig;
+use areka_placement::AuthorDpi;
 use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
 
 /// 毎フレーム結線の NonSend 状態。
@@ -65,6 +67,8 @@ pub struct RuntimeWiring {
     pub(crate) timed: RefCell<super::timed_window::TimedWindows>,
     /// 位置の指令の相がキャラ窓の大きさを写す入れ物（フレームをまたいで使い回す）。
     pub(super) landed_sizes: RefCell<super::move_base_wait::WindowSizes>,
+    /// キーフレームの動きの台帳と入れ物（動きの相だけが触る）。
+    pub(super) keyframe_motion: KeyframeMotionPhase,
     /// 文字層 k 追従の相の入れ物（フレームをまたいで使い回す）。
     pub(super) text_scale: super::scale_text::TextScaleBuffers,
     /// トークの終わりの通し番号（バルーン可視性の相が `TalkEnded` を数えて進め、位置の指令の相が読む）。
@@ -116,6 +120,9 @@ pub struct RuntimeWiring {
     /// scope → 面ごとの定義の束（装着・バルーンの切り替えが入れる）。
     /// 今の定義（`balloon_models`）はここから書き手 [`super::balloon_face::select_balloon_face`] が引く。
     pub balloon_definitions: HashMap<u32, ScopeBalloonDefinitions>,
+    /// `balloon_definitions` を読んだときの、バルーンの作者の DPI（装着と、バルーンの切り替えが、定義と一緒に書く。
+    /// 後から足すスコープは、同じ DPI で組み立てる）。
+    pub(super) balloon_author_dpi: u16,
     /// scope → 今の定義の面の番号（書き手 [`super::balloon_face::select_balloon_face`] だけが書く）。
     pub balloon_faces: HashMap<u32, u32>,
     /// 文字層 k 追従で `text_slot_view` が `None` だった scope の警告済み集合（エッジガード）。
@@ -208,6 +215,7 @@ impl RuntimeWiring {
             move_ended_flows: RefCell::default(),
             timed: RefCell::default(),
             landed_sizes: RefCell::default(),
+            keyframe_motion: KeyframeMotionPhase::new(crate::entropy_seed()),
             text_scale: Default::default(),
             talk_ends: 0,
             move_talk_ends_seen: Cell::new(0),
@@ -222,6 +230,7 @@ impl RuntimeWiring {
             runtime,
             balloon_models: HashMap::new(),
             balloon_definitions: HashMap::new(),
+            balloon_author_dpi: AuthorDpi::DEFAULT.balloon,
             balloon_faces: HashMap::new(),
             text_scale_warned: BTreeSet::new(),
             unconnected_text: BTreeMap::new(),
@@ -470,6 +479,6 @@ pub mod test_support {
 
     /// 1 フレームの drain が受信端から取り出す指令の上限。
     pub fn max_drain_per_frame() -> usize {
-        super::super::drain_resnap::MAX_DRAIN_PER_FRAME
+        super::super::drain_fold::MAX_DRAIN_PER_FRAME
     }
 }

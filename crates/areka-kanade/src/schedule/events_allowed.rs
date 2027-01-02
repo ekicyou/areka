@@ -170,6 +170,11 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     "OnMouseLeaveAll",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnMouseHover:1
     "OnMouseHover",
+    // バルーンの選択肢・アンカーの上で止まったときの 2 語。
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnChoiceHover:1
+    "OnChoiceHover",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnAnchorHover:1
+    "OnAnchorHover",
     // シェル・バルーンにかかった倍率の 2 語。
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnShellScaling:1
     "OnShellScaling",

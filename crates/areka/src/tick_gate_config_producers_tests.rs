@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 ///
 /// 見出しは `crates/` からの相対（crate の名前＋その `src/` の中のパス）である。1 つのファイルが
 /// 起こし方を 2 つ使うときは**呼出ごとに 1 行**を置く。
-const AREKA_PRODUCERS: [(&str, &str, &str); 66] = [
+const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
     (
         "areka-emo-text/actor_held.rs",
         crate_source!("areka-emo-text", "src/actor_held.rs"),
@@ -35,6 +35,11 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 66] = [
     (
         "areka-input/lib.rs",
         crate_source!("areka-input", "src/lib.rs"),
+        "TickWaker::new().wake_after(",
+    ),
+    (
+        "areka-input/link_hover.rs",
+        crate_source!("areka-input", "src/link_hover.rs"),
         "TickWaker::new().wake_after(",
     ),
     (
@@ -103,13 +108,18 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 66] = [
         "TickWaker::new().wake()",
     ),
     (
-        "areka-runtime/frame/drain_resnap.rs",
-        crate_source!("areka-runtime", "src/frame/drain_resnap.rs"),
+        "areka-runtime/frame/drain_fold.rs",
+        crate_source!("areka-runtime", "src/frame/drain_fold.rs"),
         "TickWaker::new().wake()",
     ),
     (
         "areka-runtime/frame/drain_resnap_defer.rs",
         crate_source!("areka-runtime", "src/frame/drain_resnap_defer.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-runtime/frame/keyframe_motion.rs",
+        crate_source!("areka-runtime", "src/frame/keyframe_motion.rs"),
         "TickWaker::new().wake()",
     ),
     (

@@ -14,6 +14,8 @@
 //!   レイヤ順・`animation-sort`→ID 順の bind 合成規則・入れ子 surface・
 //!   循環検出・キャンバス外形算出をここで確定する。
 //!
+//! キーフレームの動き（[`motion`]）の台帳と計算もここに置く。
+//!
 //! 計画を絵にするのは下流（`areka-emo-present` の節と画面の外の描き手）で、この層は画素を作らない。
 //!
 //! ## 制約
@@ -46,7 +48,7 @@ pub use import::{
 };
 pub mod nesting;
 pub use look::{Affine, Crop, Look, LookField, LookIssue, Looks};
-pub use look_apply::{LookScratch, apply_looks};
+pub use look_apply::{LookScratch, PictureFacts, apply_looks};
 pub mod normalized;
 pub mod origin;
 pub mod pattern;
@@ -76,6 +78,7 @@ pub use boxes::{
 };
 pub mod fold;
 pub mod keyframe;
+pub mod motion;
 mod outline_walk;
 pub mod plan;
 mod plan_always;

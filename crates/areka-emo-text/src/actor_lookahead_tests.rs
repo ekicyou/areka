@@ -24,7 +24,7 @@ use dola::time::testing::at_ms;
 use dola::{TimePoint, TimeSpan};
 use log_capture_kit::{CapturedEvent, capture};
 
-use super::test_support::{balloon_model_of, capture_checked, pump_until_idle};
+use super::test_support::{PumpOnDrop, balloon_model_of, capture_checked, pump_until_idle};
 use super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding, spawn_emo_text};
 use crate::layout::{FixedMetrics, PositionedLine};
 use crate::place::PlaceKey;
@@ -100,6 +100,7 @@ pub(super) struct Rig {
     pub(super) world: World,
     sink: EmoTextSink,
     _drain: wintf_winmsg_executor::JoinHandle<()>,
+    _pump: PumpOnDrop,
 }
 
 impl Rig {
@@ -113,6 +114,7 @@ impl Rig {
             world: World::new(),
             sink,
             _drain: drain,
+            _pump: PumpOnDrop,
         }
     }
 

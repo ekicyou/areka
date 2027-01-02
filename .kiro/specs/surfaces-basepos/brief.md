@@ -133,3 +133,8 @@ surfaces.txt の `point.basepos.x/y` 宣言が parse で転記され、move 解�
 
 - `currentghost-property-others` は、窓の矩形と基準点のプロパティを、今の下端中央の決まりで答える。基準点が変わるこの spec が、`RectPart::BaseX`・`BaseY` と `project_resize` の付け替えを直す。面ごとの基準点は `SurfaceFact` に足せる。
 - 出どころ: `currentghost-property-others/design.md`「並行する spec との調整」。
+
+## 申し送り（`element-keyframe-motion` より・2027-01-02）
+
+- サーフェス全体の動きの変形の中心は、今は幅の真ん中と下端だけを使う。宣言された点を読むようにしたら、`areka-emo-compose/src/motion/place.rs` の `center_of` を直す。
+- 「areka は `point.basepos` をまだ読まない」という文を、`doc/keyframe-grammar.md` の変形の中心の節と、`doc/compat-architecture.md` §8 の「キーフレームの動き」から消す。

@@ -38,7 +38,8 @@ fn link_at_picks_the_link_a_left_click_would_select() {
         anchor_row(1, 0.0, 0.0, 100.0, 40.0),
         anchor_row(2, 0.0, 30.0, 100.0, 40.0),
     ];
-    let hit = |y: f32| at(&rows, 50.0, y).map(|l| (l.key.kind, l.key.ordinal, l.candidates));
+    let hit =
+        |y: f32| at(&rows, 50.0, y).map(|l| (l.key.kind, l.key.ordinal, copy_candidates(&l.row)));
 
     assert_eq!(
         hit(10.0),
@@ -57,7 +58,7 @@ fn link_at_picks_the_link_a_left_click_would_select() {
 }
 
 #[test]
-fn link_at_is_none_without_a_hit_or_candidates() {
+fn link_at_is_none_without_a_hit() {
     let rows = [row(0, 0.0, 0.0, 100.0, 20.0)];
     assert!(at(&rows, 50.0, 10.0).is_some());
     assert!(at(&rows, 50.0, 30.0).is_none(), "行の外");
@@ -84,9 +85,30 @@ fn link_at_is_none_without_a_hit_or_candidates() {
         ]
     };
     for label in ["", " \u{3000}"] {
-        assert!(
-            at(&blank(label), 50.0, 10.0).is_none(),
+        assert_eq!(
+            at(&blank(label), 50.0, 10.0).map(|l| l.key.kind),
+            Some(SpanKind::Choice),
             "題が空の選択肢の下のアンカーは、左クリックで選ばれないので引かない"
+        );
+    }
+}
+
+#[test]
+fn a_link_without_destination_or_label_is_retrieved_but_not_copyable() {
+    for base in [
+        row(0, 0.0, 0.0, 100.0, 20.0),
+        anchor_row(0, 0.0, 0.0, 100.0, 20.0),
+    ] {
+        let rows = [ChoiceHitRow {
+            label: String::new(),
+            ..base
+        }];
+        let link = at(&rows, 50.0, 10.0).expect("候補が無くても引ける");
+        assert_eq!(link.key.kind, rows[0].kind);
+        assert_eq!(
+            judge_release(&link.key.clone(), SCOPE, Some(link)),
+            LinkRelease::Left,
+            "コピーの側はリンクなし"
         );
     }
 }

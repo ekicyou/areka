@@ -1,6 +1,6 @@
 //! 右クリックメニュー。
 //!
-//! このファイルは登記の口を持つ: 枠 17 種（[`Frame::ALL`]）、登記の単位
+//! このファイルは登記の口を持つ: 枠 18 種（[`Frame::ALL`]）、登記の単位
 //! （[`MenuItem`]）、枠ごとに 1 つだけ持つ供給関数（[`Supplier`]）、登記・取り消し・写しの
 //! 取得（[`MenuRegistry`]）。列挙・切替・インストール・更新の各枠はメニュー本体を
 //! 触らず、自分の枠へ供給関数を登記して項目を足している（登記者は `*_frame.rs`）。
@@ -24,6 +24,7 @@
 //! [`tray_open`]（通知領域のアイコンの右クリックからメニューを開く入口）・
 //! [`close_all_frame`]（「すべて終了」枠の供給関数）・
 //! [`os_notification_frame`]（「通知を受け取る」枠の供給関数）・
+//! [`start_menu_frame`]（「スタートメニューに登録」枠の供給関数）・
 //! [`thumbnail`]（指している行のサムネイル）。
 
 pub(crate) mod balloon_frame;
@@ -51,6 +52,7 @@ pub(crate) mod runtime_guide;
 pub(crate) mod settings_frame;
 pub(crate) mod shell_frame;
 pub(crate) mod shortcut;
+pub(crate) mod start_menu_frame;
 mod thumbnail;
 pub(crate) mod tray_open;
 pub(crate) mod trigger;
@@ -118,6 +120,8 @@ pub(crate) enum Frame {
     RootRemove,
     /// 通知を受け取る
     OsNotification,
+    /// スタートメニューに登録
+    StartMenu,
     /// 設定…
     Settings,
     /// 情報
@@ -130,7 +134,7 @@ pub(crate) enum Frame {
 
 impl Frame {
     /// 全部の枠（判別値の順）。画面の並びの意味は持たない。
-    pub(crate) const ALL: [Frame; 17] = [
+    pub(crate) const ALL: [Frame; 18] = [
         Frame::Ghost,
         Frame::CallGhost,
         Frame::GhostSwap,
@@ -144,6 +148,7 @@ impl Frame {
         Frame::RootFront,
         Frame::RootRemove,
         Frame::OsNotification,
+        Frame::StartMenu,
         Frame::Settings,
         Frame::Info,
         Frame::Close,
@@ -362,7 +367,7 @@ fn take_notices(world: &mut World) {
     }
 }
 
-/// 起こした実行系のメニューの結線を作り、全部の枠を登記する。
+/// 起こした実行系のメニューの結線を作り、全部の枠を登記する（MSIX 版では「スタートメニューに登録」を除く）。
 fn wire_runtime_menu(world: &mut World, kanade: Sender<KanadeMsg>) {
     wire_menu(world, kanade);
     ghost_frame::register(world);
@@ -376,6 +381,7 @@ fn wire_runtime_menu(world: &mut World, kanade: Sender<KanadeMsg>) {
     reset_balloon_pos_frame::register(world);
     close_all_frame::register(world);
     os_notification_frame::register(world);
+    start_menu_frame::register(world, areka_session::package::is_msix());
 }
 
 /// メニューを起動に結ぶ。起動と読み直しのたびに、`RuntimeWired` の知らせを受けて呼ぶ（系の登録は

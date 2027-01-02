@@ -66,7 +66,7 @@ element3,balloon,b,20,112
 }
 ";
 
-fn shell_assets() -> (EmoWorld, areka_emo_atlas::AtlasTable) {
+pub(crate) fn shell_assets() -> (EmoWorld, areka_emo_atlas::AtlasTable) {
     let base = Path::new("shell/master");
     let surfaces = parse("surface1000\n{\nelement0,overlay,p.png,0,0\n}\n").surfaces;
     let (w, h) = NATIVE;
