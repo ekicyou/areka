@@ -38,6 +38,8 @@ C_VOID_ALLOWLIST = [
     ("areka-shiori-host-ipc", "send_copydata", "SHIORI の IPC の境で送り先の窓の取っ手の値を受ける"),
     ("areka-shiori-host-ipc", "send_copydata_response", "SHIORI の IPC の境で送り先の窓の取っ手の値を受ける"),
     ("areka-shiori-host-ipc", "send_request", "SHIORI の IPC の境で送り先の窓の取っ手の値を受ける"),
+    ("areka-shiori-makoto-testdll", "load", "MAKOTO DLL の書き出し口の ABI で HGLOBAL の取っ手の値を受け渡す"),
+    ("areka-shiori-makoto-testdll", "request", "MAKOTO DLL の書き出し口の ABI で HGLOBAL の取っ手の値を受け渡す"),
     ("areka-shiori-testdll", "load", "SHIORI DLL の書き出し口の ABI で HGLOBAL の取っ手の値を受け渡す"),
     ("areka-shiori-testdll", "request", "SHIORI DLL の書き出し口の ABI で HGLOBAL の取っ手の値を受け渡す"),
     ("areka-shiori-testdll-loadu", "load", "SHIORI DLL の書き出し口の ABI で HGLOBAL の取っ手の値を受け渡す"),

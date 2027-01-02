@@ -40,7 +40,7 @@ fn workspace_target() -> PathBuf {
 }
 
 /// 明示のターゲットで建てた `package` の成果物 `file` の場所。無ければ建て方を書いて panic する。
-fn explicit_target_output(triple: &str, package: &str, file: &str) -> PathBuf {
+pub fn explicit_target_output(triple: &str, package: &str, file: &str) -> PathBuf {
     let base = workspace_target().join(triple);
     ["debug", "release"]
         .iter()

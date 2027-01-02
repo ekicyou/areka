@@ -1,0 +1,19 @@
+[package]
+name = "areka-shiori-makoto-testdll"
+description = "host-32 minimal MAKOTO/2.0 DLL fixture (flat-C load/unload/request) whose behavior is chosen by a settings file next to it"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false # 試験用の DLL
+repository.workspace = true
+
+[lib]
+name = "makoto"                 # 出力を makoto.dll にする
+crate-type = ["cdylib"]
+
+[dependencies]
+encoding_rs = { workspace = true }
+
+[dependencies.windows-core]
+workspace = true

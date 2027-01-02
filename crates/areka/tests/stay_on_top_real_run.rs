@@ -31,27 +31,26 @@ mod bindings;
 #[path = "real_screen/common.rs"]
 mod common;
 
-use common::{Notes, copy_dir, json, lines_with, mouse, per_monitor, wait_new};
+use common::{
+    Notes, copy_dir, json, lines_with, mouse, per_monitor, place, screen_unavailable,
+    spawn_other_window, wait_new,
+};
 use real_run_kit::{Launch, RealRun, Run};
 use sample_ghost_kit::SampleRoot;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::Path;
-use std::sync::mpsc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
-use windows_core::{BOOL, PCWSTR, PWSTR, w};
+use windows_core::PWSTR;
 
 use bindings::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GW_HWNDNEXT, GW_OWNER, GWL_EXSTYLE,
-    GetForegroundWindow, GetMessageW, GetModuleHandleW, GetTopWindow, GetWindow, GetWindowLongPtrW,
-    GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HWND, HWND_NOTOPMOST, HWND_TOP,
-    HWND_TOPMOST, IsWindowVisible, LPARAM, LRESULT, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MSG,
-    POINT, RECT, RegisterClassW, SPI_GETSCREENSAVERRUNNING, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SetWindowPos, SystemParametersInfoW, TranslateMessage, WNDCLASSW, WPARAM, WS_EX_TOPMOST,
-    WS_OVERLAPPEDWINDOW, WS_VISIBLE, WindowFromPoint,
+    GW_HWNDNEXT, GW_OWNER, GWL_EXSTYLE, GetForegroundWindow, GetTopWindow, GetWindow,
+    GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HWND,
+    HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, IsWindowVisible, MOUSEEVENTF_LEFTDOWN,
+    MOUSEEVENTF_LEFTUP, POINT, RECT, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    WindowFromPoint,
 };
-use common::handle_from_raw;
 
 const REAL_RUN_ENV: &str = "AREKA_STAY_ON_TOP_REAL_RUN";
 /// 判定の分岐（受け口・状態・帯・組・鎖・シェルの切り替えの組の保ち）を debug まで開ける。
@@ -312,77 +311,6 @@ fn send_state(run: &mut Run, n: &mut Notes, script: &str) -> Option<String> {
     line
 }
 
-/// 試験のプロセスの「他のアプリの窓」。専用のスレッドで作り、メッセージを回し続ける
-/// （回さないと OS が応答なしの影の窓に差し替え、重なりの読みが狂う）。
-fn spawn_other_window(rect: [i32; 4]) -> isize {
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        per_monitor();
-        unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-            // SAFETY: 窓手続きが受けた引数をそのまま既定の処理へ渡す。
-            unsafe { DefWindowProcW(h, m, w, l) }
-        }
-        // SAFETY: 自分のモジュールを引くだけで、ポインタを渡さない。
-        let inst = unsafe { GetModuleHandleW(PCWSTR::null()) };
-        assert!(!inst.is_null(), "{}", windows_core::Error::from_thread());
-        let class = WNDCLASSW {
-            lpfnWndProc: Some(proc_),
-            hInstance: inst,
-            lpszClassName: w!("areka_sot_other_app"),
-            ..Default::default()
-        };
-        // SAFETY: class は呼び出しのあいだ生き、クラス名は 'static の w! 文字列。
-        unsafe { RegisterClassW(&class) };
-        // SAFETY: クラス名・題は 'static の w! 文字列で、親・メニュー・作成引数は渡さない。この窓はこのスレッドが持ち、下のループで回す。
-        let h = unsafe {
-            CreateWindowExW(
-                0,
-                w!("areka_sot_other_app"),
-                w!("stay-on-top other app"),
-                (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32,
-                rect[0],
-                rect[1],
-                rect[2] - rect[0],
-                rect[3] - rect[1],
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                inst,
-                std::ptr::null_mut(),
-            )
-        };
-        assert!(!h.is_null(), "{}", windows_core::Error::from_thread());
-        tx.send(h as isize).unwrap();
-        let mut msg = MSG::default();
-        // SAFETY: msg は呼び出しのあいだ生きる自分のローカル変数。
-        while unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) }.as_bool() {
-            // SAFETY: msg は GetMessageW が埋めた値で、呼び出しのあいだ生きる。
-            unsafe {
-                let _ = TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-        }
-    });
-    rx.recv().unwrap()
-}
-
-/// 窓を（入力先を変えずに）その帯の最上へ。
-fn place(h: isize, after: HWND) -> Result<(), String> {
-    // SAFETY: 窓の重ね順だけを動かす。HWND が無効でも失敗を返すだけで、ポインタを渡さない。
-    unsafe {
-        SetWindowPos(
-            handle_from_raw(h as *mut std::ffi::c_void),
-            after,
-            0,
-            0,
-            0,
-            0,
-            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
-        )
-    }
-    .ok()
-    .map_err(|e| format!("{e:?}"))
-}
-
 /// キャラクターの窓の上で、点の下がその窓になる点（中心に近い順に 9×9 の格子から）。
 /// areka はカーソルの無い所で窓を透ける形にするので、点ごとにカーソルを乗せて 300 ms 待ってから見る。
 fn hit_point(c: &Z) -> Option<(i32, i32)> {
@@ -444,32 +372,6 @@ fn measure_owned_chain(n: &mut Notes, label: &str, root: isize) {
         let _ = place(*h, HWND_NOTOPMOST);
     }
     sleep(Duration::from_millis(300));
-}
-
-/// 画面が使えない理由（スクリーンセーバーが動いている・入力先の窓が無い）。使えれば `None`。
-/// shortcut: 入力の desktop の名は読まない（`Win32_System_StationsAndDesktops` が要る）。ロック中は
-/// 入力先の窓が無いので、今はそれで拾う。拾えない形が出たら足す。
-fn screen_unavailable() -> Option<String> {
-    let mut running = BOOL(0);
-    // SAFETY: running は呼び出しのあいだ生きる BOOL で、SPI_GETSCREENSAVERRUNNING はそれへ書く。
-    let r = unsafe {
-        SystemParametersInfoW(
-            SPI_GETSCREENSAVERRUNNING as u32,
-            0,
-            (&raw mut running).cast(),
-            0,
-        )
-    };
-    if !r.as_bool() || running.as_bool() {
-        return Some(format!(
-            "スクリーンセーバーが動いている（読みの返り {r:?}）"
-        ));
-    }
-    // SAFETY: 引数もポインタも無い照会。
-    if unsafe { GetForegroundWindow() }.is_null() {
-        return Some("入力先の窓が無い（画面のロック中など）".into());
-    }
-    None
 }
 
 fn foreground_pid() -> u32 {
@@ -565,7 +467,7 @@ fn stay_on_top_directives_on_emo2() {
             v.iter().map(|z| z.rect[3]).max().unwrap() + 40,
         ]
     };
-    let other = spawn_other_window(rect);
+    let other = spawn_other_window(rect, (WS_OVERLAPPEDWINDOW | WS_VISIBLE) as u32);
     sleep(Duration::from_millis(500));
     // 利用者と同じく、ゴーストの窓の外の点をクリックして前に出す（裏のプロセスの `HWND_TOP` だけでは
     // OS が並びを変えないことがある）。点は左の縁の中ほど（ゴーストの窓の和より 40 px 外側）。

@@ -15,6 +15,7 @@
 //!   符号化・復号を `encoding_rs` へ委ねる。純粋・決定的（副作用はログのみ）。
 //! - [`shiori3`] — SHIORI/3.0 ワイヤコーデック（`build_request` / `parse_response`）。純粋・決定的。
 //! - [`shiori2`] — SHIORI/2.x の書き方（版の型 `ShioriVersion`・確かめの要求と判定 `VersionVerdict`）。純粋・決定的。
+//! - [`makoto`] — MAKOTO/2.0 の書き方（`build_execute` / `parse_reply`）。純粋・決定的。
 //! - [`client`] — `Shiori3Client`（`get`/`notify` の出口 API）。codec build → `send_request` →
 //!   parse → `RequestError` 統合を結線する。
 //! - [`error`] — 構造化エラー型（`thiserror`）。
@@ -47,6 +48,7 @@ pub mod host_sink;
 /// helper 孤児化防止（Job Object・KILL_ON_JOB_CLOSE）。Job Object の呼び出しをここへまとめる。
 mod job;
 pub mod lifecycle;
+pub mod makoto;
 pub mod parent_window;
 /// 要求と応答で運ぶ見出しの頭の一覧と、頭の一致。
 pub mod pass_thru;

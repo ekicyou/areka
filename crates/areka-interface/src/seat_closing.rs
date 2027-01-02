@@ -33,6 +33,7 @@ pub struct SeatClosing {
     app_ending: bool,
     /// 背景で降ろし中の、名簿に載る席とそのフォルダ（後始末が失敗したら印へ戻す）。
     reaping: Vec<(GhostSeatId, String)>,
+    reaping_cut: bool,
 }
 
 impl SeatClosing {
@@ -103,6 +104,16 @@ impl SeatClosing {
     /// 背景で降ろし中の席とフォルダを全部取り出す。
     pub fn take_all_reaping(&mut self) -> Vec<(GhostSeatId, String)> {
         std::mem::take(&mut self.reaping)
+    }
+
+    /// 降ろし中の席の待ちを打ち切ったことを覚える。
+    pub fn note_reaping_cut(&mut self) {
+        self.reaping_cut = true;
+    }
+
+    /// 降ろし中の席の待ちを打ち切ったことがあるか。
+    pub fn reaping_cut(&self) -> bool {
+        self.reaping_cut
     }
 }
 

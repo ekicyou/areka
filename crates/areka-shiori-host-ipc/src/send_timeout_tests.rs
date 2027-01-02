@@ -142,6 +142,38 @@ fn send_to_a_destroyed_window_is_send_failed() {
     );
 }
 
+#[test]
+fn timeout_millis_never_passes_what_the_send_takes() {
+    for (timeout, expected) in [
+        (Duration::ZERO, 0),
+        (Duration::from_millis(1_500), 1_500),
+        (Duration::from_millis(0x7FFF_FFFF), 0x7FFF_FFFF),
+        (Duration::from_millis(0x8000_0000), 0x7FFF_FFFF),
+        (Duration::MAX, 0x7FFF_FFFF),
+    ] {
+        assert_eq!(timeout_millis(timeout), expected, "{timeout:?}");
+    }
+}
+
+#[test]
+fn a_send_without_a_limit_reaches_a_pumping_window() {
+    let (hwnd, go_tx, done_rx, handle) = spawn_recording_window();
+    go_tx.send(()).expect("go");
+    let result = send_copydata(
+        hwnd as *mut c_void,
+        hwnd as *mut c_void,
+        MsgTag::Request,
+        b"no-limit",
+        Duration::MAX,
+    );
+    let received = close_and_collect(hwnd, done_rx, handle);
+    assert!(result.is_ok(), "上限なしの送りは Ok: got {result:?}");
+    assert_eq!(
+        received,
+        vec![(MsgTag::Request.as_u32() as usize, b"no-limit".to_vec())]
+    );
+}
+
 /// 見張る 1 つの割り当て（中身の先頭）が解放されたかを記録する割り当て器。
 struct WatchingAlloc;
 

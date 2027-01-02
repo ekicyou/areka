@@ -79,7 +79,7 @@ grep -E 'zorder_pair_maintain_always_on_top_tests\.rs|runtime/tick_bridge\.rs'
 - **#2 cursor-tag-canon**（6 件）——すべて `.kiro/specs/areka-P0-cursor-tag-canon/` の仕様文書。コードへの接触は 0 件。
 - **#3 ukadoc-survey-toolkit**（68 件）——`crates/ukadoc-survey/`（新規クレート）と `.kiro/specs/areka-P0-ukadoc-survey-toolkit/` のみ。この 2 つの接頭辞を除くと**残り 0 件**（`grep -v` で除いた結果が空であることを確認した）。既存クレートへの接触は 0 件。
 - **#4／#5／#6 ukadoc-survey-{assets,property,shiori}**（各 6 件）——それぞれ自分の仕様文書ディレクトリのみ。
-- **#8 makoto-2-0-spec-launch**（3 件）——`.kiro/specs/makoto-dll-host/brief.md`・`.kiro/specs/areka-P0-translate-pipeline/brief.md`・`.kiro/steering/roadmap.md`。
+- **#8 makoto-2-0-spec-launch**（3 件）——`.kiro/specs/completed/makoto-dll-host/brief.md`・`.kiro/specs/areka-P0-translate-pipeline/brief.md`・`.kiro/steering/roadmap.md`。
 - **#9 sakura-bare-tag-lexer**（12 件）——自分の仕様文書 6 件と `crates/areka-parsers/src/sakura/` の 6 件（`lexer.rs`・`decode.rs`・`parse.rs`＋兄弟テスト 3 件）。`wintf` への接触は 0 件。
 
 ### 1.5 結論（R9.8 の「着手前に確かめて記録する」）

@@ -5,18 +5,21 @@ use std::time::Instant;
 
 use areka_interface::exit::FirstExit;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
+#[cfg(test)]
 use areka_placement::seat_windows::seat_windows;
 use areka_reactor::{FoundationState, HiddenWindow, IconId, Notice};
 use areka_session::app_exit::on_taskbar_close;
 use bevy_ecs::prelude::*;
+#[cfg(test)]
 use wintf::ecs::window::{BandOp, WindowBandQueue};
+#[cfg(test)]
 use wintf::ecs::{WindowHandle, WindowHidden};
 
 use super::desk::ReactorDesk;
-use crate::bindings::{HWND, IsWindowVisible};
 use crate::menu::reactor_show::release_foreground;
 use crate::menu::readme_window;
 use crate::menu::tray_open::open_from_tray;
+use crate::seat_raise;
 
 /// 土台が受け取った知らせを、届いた順にこの刻みの中で行う系（メニューの結果を読む系の後）。
 pub(crate) fn run(world: &mut World, mut was_usable: Local<bool>) {
@@ -124,12 +127,11 @@ fn gone(id: IconId, action: &'static str) {
 
 /// 左クリック: その席の見えている窓を `\v` と同じ重なりの変更へ渡す（0 枚なら記録だけ）。
 pub(crate) fn raise_seat_windows(world: &mut World, seat: GhostSeatId) -> bool {
-    raise_where(world, seat, os_visible)
+    raise_where(world, seat, seat_raise::os_visible)
 }
 
 fn raise_where(world: &mut World, seat: GhostSeatId, shown: impl Fn(*mut c_void) -> bool) -> bool {
-    let targets = visible_windows(world, seat, shown);
-    if targets.is_empty() {
+    if seat_raise::raise_where(world, &[seat], shown) == 0 {
         tracing::info!(
             event = "tray_icon_click_ignored",
             seat = %seat,
@@ -140,39 +142,7 @@ fn raise_where(world: &mut World, seat: GhostSeatId, shown: impl Fn(*mut c_void)
         );
         return false;
     }
-    world
-        .get_resource_or_insert_with(WindowBandQueue::default)
-        .push(BandOp::Raise, targets);
     true
-}
-
-/// 席の全スコープのキャラクターとバルーンのうち、隠されておらず OS 上でも見えている窓。
-fn visible_windows(
-    world: &World,
-    seat: GhostSeatId,
-    shown: impl Fn(*mut c_void) -> bool,
-) -> Vec<Entity> {
-    let Some(windows) = seat_windows(world, seat) else {
-        return Vec::new();
-    };
-    windows
-        .scopes()
-        .flat_map(|scope| [windows.char_window(scope), windows.balloon_window(scope)])
-        .flatten()
-        .filter(|&window| {
-            world.get_entity(window).is_ok_and(|entity| {
-                !entity.contains::<WindowHidden>()
-                    && entity
-                        .get::<WindowHandle>()
-                        .is_some_and(|handle| shown(handle.as_raw()))
-            })
-        })
-        .collect()
-}
-
-fn os_visible(raw: *mut c_void) -> bool {
-    // SAFETY: `IsWindowVisible` は任意の HWND 値を受け取れ、無効な窓には偽を返すだけで副作用が無い。
-    unsafe { IsWindowVisible(raw as HWND) }.as_bool()
 }
 
 #[cfg(test)]

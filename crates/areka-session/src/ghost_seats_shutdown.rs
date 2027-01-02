@@ -1,5 +1,9 @@
 //! アプリの終わりに全部の席を降ろす繰り返し（`run()` の後の後始末と OS のセッションの終了が共有する）。
 
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use areka_ghost::{MAKOTO_TEARDOWN_GRACE, MAKOTO_UNLOAD_LIMIT, MakotoHost};
 use areka_kanade::{CloseReason, WaitBudget};
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
 use bevy_ecs::world::World;
@@ -34,6 +38,8 @@ pub struct SeatsDown {
     pub shiori_cut: bool,
     /// 降ろした順の席ごとの結果。
     pub seats: Vec<SeatDownOutcome>,
+    /// 降ろしを始めただけで、まだ待っていない MAKOTO の鎖（期限つきで降ろしたときだけ）。
+    pub makoto: Vec<Arc<MakotoHost>>,
 }
 
 impl SeatsDown {
@@ -87,8 +93,59 @@ pub fn take_seats_for_exit(world: &mut World) -> Vec<SeatToDown> {
 /// どの席も今の降ろし方（ticker → kanade の強制終了で `OnClose` の通知 → SHIORI → seriko）で降ろす。
 /// 終わりを起こした席の kanade は握手で止まっているので強制終了は空振りし、ほかの席は台詞を待たずに降りる。
 /// `budget` が在れば（OS のセッションの終了）同じ 1 つの期限を順に渡す（先に全部へ強制終了を送ってから
-/// 待つ形を取らないのは、降ろし途中の kanade へ送り直すと `OnClose` が 2 度届くため）。
+/// 待つ形を取らないのは、降ろし途中の kanade へ送り直すと `OnClose` が 2 度届くため）。MAKOTO の DLL が
+/// 降りるのは待たず、[`SeatsDown::makoto`] に載せて呼び手に任せる。
+/// `budget` が無ければ、MAKOTO の DLL が降りるのを、全部の席を降ろした後にまとめて 1 回だけ待つ。
 pub fn shutdown_all_seats(
+    seats: Vec<SeatToDown>,
+    reason: CloseReason,
+    budget: Option<WaitBudget>,
+) -> SeatsDown {
+    match budget {
+        Some(_) => {
+            let makoto = makoto_chains(&seats);
+            SeatsDown {
+                makoto,
+                ..down_in_order(seats, reason, budget)
+            }
+        }
+        None => down_then_wait_makoto(seats, reason, MAKOTO_TEARDOWN_GRACE, MAKOTO_UNLOAD_LIMIT),
+    }
+}
+
+/// 期限なしで全部の席を降ろし、残った MAKOTO の DLL を `unload_limit` まで待って終わらせる。
+///
+/// 応答を待つ猶予 `grace` も、降ろしの上限も、全部の席で 1 つずつ（席が増えても延びない）。
+pub(crate) fn down_then_wait_makoto(
+    seats: Vec<SeatToDown>,
+    reason: CloseReason,
+    grace: Duration,
+    unload_limit: Duration,
+) -> SeatsDown {
+    let chains = makoto_chains(&seats);
+    let reply_until = Instant::now() + grace;
+    for chain in &chains {
+        chain.begin_teardown(reply_until);
+    }
+    let down = down_in_order(seats, reason, None);
+    let unload_until = Instant::now() + unload_limit;
+    for chain in &chains {
+        chain.wait_unloaded(unload_until);
+    }
+    down
+}
+
+/// 実行系の在る席の、MAKOTO の鎖の写し（席を降ろした後も待てる）。
+fn makoto_chains(seats: &[SeatToDown]) -> Vec<Arc<MakotoHost>> {
+    seats
+        .iter()
+        .filter_map(|seat| seat.session.ghost.runtime())
+        .map(|runtime| Arc::clone(runtime.makoto()))
+        .collect()
+}
+
+/// 渡された順に降ろす本体。MAKOTO の降ろしは始めるだけで、待つのは呼び手。
+fn down_in_order(
     seats: Vec<SeatToDown>,
     reason: CloseReason,
     budget: Option<WaitBudget>,
@@ -105,7 +162,7 @@ pub fn shutdown_all_seats(
         let ghost = seat_names(&session.ghost).name;
         let (down, cut) = match budget {
             Some(budget) => session.shutdown_within(reason, budget),
-            None => (session.shutdown(reason), None),
+            None => (session.shutdown_leaving_makoto(reason), None),
         };
         shiori_cut |= cut.is_some();
         let path = if quit { "handshake" } else { "force_quit" };
@@ -152,6 +209,7 @@ pub fn shutdown_all_seats(
         result,
         shiori_cut,
         seats: outcomes,
+        makoto: Vec::new(),
     }
 }
 

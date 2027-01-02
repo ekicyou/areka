@@ -81,6 +81,12 @@ pub mod boot_config;
 /// 起動前の解決は `install::startup::resolve_boot` が、記憶の書き込みは boot 成功直後の `on_boot_ok` が結線する。
 pub mod boot_resolve;
 
+/// 記憶の置き場ごとに areka を 1 つにする見張りと、2 つ目からの頼みの受け口。
+pub mod boot_guard;
+
+/// 2 つ目の areka からの頼みを扱う、World の側の部品。
+pub mod boot_handoff;
+
 /// 窓への閉鎖要求の受け手。
 pub mod app_exit;
 
@@ -155,6 +161,10 @@ pub mod descript_file_test_support;
 /// テストがゴーストの置き場を組む唯一の入口。
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_seats_test_support;
+
+// 席のテストが使う偽の MAKOTO の DLL。
+#[cfg(test)]
+mod makoto_test_support;
 
 /// テストが 2 体以上のゴーストの席を組む入口。
 #[cfg(any(test, feature = "test-support"))]

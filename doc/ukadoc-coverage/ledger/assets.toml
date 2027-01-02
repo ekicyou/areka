@@ -2972,19 +2972,17 @@ areka の placement::descript_window_keys::read_default_surfaces がゴースト
 """
 
 [entry."ukadoc:descript_ghost:makoto_2c_30d5_30a1_30a4_30eb_540d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
 owner = "makoto-dll-host"
 priority = "E4"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: なし。
-areka は台詞を書き換える翻訳の DLL を呼ぶ仕組みを持たず、そのファイル名を書くこの欄を読む経路も無い。
-ゴーストの descript から areka が引くのは、areka-parsers の package::resolve が読む名前の欄と SHIORI のファイル名とシェルの置き場所の名前、同じ package::resolve が SHIORI マウントへ転記する shiori.encoding と shiori.forceencoding（SHIORI 通信の文字コードを areka-ghost の shiori_wiring::initial_charset が決めるのに使う）、同じクレートの charset::prescan_charset が読む文字コードの宣言、そして areka の placement::config::resolve_scope が読む窓の置き方の欄だけである。この欄はそのどれにも入っていないので、読まれることも記録が出ることもない。
-両方の表のすべての行を当たったが、この欄を名指しで引き受ける行は無い。
-担当 spec は makoto-dll-host（brief がゴースト側とシェル側の両方の `makoto,` を自分の範囲に挙げている）。
-束: トランスレータ（要件 8.4 の既定）・読む経路が無い（先に要る仕組み: 翻訳 DLL のホスティング）。束の順位: 60——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+areka はゴーストを起こすときにこの欄を読み、指された DLL を 32bit の助け手のプロセスに読み込んで、台詞を MAKOTO/2.0 で渡す。欄が無いか空なら、正典の既定どおり makoto.dll があれば使う。
+正典に無い決まり（`[a.dll,b.dll]` の形、32bit の DLL だけを対象にすること、失敗と文字コードの扱い）は doc/compat-architecture.md §8「MAKOTO の DLL」にある。
+根拠の場所: crates/areka-parsers/src/package/makoto.rs の read_makoto_decl、crates/areka-ghost/src/makoto_wiring.rs の plan_side。
+束: トランスレータ（要件 8.4 の既定）。束の順位: 60——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_ghost:menu.font.height_2c_30d5_30a9_30f3_30c8_30b5_30a4_30ba:1"]
@@ -3596,7 +3594,7 @@ areka には外から台詞を送り込む口が無く、それを常に翻訳�
 ゴーストの descript から areka が引くのは、areka-parsers の package::resolve が読む名前の欄と SHIORI のファイル名とシェルの置き場所の名前、同じ package::resolve が SHIORI マウントへ転記する shiori.encoding と shiori.forceencoding（SHIORI 通信の文字コードを areka-ghost の shiori_wiring::initial_charset が決めるのに使う）、同じクレートの charset::prescan_charset が読む文字コードの宣言、そして areka の placement::config::resolve_scope が読む窓の置き方の欄だけである。この欄はそのどれにも入っていないので、読まれることも記録が出ることもない。
 翻訳の後半を持つ makoto-dll-host の brief は、この欄を対象外と宣言している（外から台詞を送り込む口が未実装であることを理由に挙げている）。要件の定めどおり担当の欄は空にした。
 両方の表のすべての行を当たったが、この欄を名指しで引き受ける行は無い。
-束: トランスレータ（要件 8.4 の既定）・読む経路が無い（先に要る仕組み: 翻訳 DLL のホスティング）。束の順位: 60——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+束: トランスレータ（要件 8.4 の既定）・読む経路が無い（先に要る仕組み: 外との通信）。束の順位: 60——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:descript_ghost:title_2c_8868_793a_540d:1"]
@@ -8032,7 +8030,7 @@ links = [
   { kind = "same-feature", to = "ukadoc:manual_translator" },
 ]
 note = """
-壊れ方: 黙って壊れる。記録: なし。この項目はページ 1 枚をまとめて指す粗い粒度で、ページの中の記述を 1 つずつ分けて持っていない。ページはゴーストとシェルのフォルダ構成の全体像を示す。areka は ghost/master と shell/master の 2 点までは正典どおりに解決するが、ページが並べる要素のうち makoto.dll・updates2.dau・アイコン・カーソルなどを読む経路が無いので、ページ全体としては満たしていない。ベースウェアの違いに触れる注記があるが、SSP でも有効な記述なので対象外にはしない。
+壊れ方: 黙って壊れる。記録: なし。この項目はページ 1 枚をまとめて指す粗い粒度で、ページの中の記述を 1 つずつ分けて持っていない。ページはゴーストとシェルのフォルダ構成の全体像を示す。areka は ghost/master と shell/master の 2 点までは正典どおりに解決するが、ページが並べる要素のうち updates2.dau・アイコン・カーソルなどを読む経路が無いので、ページ全体としては満たしていない。ベースウェアの違いに触れる注記があるが、SSP でも有効な記述なので対象外にはしない。
 担当は空。ページ 1 枚をまとめて指すこの粒度を引き受ける spec は無い（担当が決まるのは、このページが並べるファイルのうち、それぞれの定義ファイルの中の個々の欄であって、ページ全体ではない）。担当の割り当ては areka-P0-ukadoc-coverage-roadmap に委ねる。
 関連の向き: 正典の本文が相手のページを名指しで指しているとき、指している側にだけ関連を置き、指されている側には戻りの関連を置かない。このページは全体の図を示したうえで、細かい中身を「ゴースト」「シェル」「バルーン」「オーナードローメニュー」「トランスレータ」の各ページへ振り分けている。名指しで指している先をすべて関連に置いた。
 束: 仕組み全体を説明するページ全体・読む経路が無い（先に要る仕組み: ページ 1 枚がまとめて指す仕組み全体）。束の順位: 62——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -8050,7 +8048,7 @@ links = [
   { kind = "same-feature", to = "ukadoc:manual_update" },
 ]
 note = """
-壊れ方: 黙って壊れる。記録: なし。この項目はページ 1 枚をまとめて指す粗い粒度で、ページの中の記述を 1 つずつ分けて持っていない。ページは ghost/master に置くファイル一式（descript.txt・shiori.dll・saori の dll・makoto.dll・updates2.dau・アイコン・カーソル・サムネイル画像・AI グラフの画像）を並べる。areka は descript.txt と shiori.dll までは扱うが、残りを読む経路が 1 か所も無いので、ページ全体としては満たしていない。
+壊れ方: 黙って壊れる。記録: なし。この項目はページ 1 枚をまとめて指す粗い粒度で、ページの中の記述を 1 つずつ分けて持っていない。ページは ghost/master に置くファイル一式（descript.txt・shiori.dll・saori の dll・makoto.dll・updates2.dau・アイコン・カーソル・サムネイル画像・AI グラフの画像）を並べる。areka は descript.txt・shiori.dll・makoto.dll までは扱うが、残りを読む経路が 1 か所も無いので、ページ全体としては満たしていない。
 担当は空。ページ 1 枚をまとめて指すこの粒度を引き受ける spec は無い（担当が決まるのは、このページが並べるファイルのうち、descript.txt の中の個々の欄であって、ページ全体ではない）。担当の割り当ては areka-P0-ukadoc-coverage-roadmap に委ねる。
 関連の向き: 正典の本文が相手のページを名指しで指しているとき、指している側にだけ関連を置き、指されている側には戻りの関連を置かない。このページは ghost/master に置くファイルを並べる途中で、更新用のファイルについては「ネットワーク」のページ、makoto.dll については「トランスレータ」のページ、その makoto.dll はシェル側にも置けるという話で「シェル」のページを名指しで指している。その先をすべて関連に置いた。「全体の構成」のページはここを名指しで指しているが、戻りの関連は置かないので、その関連はあちらにある。
 束: 仕組み全体を説明するページ全体・読む経路が無い（先に要る仕組み: ページ 1 枚がまとめて指す仕組み全体）。束の順位: 62——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -8107,7 +8105,7 @@ links = [
   { kind = "same-feature", to = "ukadoc:manual_translator" },
 ]
 note = """
-壊れ方: 黙って壊れる。記録: なし。この項目はページ 1 枚をまとめて指す粗い粒度で、ページの中の記述を 1 つずつ分けて持っていない。ページは shell/master に置くファイル一式（descript.txt・立ち絵の画像・surfaces.txt・分割された surfaces の追加ファイル・alias.txt・surfacetable.txt・サムネイル画像・makoto.dll・メニュー用の画像 3 枚）を並べる。areka が読むのは areka-emo-present の shell_target::surfaces_files::read_surfaces_files が開く surfaces.txt と分割された追加ファイル（シェルのフォルダ直下の `surfaces***.txt`）と、シェルのフォルダ直下の alias.txt（別名だけ）と、同 shell_target::load_shell_target がシェルのフォルダ直下から拾う `surface<番号>.png` の綴りの立ち絵までで、surfacetable.txt・makoto.dll・メニュー用の画像を読む経路が無いので、ページ全体としては満たしていない（ファイル名だけの立ち絵を読むようになったのは 2026-09-20・`areka-P0-shell-implicit-surface`。この粒度では状態は変えない）。ベースウェアの違いに触れる注記があるが、SSP でも有効な記述なので対象外にはしない。
+壊れ方: 黙って壊れる。記録: なし。この項目はページ 1 枚をまとめて指す粗い粒度で、ページの中の記述を 1 つずつ分けて持っていない。ページは shell/master に置くファイル一式（descript.txt・立ち絵の画像・surfaces.txt・分割された surfaces の追加ファイル・alias.txt・surfacetable.txt・サムネイル画像・makoto.dll・メニュー用の画像 3 枚）を並べる。areka が読むのは areka-emo-present の shell_target::surfaces_files::read_surfaces_files が開く surfaces.txt と分割された追加ファイル（シェルのフォルダ直下の `surfaces***.txt`）と、シェルのフォルダ直下の alias.txt（別名だけ）と、同 shell_target::load_shell_target がシェルのフォルダ直下から拾う `surface<番号>.png` の綴りの立ち絵と、areka-ghost が起動のときに読み込むシェルの makoto.dll までで、surfacetable.txt・メニュー用の画像を読む経路が無いので、ページ全体としては満たしていない（ファイル名だけの立ち絵を読むようになったのは 2026-09-20・`areka-P0-shell-implicit-surface`。この粒度では状態は変えない）。ベースウェアの違いに触れる注記があるが、SSP でも有効な記述なので対象外にはしない。
 担当は空。ページ 1 枚をまとめて指すこの粒度を引き受ける spec は無い（担当が決まるのは、このページが並べるファイルのうち、descript.txt と surfaces.txt の中の個々の欄であって、ページ全体ではない）。担当の割り当ては areka-P0-ukadoc-coverage-roadmap に委ねる。
 関連の向き: 正典の本文が相手のページを名指しで指しているとき、指している側にだけ関連を置き、指されている側には戻りの関連を置かない。このページは shell/master に置くファイルを並べる途中で、メニュー用の画像については「オーナードローメニュー」のページ、makoto.dll については「トランスレータ」のページと、同じものをゴースト側にも置けるという話で「ゴースト」のページを名指しで指している。その先をすべて関連に置いた。「全体の構成」のページはここを名指しで指しているが、戻りの関連は置かないので、その関連はあちらにある。
 areka が受け取るのに正典に項目の見出しが無い語が 2 つある——surface.append と kero.surface.alias。どちらも areka-parsers の shell::decode::dispatch_block がブロックの種別として見分けている。2026-09-05 に正典の今の版を直に読んで確かめたところ、surface.append は surfaces.txt のページの節の見出しと説明の文に、kero.surface.alias は同じページの説明の文だけに現れ、どちらも項目の見出しにはなっていない。このページ（シェル）にはどちらの綴りも 1 度も現れず、ここが触れているのは旧仕様の alias.txt が surfaces.txt に統合されたことだけで、綴りが違う。見出しごとに取り出した写しにはこの 2 語がどこにも入っていないので、カタログにも id が無く、この 2 語に対応する行を台帳に作ることはできない。
@@ -8115,20 +8113,21 @@ areka が受け取るのに正典に項目の見出しが無い語が 2 つあ�
 """
 
 [entry."ukadoc:manual_translator"]
-status = "absent"
+status = "degraded"
 introduced = ""
-owner = "areka-P0-translate-pipeline"
+owner = "makoto-dll-host"
 priority = "E4"
 values = []
 links = [
   { kind = "same-feature", to = "ukadoc:descript_ghost:makoto_2c_30d5_30a1_30a4_30eb_540d:1" },
 ]
 note = """
-壊れ方: 黙って壊れる。記録: なし。この項目はページ 1 枚をまとめて指す粗い粒度で、ページの中の記述を 1 つずつ分けて持っていない。ページはトランスレータ（MAKOTO）の置き場と働きを定める。areka には makoto.dll を読み込む経路が 1 か所も無いので、ページ全体として何も無い。ベースウェアの違いに触れる注記があるが、SSP でも有効な記述なので対象外にはしない。
-担当は areka-P0-translate-pipeline。この spec の brief が範囲の In に挙げているのは翻訳の継ぎ目と OnTranslate の送出で、このページが説明する仕組みの入口にあたる。
-ページの後ろ半分——ゴースト側とシェル側の makoto.dll を実際に読み込んで動かすところと、その付け外しと文字コードの取り決め——は makoto-dll-host が brief の範囲の In に挙げている。担当の欄には 1 本しか書けないので、もう 1 本がそこを持つことをここに書く。
-関連の向き: 正典の本文が相手のページを名指しで指しているとき、指している側にだけ関連を置き、指されている側には戻りの関連を置かない。担当の 2 本が共通して指す定義の欄が、ゴーストの descript の makoto である。これを関連に置いた。ページ同士の関連は無い。このページの本文は makoto.dll の置き場をゴースト側とシェル側の図で示すだけで、他のページ全体を名指しで指していない。「ゴースト」「シェル」「全体の構成」のページはここを名指しで指しているが、戻りの関連は置かないので、その関連はあちらにある。
-束: トランスレータ（要件 8.4 の既定）・読む経路が無い（先に要る仕組み: 翻訳 DLL のホスティング）。束の順位: 60——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
+壊れ方: 黙って壊れる。記録: なし。この項目はページ 1 枚をまとめて指す粗い粒度で、ページの中の記述を 1 つずつ分けて持っていない。ページはトランスレータ（MAKOTO）の置き場と働きを定める。ベースウェアの違いに触れる注記があるが、SSP でも有効な記述なので対象外にはしない。
+areka はゴースト側とシェル側の DLL を起動のときに読み込み、SHIORI の OnTranslate の後に、ゴースト側、シェル側の順で台詞を通す。
+正典との違い: シェルを切り替えても、起動のときのシェルの DLL が効き続ける。DLL の付け外しと、切り替えの後の付け直しは makoto-reload-directives が受け持つ。
+DLL の扱いの決まりは doc/compat-architecture.md §8「MAKOTO の DLL」にある。
+関連の向き: 正典の本文が相手のページを名指しで指しているとき、指している側にだけ関連を置き、指されている側には戻りの関連を置かない。このページが説明する DLL の名前を書く欄が、ゴーストの descript の makoto である。これを関連に置いた。ページ同士の関連は無い。このページの本文は makoto.dll の置き場をゴースト側とシェル側の図で示すだけで、他のページ全体を名指しで指していない。「ゴースト」「シェル」「全体の構成」のページはここを名指しで指しているが、戻りの関連は置かないので、その関連はあちらにある。
+束: トランスレータ（要件 8.4 の既定）。束の順位: 60——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
 [entry."ukadoc:manual_update"]

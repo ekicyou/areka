@@ -13,6 +13,9 @@ use tracing::Level;
 use super::{ghost_label, helper_load_dir, record_version};
 use crate::test_log_capture::capture_events;
 
+/// 起こす → 握手 → LOAD の手順の本文。
+const LAUNCH_SOURCE: &str = include_str!("helper_launch.rs");
+
 /// 起動ログの宛先（`shiori_wiring` の `LOG_TARGET` と同じ綴り）。
 const BOOT_TARGET: &str = "ghost-boot";
 
@@ -124,9 +127,13 @@ fn real_connect_spawns_with_the_shaped_dir_and_labels_from_the_original() {
         .find("helper_load_dir(&load_dir)")
         .expect("元のパスを整える");
     let spawned = body
-        .find("&selection.helper_exe,\n            &helper_dir,")
+        .find("helper_exe: &selection.helper_exe,\n                load_dir: &helper_dir,")
         .expect("選んだ helper を整えたパスで起こす");
     assert!(shaped < spawned, "整えてから起こす");
+    assert!(
+        LAUNCH_SOURCE.contains("launch.helper_exe,\n        launch.load_dir,"),
+        "渡されたパスのまま起こす"
+    );
     assert!(
         body.contains("ghost_label(&load_dir)"),
         "ゴーストの名前は元のパスのまま"
@@ -171,7 +178,13 @@ fn the_probe_runs_once_inside_the_closure_after_load_before_the_connection() {
         !before_closure.contains(PROBE) && !before_closure.contains("record_version("),
         "版を閉包の外で決めない（接続ごとに確かめ直す・要件 2.3）"
     );
-    let load = body.find("MsgTag::Load").expect("閉包の中に LOAD がある");
+    assert!(
+        LAUNCH_SOURCE.contains("MsgTag::Load") && !LAUNCH_SOURCE.contains(PROBE),
+        "起こす手順は LOAD までで、確かめを含まない"
+    );
+    let load = body
+        .find("launch_helper(")
+        .expect("閉包の中に LOAD までの手順がある");
     let legacy_arm = body
         .find("LoadAck::Legacy | LoadAck::Failed =>")
         .expect("従来の口の腕がある");
@@ -208,14 +221,27 @@ fn real_connect_selects_before_any_window_then_handshakes_then_checks_the_versio
         "return Err(format!(\"SHIORI DLL と helper を選べない",
         "ParentMessageWindow::create()",
         "HostInbox::start(sink)",
-        "spawn(\n",
-        "pump_until_hello_or(",
-        "inbox.bind_helper(",
+        "launch_helper(",
         "encode_load_params(Some(inbox.hwnd_u32()))",
-        "LoadAck::from_frame(",
+        "inbox.bind_helper(",
+        "LoadAck::V4 =>",
         "probe_version(",
         "ShioriConnection {",
     ];
+    assert_in_order(body, &steps);
+    let launch_steps = [
+        "spawn(\n",
+        "window.expect_helper_pid(",
+        "on_spawned(&",
+        "pump_until_hello_or(",
+        "on_hello(",
+        "launch.load_params",
+        "LoadAck::from_frame(",
+    ];
+    assert_in_order(LAUNCH_SOURCE, &launch_steps);
+}
+
+fn assert_in_order(body: &str, steps: &[&str]) {
     let at: Vec<usize> = steps
         .iter()
         .map(|step| body.find(step).unwrap_or_else(|| panic!("{step:?} が無い")))

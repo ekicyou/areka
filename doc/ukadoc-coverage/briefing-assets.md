@@ -343,7 +343,7 @@
 設計の同じ主題の表と、測り直した結果とが食い違った箇所が 2 つある。**結論はどちらも動かないが、根拠の書き方が正しくなかった。**
 
 1. **surfacetable.txt が Rust に現れる行数は 0 ではなく 6 である。** 設計の表は「`crates/` に `surfacetable` を含む Rust の行が 0 件」を根拠にしているが、実際には 6 行ある——`crates/ukadoc-survey/src/assignment.rs:48`・同 `assignment_tests.rs:56`・`:246`・`:327`・同 `model_tests.rs:49`・`:50`。**6 行とも、この網羅調査のための道具が正典のページの名前として持っているもので、シェルのファイルを読む経路ではない。** よって「読む経路が無い」という結論は動かない。
-2. **「読む経路が無い」という言い方は、ページ 1 枚をまとめて指す項目にまで及ぶように読めるが、そこは「一部だけ読む」である。** `manual_shell`・`manual_ghost`・`manual_directory`・`manual_balloon`・`dev_shell`・`dev_bind` の 6 件は、そのページが並べるファイルの一部に読む経路があり、ページ全体としては満たしていない、という形である。たとえば `manual_shell` が並べるファイルのうち areka が開くのは `crates/areka-emo-present/src/shell_target.rs:68` が指す 1 本の surfaces.txt までで（2027-01-01 の追記: 今は分割された追加ファイルと別名のファイルも読む）、分割された追加ファイル・別名のファイル・surfacetable.txt・翻訳の DLL・メニュー用の画像には経路が無い。`dev_bind` は起動時の着せ替えの初期集合を組むところまでは動く（`crates/areka-runtime/src/assets.rs:415` の `DefaultBinds::from_groups`）が、利用者が着せ替えを選ぶ入口である作り付けのメニューが無い。**「読む経路が無い」と言い切ってよいのは、上の ⑸〜⑼ の 5 種だけである。** 台帳の 6 件の備考も同じ書き方をしている。
+2. **「読む経路が無い」という言い方は、ページ 1 枚をまとめて指す項目にまで及ぶように読めるが、そこは「一部だけ読む」である。** `manual_shell`・`manual_ghost`・`manual_directory`・`manual_balloon`・`dev_shell`・`dev_bind` の 6 件は、そのページが並べるファイルの一部に読む経路があり、ページ全体としては満たしていない、という形である。たとえば `manual_shell` が並べるファイルのうち areka が開くのは `crates/areka-emo-present/src/shell_target.rs:68` が指す 1 本の surfaces.txt までで（2027-01-01 の追記: 今は分割された追加ファイルと別名のファイルと翻訳の DLL も読む）、分割された追加ファイル・別名のファイル・surfacetable.txt・翻訳の DLL・メニュー用の画像には経路が無い。`dev_bind` は起動時の着せ替えの初期集合を組むところまでは動く（`crates/areka-runtime/src/assets.rs:415` の `DefaultBinds::from_groups`）が、利用者が着せ替えを選ぶ入口である作り付けのメニューが無い。**「読む経路が無い」と言い切ってよいのは、上の ⑸〜⑼ の 5 種だけである。** 台帳の 6 件の備考も同じ書き方をしている。
 
 ## nar インストールとネットワーク更新の導線
 

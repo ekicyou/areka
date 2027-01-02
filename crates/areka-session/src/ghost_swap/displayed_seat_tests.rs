@@ -1,4 +1,4 @@
-//! 交代モードの間、席を持たない注文と後始末の宛先が表示中の席になることのテスト。
+//! 交代モードの間、席を持たない注文と後始末の宛先・先頭のゴーストが表示中の席になることのテスト。
 
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -9,7 +9,8 @@ use super::*;
 use crate::ghost_quit::QuitSeat;
 use crate::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use crate::ghost_seats_shutdown::lead_seat;
-use crate::ghost_session::ghost_seats::orderless_target_seat;
+use crate::ghost_session::ghost_seats::{front_seat, orderless_target_seat};
+use areka_interface::seat_closing::{CloseScope, SeatClosing};
 
 fn three() -> (World, [GhostSeatId; 3]) {
     let mut world = World::new();
@@ -94,4 +95,45 @@ fn closing_everyone_while_off_keeps_the_earliest_seat() {
     let (world, [a, _, _]) = three();
     let _ = lock(&world.resource::<SwapBoard>().0).suspend();
     assert_eq!(targets(&world), (None, Some(a), Some(a)));
+}
+
+fn close(world: &mut World, seat: GhostSeatId) {
+    world
+        .get_resource_or_init::<SeatClosing>()
+        .accept(seat, CloseScope::One, false);
+}
+
+#[test]
+fn while_off_the_front_is_the_earliest_seat_that_is_not_closing() {
+    let (mut world, [a, b, c]) = three();
+    assert_eq!(front_seat(&world), Some(a));
+
+    close(&mut world, a);
+    assert_eq!(front_seat(&world), Some(b));
+    assert_eq!(
+        orderless_target_seat(&world),
+        Some(a),
+        "注文の宛先は変わらない"
+    );
+
+    close(&mut world, b);
+    close(&mut world, c);
+    assert_eq!(front_seat(&world), None);
+}
+
+/// 隠れた席は、表示中の席が止まりかけでも、もう降りていても、先頭のゴーストにならない。
+#[test]
+fn while_on_the_front_is_only_the_displayed_seat() {
+    let (mut world, [_, b, c]) = three();
+    enter_for_test(&mut world, b);
+    assert_eq!(front_seat(&world), Some(b));
+
+    close(&mut world, b);
+    assert_eq!(front_seat(&world), None);
+
+    forget_seat(&mut world, b);
+    assert_eq!(front_seat(&world), None);
+
+    enter_for_test(&mut world, c);
+    assert_eq!(front_seat(&world), Some(c));
 }

@@ -93,6 +93,23 @@ areka は「ぱすたさん専用の試作」から、**ukadoc準拠の互換ベ
 - **自前メッセージループ**を持ち、窓を作るSHIORIも満たす。COMアパートメント問題を回避。
 - wakeup は**毎秒 `OnSecondChange` ポーリング**（ukadoc標準。旧DLLはpull専用）。
 
+### MAKOTO の DLL の動かし方
+MAKOTO/2.0 の DLL（台詞を書き換える DLL）も、areka 本体のプロセスは読まない。決まりの中身（使う DLL、文字コード、失敗の扱い）は §8「MAKOTO の DLL」にある。
+
+- **補助のプロセス**: DLL 1 本につき、32 ビットの補助のプロセス（`areka-shiori-host.x86.exe`）を 1 つ起こし、本体の側ではスレッドを 1 本受け持たせる。SHIORI の補助のプロセスとは別で、ゴーストごと・DLL ごとに分かれる。areka が異常終了したときは、SHIORI の補助のプロセスと同じ仕組みで残らない。
+- **組むとき**: SHIORI を補助のプロセスで動かすゴーストを起こすたびに組む。`--option dontloadmodule` を付けた起動では組まない。DLL が 0 本の側には何も起こさない。
+- **起動は読み込みを待たない**: 起動の処理は DLL の読み込みと並んで進む。読み込み中の DLL に台詞が来たら、読み込みが済むまで待ってから通す。
+- **順**: SHIORI の `OnTranslate` の後、ゴースト側の DLL、シェル側の DLL の順に通す。待つ間は会話が止まる。ゴーストの窓の描画とマウスの操作は、片付けの間を除いて止まらない。
+- **終わるとき**: 次の順で片付ける。
+  1. MAKOTO の応答か読み込みを待つ期限（片付けに入ってから 1 秒）を置く。期限が来たら待ちを切り、その補助のプロセスを終わらせる。
+  2. SHIORI との会話を終える。
+  3. 残りの DLL の `unload` を並べて始める。
+  4. ほかの後始末の後で、降ろしの終わりを 1 秒まで待ち、降りない DLL の補助のプロセスを終わらせる。アプリの終了では、全部のゴーストでまとめて 1 回だけ待つ。
+- **Windows の終了**: 応答を待つ期限は、後始末を始めてから 1 秒（全部のゴーストで分け合う）。降ろしは、起動中の印を書いて背景の仕事と土台を止めた後に、後始末の上限（3 秒）の 0.2 秒前まで待つ。ゴーストが複数あると MAKOTO の待ちが最大 1 秒を使い、SHIORI の終了には残りの時間しか無い。
+- **背景で降ろし中のゴースト**: アプリの終了か Windows の終了がそのゴーストを待つときは、待つ前に、応答を待つ期限を 1 秒、降ろしを待つ期限を待つ上限（3 秒）の 3 分の 2 に縮める。
+- **終了の挨拶が遅れる場合**: 台詞の翻訳で DLL の応答を待っている間に利用者が終了を選ぶと、終了の挨拶は、応答が来るか待つ上限（既定 60 秒）に達した後に始まる。
+- **記録の読み方**: areka の側の行は、宛先が `ghost-makoto` で `ghost`・`side`・`dll` を持つ。次の 3 種は違う。`descript.txt` の宣言の読みの行（`makoto_descript_unreadable`・`makoto_path_outside`）は、宛先が `areka_parsers::package::makoto` で、読んだフォルダ `dir` を持つ。応答の文字コードの行（`charset_switched`・`charset_label_unresolved`・`charset_forced_ignores_header`・`charset_invalid_bytes_replaced`）は、宛先が SHIORI と同じ `shiori-charset` で、どの DLL かは行を囲む span `makoto` にだけ出る。読み込みの待ちを切った後に、補助のプロセスを終わらせられなかった行（`makoto_kill_failed`）も、宛先は `ghost-makoto` だが、DLL は span にだけ出ることがある。読み込みは `makoto_loaded`、読み込みの失敗は `makoto_load_failed`（`stage` に失敗した段、`detail` に理由）、会話の途中で外したことは `makoto_dll_disabled`。補助のプロセスが標準エラーに出した行は、SHIORI と同じ `event="helper_stderr"` で記録に入る。補助の exe は SHIORI と共用なので、MAKOTO の DLL についての行にも「SHIORI」と書かれる（例: `[helper] SHIORI を読めない: …`）。これらの行はプロセス番号 `pid` しか持たない。補助のプロセスが DLL を断ったとき（`stage=load_refused`）は、詳しい理由がこの行にしか無いので、近くにある `makoto_load_failed` の行と合わせて読む。
+
 ---
 
 ## 6. この上に乗る既存の解決済み資産
@@ -617,7 +634,7 @@ ukadoc が沈黙/曖昧な箇所を areka 裁量で決定した記録（§2 沈�
 | お座りの見切れのときの比率の覚え方（正典は黙る） | **ドラッグか `\![move]` で動かされた位置を比率として覚えるときに見切れになったら、実際に座る基準の矩形の中の比率で覚え直す** | 相手の矩形の中の比率を覚えると、座っている位置と比率が食い違う | window-snap-other-windows（要件 4.1） |
 | 時間をかけて動いている間の相手の窓の変化（正典は黙る） | **始めに決めた行き先まで動かし、着いたフレームで新しい相手の矩形に座り直す**（`\![move]`・`\![moveasync]` の時間つき） | 時間をかけて動いている窓は、途中で配置の書き込みを受けない（window-timed-directives の決まり） | window-snap-other-windows（要件 5.9） |
 | 交代モードで隠れている間のお座り（正典は黙る） | **見張りと座り直しを普通のモードと同じに続け、窓を出すときに位置を動かさない**。前後の順は窓が見える前に整える | 出た瞬間に別の所から飛んでくるのを避ける | window-snap-other-windows（要件 6.6） |
-| お座りの前後の順を直すきっかけ（正典は黙る） | **相手の窓が決まった・替わった・変化した、前面の窓が替わった、台本の `\v`・`\![set,windowstate,…]`・`\![set,zorder,…]` か通知領域のアイコンの左クリックが順を変えた、隠れていた窓を出す、重なりの順が変わった知らせが届いた、のときに調べて直す**。一定の間隔では調べない。`front` は相手より奥に居たときだけ相手の直上へ移し、手前に居る窓は動かさない。`back` は相手の直下に置く。相手が最前面の窓（タスクバーなど）のときは、ゴーストの窓も最前面の窓の並びへ入れてから、同じ決まりで前後を決める。ただし、ゴーストが「常に手前に表示」の状態で相手が最前面の窓でないときは `back` を当てず、ゴーストの窓を最前面のままにする。どちらも入力先の窓を替えず、ほかのアプリの窓は動かさない | 前面の交代の知らせの時点では前面の窓がまだ最上に居ないことがある（実機の調べで 24 回中 8 回）ので、重なりの知らせでも確かめる。重なりの知らせだけでは、望みの順にできなかった項目を確かめ直さない（書き込みと知らせが続くのを防ぐ） | window-snap-other-windows（要件 7.1〜7.5・7.7・7.11・7.12） |
+| お座りの前後の順を直すきっかけ（正典は黙る） | **相手の窓が決まった・替わった・変化した、前面の窓が替わった、台本の `\v`・`\![set,windowstate,…]`・`\![set,zorder,…]`・通知領域のアイコンの左クリック・2 つ目の areka からの引き渡しが順を変えた、隠れていた窓を出す、重なりの順が変わった知らせが届いた、のときに調べて直す**。一定の間隔では調べない。`front` は相手より奥に居たときだけ相手の直上へ移し、手前に居る窓は動かさない。`back` は相手の直下に置く。相手が最前面の窓（タスクバーなど）のときは、ゴーストの窓も最前面の窓の並びへ入れてから、同じ決まりで前後を決める。ただし、ゴーストが「常に手前に表示」の状態で相手が最前面の窓でないときは `back` を当てず、ゴーストの窓を最前面のままにする。どちらも入力先の窓を替えず、ほかのアプリの窓は動かさない | 前面の交代の知らせの時点では前面の窓がまだ最上に居ないことがある（実機の調べで 24 回中 8 回）ので、重なりの知らせでも確かめる。重なりの知らせだけでは、望みの順にできなかった項目を確かめ直さない（書き込みと知らせが続くのを防ぐ） | window-snap-other-windows（要件 7.1〜7.5・7.7・7.11・7.12） |
 | `--zorder=back` の間に居る areka 自身の窓（正典は黙る） | **相手と自分の窓の間に居る自分のプロセスの窓（同じ相手の奥に座る別のゴーストなど）は数えない**。ほかのアプリの見える窓が入ったときだけ、相手の直下へ戻す | 数えると、2 体が直下を奪い合い、きっかけのたびに入れ替わる | window-snap-other-windows（要件 7.4） |
 | お座りの前後の順とバルーン（正典は黙る） | **ゴーストのキャラクターの窓とバルーンを、互いの並びを保ったまま一緒に移す**（`back` ではバルーンも相手の窓の奥に入る）。順はゴーストごとに 1 つで、相手の窓に座るスコープ番号がいちばん小さい窓の相手と `--zorder=` で決める | バルーンだけが手前に残ると、どの窓の台詞か分からない | window-snap-other-windows（要件 7.8・7.9） |
 | お座りの見切れのときの前後の順（正典は黙る） | **見切れで基準の矩形に座っている間と相手の窓が無い間は、前後の順を変えない**。ただし、最前面の窓の相手から離れたときは、「常に手前に表示」の状態に合う並びへ戻す | 相手の窓の上に居ないので、相手との前後を決める理由が無い | window-snap-other-windows（要件 7.6・7.10） |
@@ -673,6 +690,10 @@ ukadoc が沈黙/曖昧な箇所を areka 裁量で決定した記録（§2 沈�
 | **選択肢の印の下線の位置と、作者の下線との重なり**（正典は下線の位置・太さ・重なりに沈黙） | **`\f[underline,1]` と同じ位置と太さで引く**。横書きは文字の下、縦書きは列の左側（上の行「縦書きの下線・打ち消し線の位置」・「【上書き】横書きの下線の位置」）。作者の下線やアンカーの下線と同じ文字に重なるときは、印の線の色で 1 本だけ引く。定義点＝`crates/areka-emo-text/src/underline.rs` の `stroke_rect`・`crates/areka-emo-text/src/viewbox_draw_decoration.rs` | 印の下線だけ側を変えると、1 つの行の中で下線が列の左右に分かれる。判定は `viewbox_draw_marker_underline_tests.rs` の `a_marker_underline_is_the_authored_underline_in_the_pen_color`、`actor_choice_marker_tests.rs` の `a_marker_underline_replaces_the_authored_one_only_inside_the_choice` | choice-marker-styling（要件 3.5・3.6・6.4） |
 | **【正典から離れる】選択中の `cursor.*` を 1 つも書いていないバルーンの印**（正典の既定は、形状 `square`・塗り 127,127,0・描画方法 `notmaskpen`） | **反転の印にする**＝矩形をバルーンの普通の文字の色で塗り、文字をその補色で描く。台本の指定で矩形を塗らなくなるときは、文字は元の色のまま。**この印に `\f[cursormethod,notcopypen]` を書くと、塗りが文字と同じ補色になり、選択中の字が見えなくなる**。描画方法は矩形の中だけを変え、文字の色を変えないためである。避けるには `\f[cursorfontcolor,…]` で文字の色も指定する。定義点＝`crates/areka-emo-text/src/choice.rs` の `ResolvedChoiceStyle::resolve` | 印の指定が無いバルーンの見た目を、`\f[cursor*]` が効くようになる前と変えないため。判定は `choice_style_resolve_tests.rs` の `unchanged_definitions_keep_the_recorded_fill_and_text`、`color_tests.rs` の `marker_paint_combines_items` | choice-marker-styling（要件 2.5・4.8） |
 | **リンクの右クリックでの行き先のコピー**（areka 独自の拡張・ukadoc に対応するタグもイベントも無い） | `\q` の選択肢と `\_a` のアンカーを、普通のバルーンかシェルの中のバルーンの箱で右クリックする（同じリンクの上で右ボタンを押して離す）と、「コピー: 」で始まる項目のメニューを出す。範囲の選択肢 `\__q` は areka がまだ読まないので、メニューも出ない。読むようになったら `\q` と同じに扱う。ゴーストへは問い合わせない。コピーする文字列は次の 3 段で決める。⑴ 選択肢の ID が `script:` なら、中の開く系のタグ（`\j[…]`・`\![open,file\|browser\|explorer\|editor\|mailer,…]`）の行き先。名前でフォルダを開く `\![open,explorer,ghost\|balloon\|shell,名前]` は除き、アンカーの ID の `script:` は読まない。⑵ ⑴ が無ければ、ID と引数のうち `http://`・`https://`・`file:///`・`mailto:`（大文字小文字を区別しない）で始まる値。⑶ どちらも無ければ、表示されている文字（題）。行き先は書かれた綴りのままで、同じ綴りは 1 つにまとめる。題も空か空白だけなら、リンクの無い所と同じに扱う。候補のある箱のリンクの上で始まった右クリックでは、マウスのイベントをゴーストへ送らず、右クリックメニューも開かない。ほかの右クリックは変わらない。**既知の限り**: リンクの上で右ボタンを押したまま areka の窓の外で離した後、次に areka の上で右ボタンを押す前に、別のアプリの上で押した右ボタンをキャラクターの上で離すと、右クリックメニューが 1 回出ない。定義点＝`crates/areka-runtime/src/link_text.rs`（3 段の決め方）・`crates/areka-input/src/link_press.rs`（押下と離しの判定）・`crates/areka-input/src/shell_box_handler.rs`（箱の押下を送らない）・`crates/areka/src/menu/link_menu.rs`（メニューとクリップボード） | ブラウザーの「リンクのアドレスをコピー」に当たる働きで、行き先を開かずに控えられるようにする（開発者裁定 2026-10-05）。`OnXxx` などの内部の ID はコピーしない | link-context-copy（要件 1〜4・5.3） |
+| **2 回起こしたときに警告を出さないこと**（正典 `ssphelp:option` は `bootunlock` を「二重起動チェックをスキップ」と書くだけで、警告の文と形に沈黙） | 2 つ目は警告の画面も台詞も出さず、`--ghost`・位置の引数のゴースト・`--install` を 1 つ目へ引き渡して終了コード 0 で終わる。1 つ目は全部のゴーストの見えている窓を手前に出し、名指されたゴーストを一番手前にする。`--option bootunlock` を付けずに起こして引き渡せなかったとき（答えが無ければ 10 秒、終わる途中と答える間は 40 秒まで待つ。長すぎる・読めない・版が違うと断られたら待たない）だけ、告知の画面を出して終了コード 1 で終わる。起動オプションで 2 つ目が並んで立つときも警告の画面は出さず、`--option readonly` のときを除いて warn `boot_guard_shared_profile` を 1 件残す。定義点＝`crates/areka/src/boot_handoff/mod.rs` の `enter`・`Leave::finish`・`crates/areka/src/boot_handoff/desk.rs` | **areka 裁量**（要件 1・2・6）。ゴーストが手前に出るので、もう動いていると画面で分かる。警告の画面で選ばせると、ほとんどの利用者は「やめて今のを見る」を選ぶので、聞かずにそうする。判定は `crates/areka/src/boot_handoff/boot_handoff_tests.rs` の `a_handed_over_ask_is_recorded_and_ends_without_an_alert`・`an_unanswered_start_is_recorded_then_told_and_fails` | double-boot-guard（要件 1・2・6） |
+| **二重起動を見張る単位**（正典は、何が同じなら二重起動とするかに沈黙） | **記憶の置き場 1 つにつき 1 つ**（`profile\areka\`、または環境変数 `AREKA_PROFILE_DIR` のフォルダ）。同じ Windows の利用者の、同じログオンの画面の中だけで働く。PC 全体でも実行ファイルごとでもないので、zip 版と winget 版のように置き場が違う areka は同時に立つ。`--option readonly` の areka は見張りを取らず、調べもしない。定義点＝`crates/areka-session/src/boot_guard/name.rs` の `guard_names` | **areka 裁量**（要件 1・5.5）。2 つ立つと困るのは同じ記憶を書き合うからなので、記憶の置き場を単位にする。PC 全体で 1 つにすると、開発中の areka と、並べて回すテストが止まる。判定は `crates/areka-session/src/boot_guard/name_tests.rs` の `spellings_of_an_existing_folder_share_the_names`・`different_places_users_and_logon_sessions_get_different_names` | double-boot-guard（要件 1） |
+| **`--option` の `bootunlock` か `standalone` の片方だけを付けたとき**（正典は 2 語を合わせた形と `readonly` の形を書き、片方だけの動きを書ききらない） | `standalone`（`bootunlock` の有無を問わない）: 1 つ目が居れば、何も送らずに自分で起動し、頼みも自分で扱う。`bootunlock` だけ: ゴーストの指定も `--install` も無ければ自分で起動し、あれば 1 つ目へ引き渡して、渡せなければ自分で起動する。どちらも、見張りが空いていれば取って、後から来る頼みを受ける。定義点＝`crates/areka-session/src/boot_guard/policy.rs` の `plan_for` | **areka 裁量**（要件 5）。`standalone` は正典が「必ず自身で」行うと書く。`bootunlock` は二重起動チェックのスキップだけを言い、処理を任せる仕組みには触れないので、頼みがあれば引き渡す。`standalone` だけで自分が立たないと、付けた頼みが失われる。判定は `crates/areka-session/src/boot_guard/policy_tests.rs` の `plan_for_every_combination` | double-boot-guard（要件 5） |
+| **`--random` を動いている areka へ引き渡さないこと**（正典は `--random` を引き渡すかに沈黙） | 引き渡さず、頼みにも数えない。`--option bootunlock` と `--random` だけなら自分で起動して `--random` を効かせる。2 つ目が引き渡して終わるときは、`--random` だけを付けていても、使わなかった指定として記録に残す。`callghost` を使わない理由にもしない。定義点＝`crates/areka/src/boot_handoff/ask.rs` の `build_ask`・`unused_names`、`crates/areka/src/boot_handoff/desk.rs` の `ghost_stage` | **areka 裁量**（要件 3.8）。`--random` は起動するゴーストの選び方で、動いている areka には起動するゴーストを選ぶ場面が無い。動いていないゴーストから無作為に呼ぶ形にすると、今のゴーストを残したまま呼ぶので、起こすたびにゴーストが増える。判定は `crates/areka/src/boot_handoff/ask_tests.rs` の `random_and_positional_balloon_are_unused_names_and_not_a_request` | double-boot-guard（要件 3.8） |
 
 ### シェルの面の別名（正典は数字の別名の順・キャラクターの分け方・alias.txt と surfaces.txt の重なり・name の細目に沈黙）
 
@@ -1218,7 +1239,7 @@ ukadoc に、今のトークを止めずに台本を再生する書き方は無�
 
 - 読めない行: `,` が無い・当たり判定名が空・表示する文字が空の行と、`sakura.tooltips`・`kero.tooltips`・`char<数>.tooltips` のどれでもない `.tooltips` の見出しは、使わずに警告を残す。`//` で始まる行は注として読み飛ばし、警告も残さないので、`//` で始まる当たり判定名は使えない。
 - 本体の中の `{` だけ・`}` だけの行: ブレスの区切りとして扱う（`{,文` や `},文` は、ふつうの行として読む）。`}` だけの行はそこでブレスを閉じ、後ろの行は使われない。`{` だけの行は、手前の行（ふつうは直前の 1 行）を次のブレスの見出しと見なし、その行と後ろの行は使われない。どちらもブレスの崩れの警告が残る。本体の最初の行が `{` だけのときは読み飛ばし、警告も残さない。
-- 出した後の重なり: キャラクターとバルーンの窓を手前へ上げるとき（「話すときに手前に出る」・台本の `\v`・通知領域のアイコンの左クリック）と、「常に手前に表示」をオンにするときは、出ているツールチップのすぐ下へ入れる。ゴーストが `OnMouseHover` に台詞で答えても、ツールチップはキャラクターの手前に残る。実機では、台本の `\v` と、`OnMouseHover` に台詞で答えた場面を、「常に手前に表示」のオンとオフで 1 回ずつ測り、4 回ともキャラクターの手前に残った（バルーンとの順は測っていない）。通知領域のアイコンの左クリックと「常に手前に表示」をオンにする操作、次に書く 2 つの場面は、実機では測っていない。ツールチップが開くのと上げ直しが同時に起きると、書き直すまでのごく短い間だけ、キャラクターの後ろに回ることがある。「常に手前に表示」の別のアプリの窓にお座りしていて、その窓がツールチップより手前に出たときは、キャラクターとバルーンをその窓のすぐ手前かすぐ後ろへ戻すのを、ツールチップが消えるまで待つ。
+- 出した後の重なり: キャラクターとバルーンの窓を手前へ上げるとき（「話すときに手前に出る」・台本の `\v`・通知領域のアイコンの左クリック・2 つ目の areka からの引き渡し）と、「常に手前に表示」をオンにするときは、出ているツールチップのすぐ下へ入れる。ゴーストが `OnMouseHover` に台詞で答えても、ツールチップはキャラクターの手前に残る。実機では、台本の `\v` と、`OnMouseHover` に台詞で答えた場面を、「常に手前に表示」のオンとオフで 1 回ずつ測り、4 回ともキャラクターの手前に残った（バルーンとの順は測っていない）。通知領域のアイコンの左クリック・2 つ目の areka からの引き渡し・「常に手前に表示」をオンにする操作と、次に書く 2 つの場面は、実機では測っていない。ツールチップが開くのと上げ直しが同時に起きると、書き直すまでのごく短い間だけ、キャラクターの後ろに回ることがある。「常に手前に表示」の別のアプリの窓にお座りしていて、その窓がツールチップより手前に出たときは、キャラクターとバルーンをその窓のすぐ手前かすぐ後ろへ戻すのを、ツールチップが消えるまで待つ。
 
 SSP で測って areka と違うと分かった点は無い（上のとおり、問い合わせの時機のほかは測っていない）。
 
@@ -1280,6 +1301,26 @@ ukadoc の着せ替えはスコープごとに 1 組で、1 つのスコープ�
 | 絵とイベント | 着せ替えの入れ替えは `\![bind-noevent,…]` と同じ道を通る。サーフェスと話し手は変えず、`OnDressupChanged`・`OnNotifyDressupInfo` は送らない | `crates/areka-seriko/src/actor_cast.rs` の `on_cast` |
 | しまった物が残る間 | 台本・トーク・`\![reload,shiori]`・バルーンの差し替えをまたいで残る。シェルの差し替えでは全員分を捨て、残るスコープの名札は残す。ゴーストが降りると全部無くなり、次の起動へ残さない | `crates/areka-seriko/src/state.rs` の `retain_scopes`・`rebase_shell` |
 | パラレルの流れ | 当てずに読み捨て、`warn!`（`parallel_tag_discarded`）を 1 件残す | `crates/areka-sakura/src/parallel.rs` の `APPLIED_COMMANDS` |
+
+### MAKOTO の DLL（正典は失敗・文字コードの決め方・待つ時間などの細部に沈黙）
+
+ukadoc が定めるのは、置き場（ゴーストの `ghost/master/` とシェルのフォルダ）、`makoto,` の欄（値は 1 つ・既定は `makoto.dll`）、ゴースト側 → シェル側と SHIORI → MAKOTO の順、表示の直前という時点、DLL の関数の形である。下の決めの SSP の動きは確かめていない。
+
+| 項目 | 裁量 | 根拠の場所 |
+|---|---|---|
+| 要求と応答 | `EXECUTE MAKOTO/2.0`・`Sender: areka`・`String: <台詞>`・`Charset: <名前>`・空行を CR+LF で送る。台詞の CR・LF・NUL は除いて送る。版の問い合わせ（`GET Version`）は送らない。応答の見出しは名前の大小と順を問わず、知らない見出しは読み飛ばす | `crates/areka-shiori-client/src/makoto.rs` |
+| 失敗と 204 | 200 で `String` があれば、その値を結果にする（空も含む。`:` の直後の空白は 1 つだけ除く）。204 は元の台詞にする（`debug`）。ほかの番号、`String` の無い 200、`MAKOTO/` で始まらない応答は元の台詞にして `warn`。鎖の次の DLL は続けて呼ぶ。元の台詞とは、その DLL へ渡そうとした台詞（前の DLL の結果）で、CR・LF・NUL を除く前のもの。MAKOTO の失敗は SHIORI の故障にせず、画面も終了コードも変えない。応答の末尾に改行が無いと、値の後ろの NUL か CR が残る | 同上、`crates/areka-ghost/src/makoto_link.rs` |
+| 文字コードの決め方 | 最初の要求は、`shiori.forceencoding` → `shiori.encoding`（この 2 つはゴーストの descript で、シェル側の DLL にも使う） → その DLL を置いた側の `descript.txt` の `charset` → 既定値の順。読めない値は次の候補へ進み、記録する。応答の `Charset` が読めれば、その応答の読みと次の要求に使う。無いか読めなければ、要求の文字コードで読む。`shiori.forceencoding` が効いている間は応答の `Charset` に従わない。不正なバイトの並びは代わりの文字にする。文字コードの状態は DLL ごとに持つ | `crates/areka-ghost/src/makoto_wiring.rs` の `plan_side`、`crates/areka-shiori-client/src/charset.rs` |
+| 表せない文字 | 送る文字コードで表せない文字が台詞にあれば、その DLL を呼ばずに元の台詞にして `warn`。ただし文字コードの変換が別の字へ写す文字は、表せない字に数えずにそのまま送る。Shift_JIS と EUC-JP では `¥`（U+00A5）が `\`、`‾` が `~`、`−` が `－` になり（`\` はさくらスクリプトのタグの始まりになる）、ISO-2022-JP では `−` が `－` に、半角カタカナが全角になる（`¥` と `‾` はそのまま送れる）。SHIORI の要求と同じ | `crates/areka-shiori-client/src/makoto.rs` の `build_execute` |
+| `[a.dll,b.dll]` と `alias.txt` | `makoto,[a.dll,b.dll]` は左から順に鎖へ入れる。閉じ括弧が無ければ全体を 1 つの名前とする。`ghost/master/alias.txt` の `makoto,` は読まない。値が空なら欄が無いのと同じ。フォルダの外を指す名前は `warn` を残してそのまま使う | `crates/areka-parsers/src/package/makoto.rs` |
+| 32 ビットの DLL だけ | `load`・`unload`・`request` を持つ 32 ビットの DLL だけを対象にする。書かれた名前のファイルをそのまま読み、`makoto.x64.dll` などは探さない。64 ビットの DLL、MAKOTO/1.0 だけの DLL、SHIORI4 や SHIORI/3 の新しい入口で応じた DLL は、`error`（`makoto_load_failed`）を 1 件残して鎖から外し、ほかの DLL は使う | `crates/areka-ghost/src/makoto_peer.rs` の `helper_connector` |
+| シェルの descript の `makoto,` | シェルの `descript.txt` の `makoto,` も、ゴースト側と同じ決まりで読む（ukadoc の欄の説明はゴーストの descript にだけある）。欄が無ければ、そのフォルダの `makoto.dll` があれば使う。シェルを切り替えても、起動のときのシェルの DLL が効き続ける（ゴーストを起こし直すと組み直す） | `crates/areka-ghost/src/makoto_wiring.rs` |
+| 待つ上限と外した DLL | 1 回の応答を待つ上限は SHIORI の要求と同じ（既定 60 秒・`AREKA_SHIORI_REQUEST_TIMEOUT_MS` に従う。`0` は上限なしで、実際には約 24.8 日）。上限に達したか送受信に失敗した DLL は、補助のプロセスを `unload` なしで終わらせる。補助のプロセスが終わった DLL も含めて鎖から外し、`error`（`makoto_dll_disabled`）を 1 件残して、ゴーストを起こし直すまで呼ばない | `crates/areka-ghost/src/makoto_link.rs`・`makoto_peer.rs` |
+| 片付けのときに待ちを切る | どの終わり方でも、片付けに入ってから 1 秒を過ぎて DLL の応答か読み込みを待っていれば、待ちを切って元の台詞にし、`warn`（`makoto_wait_cut`）を残して補助のプロセスを終わらせ、鎖の残りを呼ばない。SHIORI の補助のプロセスは終わらせず、異常終了の扱いにもしない。片付けに入ったとき翻訳の最中なら、溜まった毎秒の通知・マウス・選択の時間切れは捨てる | `crates/areka-ghost/src/makoto_link.rs`、`crates/areka-kanade/src/actor_backlog.rs` |
+| メモリの解放 | DLL へ渡したメモリは、応答の番号によらず areka の側で解放せず、DLL に任せる（ukadoc の決まりのとおり）。DLL が返したメモリは 1 回だけ解放する。204 のときに渡されたメモリを解放しない DLL では、要求 1 件分が補助のプロセスに残りうる | `crates/areka-shiori-host/src/shiori_proxy.rs` |
+| 空の台詞 | 鎖へ来た台詞が空なら、どの DLL も呼ばない。途中の DLL が空を返したら、残りを呼ばずに空を結果とする。DLL が 0 本のゴーストでは、台詞を 1 文字も変えない | `crates/areka-ghost/src/makoto_chain.rs` |
+
+- 出典 spec: `makoto-dll-host`。
 
 ### areka 裁量の性能目標（正典は負荷に沈黙）
 

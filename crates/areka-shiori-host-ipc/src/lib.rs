@@ -279,10 +279,11 @@ impl ResponseSlot {
 
 /// `SendMessageTimeoutW` へ渡す `Duration` をミリ秒 `u32` に飽和変換する。
 ///
-/// `u32::MAX` ミリ秒（約 49.7 日）で上限をクランプする。
+/// `i32::MAX` ミリ秒（約 24.8 日）で上限をクランプする。これを超える値を渡すと、相手が動いていても
+/// `SendMessageTimeoutW` は期限切れとしてすぐ戻る。
 #[inline]
 fn timeout_millis(timeout: Duration) -> u32 {
-    timeout.as_millis().min(u32::MAX as u128) as u32
+    timeout.as_millis().min(i32::MAX as u128) as u32
 }
 
 /// 送出の**向き**。

@@ -320,7 +320,7 @@ else echo "desk: id=$ID repo=$R"; fi
 
   ```bash
   pwsh -NoProfile -File tools/sample-fetch.ps1
-  cargo build -p areka-shiori-host -p areka-shiori-testdll -p areka-shiori-testdll-loadu -p areka-shiori-testdll-v4 --target i686-pc-windows-msvc
+  cargo build -p areka-shiori-host -p areka-shiori-testdll -p areka-shiori-testdll-loadu -p areka-shiori-testdll-v4 -p areka-shiori-makoto-testdll --target i686-pc-windows-msvc
   cargo build -p areka-shiori-host -p areka-shiori-testdll
   cargo test --no-fail-fast -j 4 -p sample-ghost-kit -p areka-nar -p areka-parsers -p areka-emo-atlas -p areka-emo-compose -p areka-emo-present -p areka-emo-text -p areka-placement -p areka-seriko -p areka-runtime -p areka-ghost -p areka-session
   ```

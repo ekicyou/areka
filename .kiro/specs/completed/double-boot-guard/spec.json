@@ -1,0 +1,27 @@
+{
+  "feature_name": "double-boot-guard",
+  "created_at": "2026-12-23T12:58:20Z",
+  "updated_at": "2027-01-02T02:59:29Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2027-01-02T01:45:01Z",
+      "full_test": { "passed_at": "2027-01-02T02:59:29Z", "commit": "c47f5348a243cf5dd87d214a89c7323ce08eb42b" }
+    }
+  },
+  "ready_for_implementation": true
+}

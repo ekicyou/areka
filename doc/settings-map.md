@@ -666,8 +666,8 @@ SSP に無い areka だけの項目のうち、画面に置くもの（P18・P25
 | 開発と検査のためだけのもの | `AREKA_APP_SMOKE_EXIT_MS`・`AREKA_CHOICE_HOVER_INJECT`・`AREKA_NO_ALERT`・`AREKA_REACTOR_RUNTIME`・`AREKA_REACTOR_TRIAL`・`WINTF_CROSSHAIR`・`AREKA_PERF_THREAD_REPORT_SEC`・`AREKA_TICK_GATE`・`RUST_LOG`・`AREKA_SHIORI_REQUEST_TIMEOUT_MS`・`AREKA_BALLOON_TIMEOUT_MS`・`--offline-dump`・`--dump-shell`・`--dump-scope`・`--dump-surface-list`・`--dump-output-dir`・`--dump-output-prefix`・`--dump-error-log`・`--dump-bind`・`--dump-surface-option`・`--dump-animation` |
 | 親のプログラムから補助のプログラムへ値を渡すためのもの | `AREKA_SHIORI_PARENT_HWND`・`AREKA_SHIORI_LOAD_DIR`・`AREKA_SHIORI_NAME` |
 | Claude Desktop が付けるので、利用者が決めない | `--mcp-bridge` |
-| 1 回の起動だけの操作で、覚える値が無い | `--ghost`・位置の引数（ゴーストとバルーン）・`--install`・`--option callghost`・`--option deletesource`・`--help` |
-| 受け取るが、今の areka では何も変わらない | `--option` の `bootunlock`・`standalone`・`layered`・`region`・`dpiaware`・`kiosk`、`--fmo-name`・`--ssf`・`--windowmode` |
+| 1 回の起動だけの操作で、覚える値が無い | `--ghost`・位置の引数（ゴーストとバルーン）・`--install`・`--option callghost`・`--option deletesource`・`--option bootunlock`・`--option standalone`・`--help` |
+| 受け取るが、今の areka では何も変わらない | `--option` の `layered`・`region`・`dpiaware`・`kiosk`、`--fmo-name`・`--ssf`・`--windowmode` |
 
 `AREKA_BALLOON_TIMEOUT_MS` は、閉じるのを確かめる検査のために置いたもので、値の意味は P12 の「話し終えてから閉じるまでの時間」と同じ。4 節の P12 の行に、今の変え方として書いてある。
 

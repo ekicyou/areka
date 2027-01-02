@@ -58,6 +58,7 @@ i686 は x86 の MSVC ツールセットで足りる。
 cargo build -p areka-shiori-host  --target i686-pc-windows-msvc
 cargo build -p areka-shiori-testdll --target i686-pc-windows-msvc
 cargo build -p areka-shiori-testdll-loadu --target i686-pc-windows-msvc
+cargo build -p areka-shiori-makoto-testdll --target i686-pc-windows-msvc
 
 # ② host 側テスト（単体 ＋ 統合）。統合テストは ① の成果物を要する
 cargo test -p areka-shiori-client

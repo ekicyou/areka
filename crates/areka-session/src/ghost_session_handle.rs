@@ -141,6 +141,15 @@ impl GhostSession {
         self.shutdown_impl(reason, None).0
     }
 
+    /// [`GhostSession::shutdown`] と同じ手順で降ろし、MAKOTO の DLL の降ろしは始めるだけで待たない。
+    /// 呼び手は `GhostRuntime::makoto` の写しを先に取り、後で待つ。
+    pub(crate) fn shutdown_leaving_makoto(
+        self,
+        reason: areka_kanade::CloseReason,
+    ) -> windows_core::Result<()> {
+        self.detach_for_reap().finish_leaving_makoto(reason)
+    }
+
     /// 期限つきで降ろす（OS のセッションの終了の受け手だけが呼ぶ）。手順は
     /// [`GhostSession::shutdown`] と同じで、② だけを見張りつきの `GhostRuntime::shutdown_within` に
     /// 替える。戻りの 2 つ目は上限で SHIORI の待ちを打ち切ったときだけ `Some`（実行系が無ければ `None`）。

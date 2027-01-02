@@ -107,3 +107,9 @@
 - 同 spec は `OverriddenAnimationSort`（使わなかった `animation-sort` の知らせ）も足した。`collision-sort` にも同じ知らせを出すかを見る。
 - ファイルの番号を名前に直すのは `crates/areka-emo-present/src/shell_target_surfaces_files.rs` である。
 - 出どころ: `completed/shell-surfaces-split-files/design.md`。
+
+## 申し送り（`makoto-dll-host` より・2027-01-02・着地）
+
+- **変わった事実**: ゴーストとシェルの `descript.txt` から鍵 `makoto` と `charset` を読む `read_makoto_decl`（`crates/areka-parsers/src/package/makoto.rs`）が着地した。今は `parse_kv_lowercased` で読む。
+- **この spec がすること**: 後に着地する側なので、鍵 `makoto` を `(Ghost, Shell)` の `Folded` で登録し、`read_makoto_decl` を登録した鍵の表で読む形に替える。登録が無いと、シェルの `makoto,` が知らない鍵として記録される。
+- **参照先**: `completed/makoto-dll-host/design.md` の「ほかの spec との順」。
