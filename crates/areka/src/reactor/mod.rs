@@ -31,3 +31,6 @@ fn attach(world: &mut World, trial: Option<env::TrialSpec>) {
     tooltip::install(world);
     trial::install(world, trial);
 }
+
+#[cfg(test)]
+mod probe_timing_tests;
