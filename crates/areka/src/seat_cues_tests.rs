@@ -11,7 +11,7 @@ use areka_runtime::layer_notice_drain::drain_layer_notices;
 use areka_runtime::tray_icon_cue::{PictureField, TrayIconCue, TrayIconDirective};
 use areka_session::ghost_session::{RuntimeRebuild, rebuild_runtime_in_place};
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
-use areka_talk::TalkRunner;
+use areka_talk::{ScriptOrigin, TalkId, TalkMeta, TalkRunner};
 use bevy_ecs::world::World;
 use log_capture_kit::{CapturedEvent, capture, events_named, warns};
 
@@ -168,6 +168,107 @@ fn tray_icon_cues_come_out_on_the_seat_of_their_boot() {
             (b, cue("b2.png")),
         ]
     );
+}
+
+/// 起動の受け口の列のうちの差し替えの受け口に、ゴースト `ghost` のトークを始めさせてタグを配る。
+fn emit_tray_icons(world: &World, boot: BootKey, ghost: &str, files: &[&str]) {
+    let [_, _, mut sink, _] = all_boot_sinks(world, boot);
+    let meta = TalkMeta {
+        runner: TalkRunner {
+            name: ghost.to_owned(),
+            ..TalkRunner::default()
+        },
+        ..TalkMeta::default()
+    };
+    sink.begin_talk(TalkId(1), ScriptOrigin::GHOST, &meta);
+    for file in files {
+        sink.emit(carrier_cue("set", &["tasktrayicon", file]));
+    }
+}
+
+/// 捨てた差し替えの合図の記録が、`ghost` の `files` を 1 件ずつ、この順で残している。
+fn assert_tray_drops(
+    events: &[CapturedEvent],
+    seat: GhostSeatId,
+    ghost: &str,
+    reason: &str,
+    files: &[&str],
+) {
+    let dropped = events_named(events, "tray_icon_tag_dropped");
+    assert_eq!(
+        dropped
+            .iter()
+            .map(|event| event.field_str("file"))
+            .collect::<Vec<_>>(),
+        files.iter().copied().map(Some).collect::<Vec<_>>()
+    );
+    for event in dropped {
+        assert_eq!(event.level, tracing::Level::INFO);
+        assert_eq!(event.field("seat"), Some(seat.to_string().as_str()));
+        assert_eq!(event.field_str("ghost"), Some(ghost));
+        assert_eq!(event.field_str("reason"), Some(reason));
+    }
+}
+
+/// 席の鍵を当て直すと、汲んでいない差し替えの合図だけを 1 件ずつ記録し、ほかの席の合図は残る。
+#[test]
+fn rebinding_a_seat_records_each_unread_tray_icon_cue() {
+    for next in [Some(BootKey(3)), None] {
+        let mut world = cue_world();
+        let (a, b) = (new_seat(&mut world), new_seat(&mut world));
+        seat_boot(&world, a, BootKey(1));
+        emit_tray_icons(&world, BootKey(1), "taken", &["taken.png"]);
+        assert_eq!(take::<TrayIconCue>(&mut world).len(), 1);
+        seat_boot(&world, b, BootKey(2));
+        emit_tray_icons(&world, BootKey(1), "hana", &["a.png", "", "--reset"]);
+        emit_tray_icons(&world, BootKey(2), "yuki", &["b.png"]);
+
+        tell(
+            &world,
+            LayerNotice::SeatBound {
+                seat: a,
+                boot: next,
+            },
+        );
+        let (taken, events) = capture(|| take::<TrayIconCue>(&mut world));
+
+        assert_tray_drops(&events, a, "hana", "rebound", &["a.png", "", "--reset"]);
+        assert!(events_named(&events, "seat_cue_requests_dropped").is_empty());
+        assert_eq!(taken.iter().map(|(seat, _)| *seat).collect::<Vec<_>>(), [b]);
+    }
+}
+
+#[test]
+fn forgetting_a_seat_records_each_unread_tray_icon_cue() {
+    let mut world = cue_world();
+    let a = new_seat(&mut world);
+    seat_boot(&world, a, BootKey(1));
+    emit_tray_icons(&world, BootKey(1), "hana", &["a.png", "--reset"]);
+
+    let ((), events) = capture(|| forget_seat(&mut world, a));
+
+    assert_tray_drops(&events, a, "hana", "seat_closed", &["a.png", "--reset"]);
+    assert!(take::<TrayIconCue>(&mut world).is_empty());
+}
+
+/// 当てる側が記録する 2 つの訳。
+#[test]
+fn a_cue_with_nobody_to_apply_it_to_is_recorded() {
+    let seat = GhostSeatId::FIRST;
+    let cue = TrayIconCue {
+        directive: TrayIconDirective::Reset,
+        runner: TalkRunner {
+            name: "hana".to_owned(),
+            ..TalkRunner::default()
+        },
+    };
+    for (reason, written) in [
+        (DropReason::GhostGone, "ghost_gone"),
+        (DropReason::Exiting, "exiting"),
+    ] {
+        let ((), events) = capture(|| record_dropped(seat, &cue, reason));
+        assert_tray_drops(&events, seat, "hana", written, &["--reset"]);
+    }
 }
 
 #[test]

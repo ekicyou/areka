@@ -112,7 +112,7 @@
   - _Dispatch: standard — 受け口から席ごとの取り出しまでの結線。形は今の 3 つの受け口に倣う_
   - _Requirements: 1.5, 1.6, 5.5, 8.6_
 
-- [ ] 3.2 当てずに捨てた合図を記録する
+- [x] 3.2 当てずに捨てた合図を記録する
   - 起動の鍵の当て直しと席の消去のときに、前の鍵の、汲んでいない差し替えの合図を 1 件ずつ記録する。今の関数は汲んでいない数だけを返すので、合図を返す関数を足す。ゴーストの名前は合図に添えた控えから取り、ファイルの欄は、空のファイル名なら空、`--reset` なら `--reset` とする
   - 記録の口は、合図を当てる側（3.3）も呼べる形にし、相手が居ない・終了の途中の理由も持つ
   - インストールと更新の要求を捨てたときの記録は、欄も出る条件も変えない
@@ -209,3 +209,4 @@
 - 2.5: `ScriptIcon::apply` は空の文言を弾かない。3.3（と 3.5）は、`IconChange` を必ずタグの読み分け（空の文言を「変えない」にする）の結果から組む。`mod icon_override;` の `expect(dead_code)` は、使い手がつながるにつれて狭め、3.3 までに無くす。
 - 2.6: `expect(dead_code)` は `icon_override.rs` の 5 つの項目へ移した。`ScriptIcon::is_empty` の分は 2.7、残りの 4 つ（`IconChange`・`PictureChange`・`Applied::changed`・`ScriptIcon::apply`）は 3.3 で外す。
 - 範囲外（未解決）: `areka` の `body_rule_tests::readonly_sites_tests::every_write_kind_is_withheld_under_the_guard` が、2.6 のレビューの並列の走りで 1 回だけ赤になった（`readonly_sites_tests.rs:152`・期待 `painted`・実際 `emo2-kakukaku`）。単独では 10 回とも緑。この spec は永続化に触っていない。原因は調べていない。
+- 3.2: `DropReason::GhostGone` と `DropReason::Exiting` の `expect(dead_code)` は 3.3 で外す。受け端を見てから鍵を外すまでのごく短い間に別スレッドから届いた合図は、記録なしで捨てられうる（アイコンは変わらない。設計の順のまま）。
