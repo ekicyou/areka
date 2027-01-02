@@ -126,3 +126,9 @@ SSP 2.9.35 から、ゴースト・シェル・バルーンを名前の代わり
 - `areka-ghost` で `is_uuid_shape` を再公開しない。使う所が `areka_sylphya::key` から直接引く。
 - 設計とタスクの文は、この形に直してある。
 - 出どころ: `completed/crate-tangle-owners/design.md`「再公開を足す 5 本」。
+
+## 申し送り（`double-boot-guard` より・2027-01-02・着地）
+
+- **変わった事実**: 2 つ目の areka の `--ghost` は、動いている areka へ渡る。絶対パスは `GhostPoint::Path`、ほかの値は `GhostPoint::Name` で、名前は `crates/areka-session/src/boot_handoff.rs` が起動のときと同じ `resolve_switch_target` で引く。この関数の `GhostSpec::Name` の枝に UUID の照合を足せば、引き渡しでも UUID が効く。
+- **見直しが要る論点**: 引き渡しを通った UUID の値で、もう動いているゴーストと、まだ動いていないゴーストの両方が見つかるかを、試験で確かめる。`/` で始まる値は `cli/parse.rs` が読んだ後の値が渡るので、足す処理は無い見込み。
+- **参照先**: `completed/double-boot-guard/design.md`の `serve_ghost_point`。
