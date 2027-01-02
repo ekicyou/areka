@@ -12,7 +12,7 @@
 //!
 //! 先に要るもの（i686 の仲介）と隠れているインジケーターの開き方は、親のファイルの頭に書いたとおり。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -295,6 +295,8 @@ struct Script {
     uid: u32,
     ghost: String,
     side: u32,
+    /// emo2 の `ghost\master`（差し替えの絵の置き場）。
+    master: PathBuf,
     work: [i32; 4],
     /// 起動の絵の中ほど（2 倍の座標）。ほかの絵もここに合うはず。
     centre: Option<[u32; 2]>,
@@ -307,6 +309,82 @@ struct Sent {
 }
 
 impl Script {
+    /// 根と差し替えの絵を `target\reactor-tray\<name>-root` に置き、emo2 で起こす。
+    fn start(name: &'static str, safety_exit: Duration, deadline: Duration) -> Script {
+        per_monitor();
+        let (_, work) = trial_point();
+        let (root, emo2, _) = stage_root(&format!("{name}-root"));
+        let master = root.join(r"ghost\emo2\ghost\master");
+        let descript = master.join("descript.txt");
+        let text = std::fs::read_to_string(&descript).expect("emo2 の descript.txt（UTF-8）");
+        std::fs::write(&descript, with_icon(&text, &emo2, OWN)).unwrap();
+        write_pictures(&master);
+        keep_quiet(&master);
+        keep_quiet(&root.join(r"ghost\emo2ani\ghost\master"));
+        let other_rect = [work[0] + 40, work[1] + 40, work[0] + 400, work[1] + 260];
+        // Outside clicks and stray keys land on this window, not on the developer's applications.
+        let other = spawn_other_window(other_rect);
+        park_cursor(work);
+        let (t, first, _) = Icons::start_for(
+            &root,
+            ACTIONS_LOG,
+            Records::new(OUT_DIR, name),
+            other,
+            other_rect,
+            safety_exit,
+            deadline,
+        );
+        Script {
+            uid: uid_of(&first).unwrap_or_else(|| panic!("番号が無い: {first}")),
+            side: field_u64(&first, " size").unwrap_or_else(|| panic!("寸法が無い: {first}"))
+                as u32,
+            ghost: emo2,
+            reader: Reader::new(),
+            t,
+            master,
+            work,
+            centre: None,
+        }
+    }
+
+    /// 子を閉じ、終わり方を残す。子の記録の全部を返す。
+    fn end(&mut self) -> String {
+        let ended = self.t.run.close();
+        let all = self.t.run.output();
+        let left = self.t.present(&[self.uid, UPSTREAM_UID]);
+        let removed = event_lines(&self.t.run, ICON_REMOVED, &format!(" uid={} ", self.uid)).len();
+        let failures: Vec<&str> = FAILURES
+            .iter()
+            .chain(&CLEAR_FAILURES)
+            .filter(|f| all.contains(**f))
+            .copied()
+            .collect();
+        self.t.note(format!(
+            "ending exit={:?} by={:?} removed={removed} failures={failures:?} present={left:?} answer={}",
+            ended.status.code(),
+            ended.by,
+            verdict(
+                ended.status.code() == Some(0)
+                    && removed == 1
+                    && failures.is_empty()
+                    && left.iter().all(|(_, r)| r.is_none())
+            )
+        ));
+        self.t.rec.save("child.log", &all);
+        close_window(self.t.other);
+        all
+    }
+
+    /// 外れた点か測れなかった点が在れば落とす。
+    fn judge(&self) {
+        let unmeasured = self.t.rec.unmeasured();
+        assert!(
+            self.t.not_met.is_empty() && unmeasured.is_empty(),
+            "外れた点: {:#?}\n測れなかった点: {unmeasured:#?}\n答えは target\\{OUT_DIR} の下",
+            self.t.not_met
+        );
+    }
+
     /// インジケーターを開いてアイコンを写す。
     fn shoot(&mut self, name: &str) -> Result<RgbImage, String> {
         if !self.t.reveal(name, self.uid) {
@@ -511,39 +589,8 @@ fn gui_a_script_replaces_and_restores_the_tray_icon_until_the_ghost_is_switched(
         return;
     }
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
-    per_monitor();
-    let (_, work) = trial_point();
-    let (root, emo2, _) = stage_root("script-root");
-    let master = root.join(r"ghost\emo2\ghost\master");
-    let descript = master.join("descript.txt");
-    let text = std::fs::read_to_string(&descript).expect("emo2 の descript.txt（UTF-8）");
-    std::fs::write(&descript, with_icon(&text, &emo2, OWN)).unwrap();
-    write_pictures(&master);
-    keep_quiet(&master);
-    keep_quiet(&root.join(r"ghost\emo2ani\ghost\master"));
-    let other_rect = [work[0] + 40, work[1] + 40, work[0] + 400, work[1] + 260];
-    // Outside clicks and stray keys land on this window, not on the developer's applications.
-    let other = spawn_other_window(other_rect);
-    park_cursor(work);
-
-    let (t, first, _) = Icons::start_for(
-        &root,
-        ACTIONS_LOG,
-        Records::new(OUT_DIR, "script"),
-        other,
-        other_rect,
-        SAFETY_EXIT,
-        DEADLINE,
-    );
-    let mut s = Script {
-        uid: uid_of(&first).unwrap_or_else(|| panic!("番号が無い: {first}")),
-        side: field_u64(&first, " size").unwrap_or_else(|| panic!("寸法が無い: {first}")) as u32,
-        ghost: emo2.clone(),
-        reader: Reader::new(),
-        t,
-        work,
-        centre: None,
-    };
+    let mut s = Script::start("script", SAFETY_EXIT, DEADLINE);
+    let emo2 = s.ghost.clone();
     let whole = (s.side, s.side);
     let own_tip = format!("areka/{emo2}");
 
@@ -666,41 +713,17 @@ fn gui_a_script_replaces_and_restores_the_tray_icon_until_the_ghost_is_switched(
     s.tip("switch", &format!("areka/{ANI_NAME}"));
 
     // ---- 終わり ----
-    let ended = s.t.run.close();
-    let all = s.t.run.output();
+    let all = s.end();
     let unusable = all.lines().filter(|l| l.contains(IMAGE_UNUSABLE)).count();
     s.t.note(format!(
         "checked_pictures_all_shown image_unusable={unusable} answer={}",
         verdict(unusable == 0)
     ));
-    let left = s.t.present(&[s.uid, UPSTREAM_UID]);
-    let removed = event_lines(&s.t.run, ICON_REMOVED, &format!(" uid={} ", s.uid)).len();
-    let failures: Vec<&str> = FAILURES
-        .iter()
-        .chain(&CLEAR_FAILURES)
-        .filter(|f| all.contains(**f))
-        .copied()
-        .collect();
-    s.t.note(format!(
-        "ending exit={:?} by={:?} removed={removed} failures={failures:?} present={left:?} answer={}",
-        ended.status.code(),
-        ended.by,
-        verdict(
-            ended.status.code() == Some(0)
-                && removed == 1
-                && failures.is_empty()
-                && left.iter().all(|(_, r)| r.is_none())
-        )
-    ));
-    s.t.rec.save("child.log", &all);
-    close_window(other);
-    let unmeasured = s.t.rec.unmeasured();
-    assert!(
-        s.t.not_met.is_empty() && unmeasured.is_empty(),
-        "外れた点: {:#?}\n測れなかった点: {unmeasured:#?}\n答えは target\\{OUT_DIR}\\script.txt",
-        s.t.not_met
-    );
+    s.judge();
 }
+
+#[path = "tray_script_return_run.rs"]
+mod return_run;
 
 #[cfg(test)]
 #[path = "tray_script_run_tests.rs"]

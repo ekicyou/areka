@@ -116,6 +116,35 @@ $env:AREKA_REACTOR_REAL_RUN="1"; cargo test -p areka --test reactor_real_run -- 
   - Windows キー・Alt+Tab・Win+B などのキーとマウスを送り、隠れているインジケーターも開く
   - `tray` は、先に i686 の仲介を建てておく（`cargo build -p areka-shiori-host --target i686-pc-windows-msvc`）
 - エクスプローラーを止める `icons_come_back_after_an_explorer_restart` と、拡大率を人が替える `icons_follow_a_scale_change_and_its_restore` は `#[ignore]`。名前を絞らなくても、`--ignored` を付けない限り回らない。開発者の承諾を得て、1 本ずつ名前で選んで回す
+- 台本の `\![set,tasktrayicon,…]` で通知領域のアイコンを差し替える走りは 3 本ある。どれも `#[ignore]` で、排他テストの机を借り、帯を付けて 1 本ずつ回す。答えは `target\reactor-tray\` に残る（`script.txt`・`script-restart.txt`・`script-scale.txt`）。`not_met` か `unmeasured` の答えが 1 つでもあれば落ちる。先に次の 2 つを建てる
+
+  ```powershell
+  cargo build --locked -p areka-shiori-host --target i686-pc-windows-msvc
+  cargo test --locked -p areka --test reactor_real_run --no-run
+  ```
+
+  - 差し替え・戻し・断り・ゴーストの切り替えを見る走り。約 3 分で、マウスでアイコンを押す
+
+    ```powershell
+    $env:AREKA_REACTOR_REAL_RUN="1"; pwsh -NoProfile -File tools/real-run.ps1 -- cargo test --locked -p areka --test reactor_real_run gui_a_script_replaces -- --ignored --test-threads=1 --nocapture
+    ```
+
+  - 残りの 2 本は利用者の机に触るので、開発者の承諾を得てから回す。環境変数 `AREKA_TRAY_RETURN_RUN` が無ければ、何もせずに通る
+  - エクスプローラーの立ち上げ直しの後も差し替えが残ることを見る走り。エクスプローラーを 1 回止めて戻す。途中で落ちたときも、エクスプローラーが動いていなければ起こす
+
+    ```powershell
+    $env:AREKA_REACTOR_REAL_RUN="1"; $env:AREKA_TRAY_RETURN_RUN="1"; pwsh -NoProfile -File tools/real-run.ps1 -- cargo test --locked -p areka --test reactor_real_run gui_a_replaced_tray_icon_returns -- --ignored --test-threads=1 --nocapture
+    ```
+
+  - 拡大率の変化の後も差し替えが残ることと、差し替えたファイルを消した後は標準のアイコンと警告になることを見る走り。エクスプローラーは止めない
+
+    ```powershell
+    $env:AREKA_REACTOR_REAL_RUN="1"; $env:AREKA_TRAY_RETURN_RUN="1"; pwsh -NoProfile -File tools/real-run.ps1 -- cargo test --locked -p areka --test reactor_real_run gui_a_replaced_tray_icon_follows -- --ignored --test-threads=1 --nocapture
+    ```
+
+    - 走りは拡大率を替えない。標準エラーに `[script-scale] # waiting for scale change` で始まる行が出たら、人が Windows の設定で主モニターの拡大率を替える。`[script-scale] # waiting for scale restore` で始まる行が出たら、元へ戻す。どちらも 4 分まで待つ。替えた後は、マウスとキーボードに触らない
+    - 終わるときに拡大率が元に戻っていなければ、`[script-scale] RESTORE THE DISPLAY SCALE` で始まる行を出し、人が戻すのを 4 分まで待つ
+  - 2 本とも、プロセスを強制終了すると、エクスプローラーを起こすことも拡大率が戻るのを待つことも行われない
 - 使える（ロックされていない）デスクトップと、前面の窓が要る。`pick` は出た部品の矩形の中を `SendInput` で押すので、画面が使えない時刻（席を外した後など）は、子を立てる前に前面の窓が無いことで止まる
 - 子は、ふだんは Windows App Runtime が「無い」ものとして立つ。本物の土台を起こすのは、この試験の「在る」側の走り（`present_` で始まる 9 本）だけ。「無い」側の走り（`absent_cycle`）は既定のまま立てて、使えないことの記録と終了コード 0 を確かめる
 - 筋書き `info`（`present_info_` で始まる 2 本）は、バージョン情報の窓を開いて前へ出し、窓の閉鎖要求では窓だけが消えて areka と土台が残ること、areka の終了では窓も一緒に閉じることを確かめる
