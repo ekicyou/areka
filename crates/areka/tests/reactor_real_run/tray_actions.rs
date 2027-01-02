@@ -40,7 +40,8 @@ use crate::probe::{
 use crate::{CLOSED, FAILURES, OPENED, REQUESTED};
 
 /// メニューの記録（`menu_dismissed`・`menu_resource_empty`）まで開ける。
-const ACTIONS_LOG: &str = "info,areka_reactor=debug,areka::reactor=debug,areka::menu=debug";
+pub(super) const ACTIONS_LOG: &str =
+    "info,areka_reactor=debug,areka::reactor=debug,areka::menu=debug";
 const ANSWER_SECS: u64 = 5;
 const GHOSTS: usize = 2;
 const DELAY_MS: u64 = 600;
@@ -105,7 +106,7 @@ fn ghost_windows(pid: u32) -> Vec<isize> {
 }
 
 /// 画面の全部の最上位の窓を重なりの順（手前から）に。
-fn z_order() -> Vec<isize> {
+pub(super) fn z_order() -> Vec<isize> {
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
         // SAFETY: l は z_order の中で生きる Vec を指し、EnumWindows の間だけ使う。
         unsafe { &mut *(l as *mut Vec<isize>) }.push(h as isize);
@@ -203,6 +204,18 @@ fn post_close(h: isize) -> bool {
     unsafe { PostMessageW(h as HWND, WM_CLOSE as u32, 0, 0) }.as_bool()
 }
 
+/// アイコンの左クリック 1 回で見たこと。
+pub(super) struct LeftClick {
+    /// クリックの知らせが届いたゴーストの名。
+    pub(super) clicked: Option<String>,
+    /// 押す前に別の窓より手前に在ったゴーストの窓の数。
+    pub(super) before: usize,
+    /// 押した後に別の窓より手前に出たゴーストの窓。
+    pub(super) raised: Vec<isize>,
+    /// ゴーストの窓の数。
+    pub(super) total: usize,
+}
+
 impl Icons {
     /// emily4 を呼び、そのアイコンの番号を返す。
     pub(super) fn call_emily(&mut self, emo2: &str, emily: &str) -> u32 {
@@ -215,7 +228,7 @@ impl Icons {
     }
 
     /// インジケーターを開いてアイコンを押す。押せなければ偽。
-    fn press_icon(&mut self, label: &str, uid: u32, right: bool) -> bool {
+    pub(super) fn press_icon(&mut self, label: &str, uid: u32, right: bool) -> bool {
         if !self.reveal(label, uid) {
             return false;
         }
@@ -258,7 +271,7 @@ impl Icons {
 
     /// `open` が押した時刻を返したら、`ghost` のメニューが作業域の内に開き、別の窓を押すと閉じるかを残す。
     /// 開いたら、押してから開いた記録を読むまでのミリ秒を返す。
-    fn menu_from_icon(
+    pub(super) fn menu_from_icon(
         &mut self,
         label: &str,
         ghost: &str,
@@ -352,38 +365,57 @@ impl Icons {
         body_bounds(&img, body).map(|b| to_screen(b, r, img.dimensions()))
     }
 
-    /// 別の窓を手前にしてから `uid` のアイコンを左クリックし、別の窓より手前に出たゴーストの窓を返す。
-    fn raise(&mut self, label: &str, ghost: &str, uid: u32) -> Vec<isize> {
+    /// 別の窓を手前にしてから `uid` のアイコンを左クリックする。押せなければ `None`。
+    pub(super) fn left_click(&mut self, label: &str, uid: u32) -> Option<LeftClick> {
         let (x, y) = center(self.other_rect);
         click(x, y);
         sleep(SETTLE);
         let pid = self.run.pid();
-        let before = in_front_of(&z_order(), &ghost_windows(pid), self.other);
+        let before = in_front_of(&z_order(), &ghost_windows(pid), self.other).len();
         let clicks = event_lines(&self.run, CLICK, RAISE_ACTION).len();
         if !self.press_icon(label, uid, false) {
-            self.note(format!("{label}_raise answer=unmeasured(icon_not_reached)"));
-            return Vec::new();
+            return None;
         }
         let clicked = answer_line(&self.run, CLICK, RAISE_ACTION, clicks);
         sleep(SETTLE);
         let ghosts = ghost_windows(pid);
         let raised = in_front_of(&z_order(), &ghosts, self.other);
-        let ghost_clicked = clicked.as_deref().and_then(|l| quoted(l, "ghost"));
-        self.note(format!(
-            "{label}_raise clicked={ghost_clicked:?} before_in_front={} raised={} ghost_windows={} answer={}",
-            before.len(),
-            raised.len(),
-            ghosts.len(),
-            raise_answer(
-                ghost_clicked == Some(ghost),
-                before.len(),
-                raised.len(),
-                ghosts.len()
-            )
-        ));
         if overflow().is_some() {
             tap(VK_ESCAPE);
         }
+        Some(LeftClick {
+            clicked: clicked
+                .as_deref()
+                .and_then(|l| quoted(l, "ghost"))
+                .map(str::to_owned),
+            before,
+            raised,
+            total: ghosts.len(),
+        })
+    }
+
+    /// 2 体が居るときに `uid` のアイコンを左クリックし、押したゴーストの窓だけが手前に出たかを残して、その窓を返す。
+    fn raise(&mut self, label: &str, ghost: &str, uid: u32) -> Vec<isize> {
+        let Some(LeftClick {
+            clicked,
+            before,
+            raised,
+            total,
+        }) = self.left_click(label, uid)
+        else {
+            self.note(format!("{label}_raise answer=unmeasured(icon_not_reached)"));
+            return Vec::new();
+        };
+        self.note(format!(
+            "{label}_raise clicked={clicked:?} before_in_front={before} raised={} ghost_windows={total} answer={}",
+            raised.len(),
+            raise_answer(
+                clicked.as_deref() == Some(ghost),
+                before,
+                raised.len(),
+                total
+            )
+        ));
         raised
     }
 

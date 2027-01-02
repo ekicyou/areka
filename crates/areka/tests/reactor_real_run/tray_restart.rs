@@ -62,7 +62,7 @@ fn taskbar() -> HWND {
     unsafe { FindWindowW(TASKBAR_CLASS, PCWSTR::null()) }
 }
 
-fn shell_pid() -> Option<u32> {
+pub(super) fn shell_pid() -> Option<u32> {
     let h = taskbar();
     if h.is_null() {
         return None;

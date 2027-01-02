@@ -748,6 +748,20 @@ impl IUIAutomation {
             .and_then(|| windows_core::imp::from_abi(result__))
         }
     }
+    pub(crate) unsafe fn ElementFromPoint(
+        &self,
+        pt: POINT,
+    ) -> windows_core::Result<IUIAutomationElement> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).ElementFromPoint)(
+                windows_core::Interface::as_raw(self),
+                pt,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
     pub(crate) unsafe fn RawViewWalker(&self) -> windows_core::Result<IUIAutomationTreeWalker> {
         unsafe {
             let mut result__ = core::mem::zeroed();
@@ -770,7 +784,11 @@ pub struct IUIAutomation_Vtbl {
         UIA_HWND,
         *mut *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
-    ElementFromPoint: usize,
+    pub ElementFromPoint: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        POINT,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     GetFocusedElement: usize,
     GetRootElementBuildCache: usize,
     ElementFromHandleBuildCache: usize,
