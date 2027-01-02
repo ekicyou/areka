@@ -8,8 +8,9 @@ use areka_interface::exit::{ExitOrigin, FirstExit};
 use areka_interface::layer_notice::{LayerNotice, tell};
 use areka_interface::seat_current::{
     BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
+    GhostSeatCurrent,
 };
-use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames};
 use areka_reactor::{IconId, TrayIcon};
 use areka_runtime::consumer_ledger::test_support::carrier_cue;
 use areka_session::ghost_session::ghost_seats::take_seat_session_for_test;
@@ -100,7 +101,8 @@ fn tray_world() -> World {
     world
 }
 
-fn seat_ghost(world: &mut World, tmp: &TempPath, name: &'static str, boot: u64) -> Ghost {
+/// `tmp` の下に `name` のゴーストのフォルダを作る。
+fn ghost_dir(tmp: &TempPath, name: &str) -> PathBuf {
     let dir = tmp.child(name);
     let master = dir.join("ghost").join("master");
     std::fs::create_dir_all(&master).unwrap();
@@ -112,14 +114,21 @@ fn seat_ghost(world: &mut World, tmp: &TempPath, name: &'static str, boot: u64) 
     for file in ["own.ico", "a.png", "b.png"] {
         std::fs::write(master.join(file), b"x").unwrap();
     }
+    dir
+}
+
+/// 席に起動の鍵を当てる。
+fn bind(world: &mut World, seat: GhostSeatId, boot: BootKey) {
+    let boot = Some(boot);
+    tell(world, LayerNotice::SeatBound { seat, boot });
+}
+
+fn seat_ghost(world: &mut World, tmp: &TempPath, name: &'static str, boot: u64) -> Ghost {
+    let dir = ghost_dir(tmp, name);
     let session = GhostSession::for_test(None, dir.clone());
     let seat = seat_session(world, session, current(&dir), GhostSeatOrigin::TestEntry);
     let boot = BootKey(boot);
-    let bound = LayerNotice::SeatBound {
-        seat,
-        boot: Some(boot),
-    };
-    tell(world, bound);
+    bind(world, seat, boot);
     take(world);
     Ghost {
         name,
@@ -150,12 +159,26 @@ fn readable(_: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn entity_of(world: &World, ghost: &Ghost) -> Entity {
+    let seats = world.resource::<GhostSeatIndex>();
+    seats.entity(ghost.seat).unwrap()
+}
+
 fn icon_of(world: &World, ghost: &Ghost) -> SeatIcon {
-    let entity = world
-        .resource::<GhostSeatIndex>()
-        .entity(ghost.seat)
-        .unwrap();
-    world.get::<SeatIcon>(entity).unwrap().clone()
+    world
+        .get::<SeatIcon>(entity_of(world, ghost))
+        .unwrap()
+        .clone()
+}
+
+/// 席の名前の部品を入れ直す（descript の読み直し）。
+fn rename(world: &mut World, ghost: &mut Ghost, name: &'static str) {
+    let entity = entity_of(world, ghost);
+    ghost.name = name;
+    world.entity_mut(entity).insert(GhostSeatNames {
+        name: name.to_owned(),
+        sakura_name: "s".to_owned(),
+    });
 }
 
 /// `event` の記録がちょうど 1 件で、段と欄が期待どおりか。
@@ -332,6 +355,8 @@ fn a_cue_for_an_absent_ghost_or_after_shutdown_started_is_dropped() {
         let tmp = TempPath::under_target("tray_script_dropped");
         let mut world = tray_world();
         let hana = seat_ghost(&mut world, &tmp, "hana", 1);
+        say(&world, &hana, &["b.png", "before"]);
+        drain_with(&mut world, readable);
         say(&world, &hana, &["a.png", "hello"]);
         if reason == "exiting" {
             world.insert_resource(FirstExit(ExitOrigin::Escape));
@@ -355,6 +380,125 @@ fn a_cue_for_an_absent_ghost_or_after_shutdown_started_is_dropped() {
             &[("file", "a.png"), ("reason", reason)],
         );
     }
+}
+
+#[test]
+fn a_reseat_shows_the_new_own_value_and_then_the_boot_scripts_override() {
+    for next_name in ["hana", "yuki"] {
+        let tmp = TempPath::under_target("tray_script_reseat");
+        let mut world = tray_world();
+        let hana = seat_ghost(&mut world, &tmp, "hana", 1);
+        say(&world, &hana, &["a.png", "old"]);
+        drain_with(&mut world, readable);
+        take(&mut world);
+        say(&world, &hana, &["b.png", "unread"]);
+
+        let next = Ghost {
+            name: next_name,
+            dir: ghost_dir(&tmp, next_name),
+            boot: BootKey(2),
+            seat: hana.seat,
+        };
+        // 起動の台本は、席に鍵を当てるより先に流れうる。
+        say(&world, &next, &["b.png", "boot"]);
+        let entity = entity_of(&world, &hana);
+        let names = GhostSeatNames {
+            name: next_name.to_owned(),
+            sakura_name: "s".to_owned(),
+        };
+        world
+            .entity_mut(entity)
+            .insert((names, GhostSeatCurrent(current(&next.dir))));
+        let own = next.shows(&format!("areka/{next_name}"), "own.ico");
+        assert_eq!(take(&mut world), [own], "{next_name}");
+
+        bind(&mut world, next.seat, next.boot);
+        drain_with(&mut world, readable);
+        assert_eq!(take(&mut world), [next.shows("boot", "b.png")]);
+    }
+}
+
+#[test]
+fn a_cue_waits_for_its_boot_key_across_ticks() {
+    let tmp = TempPath::under_target("tray_script_waiting");
+    let mut world = tray_world();
+    let mut hana = seat_ghost(&mut world, &tmp, "hana", 1);
+    hana.boot = BootKey(2);
+    say(&world, &hana, &["a.png", "boot"]);
+    drain_with(&mut world, readable);
+    assert!(take(&mut world).is_empty());
+
+    bind(&mut world, hana.seat, hana.boot);
+    drain_with(&mut world, readable);
+    assert_eq!(take(&mut world), [hana.shows("boot", "a.png")]);
+}
+
+#[test]
+fn the_override_outlives_a_new_boot_key_and_a_rewritten_name() {
+    let tmp = TempPath::under_target("tray_script_rebind");
+    let mut world = tray_world();
+    let mut hana = seat_ghost(&mut world, &tmp, "hana", 1);
+    say(&world, &hana, &["a.png", "kept"]);
+    drain_with(&mut world, readable);
+    take(&mut world);
+    let before = icon_of(&world, &hana);
+
+    // SHIORI だけの読み直しは、起動の鍵だけを当て直す。
+    hana.boot = BootKey(2);
+    bind(&mut world, hana.seat, hana.boot);
+    drain_with(&mut world, readable);
+    assert!(take(&mut world).is_empty());
+    assert_eq!(icon_of(&world, &hana), before);
+    say(&world, &hana, &["b.png"]);
+    drain_with(&mut world, readable);
+    assert_eq!(take(&mut world), [hana.shows("kept", "b.png")]);
+
+    rename(&mut world, &mut hana, "hana2");
+    assert_eq!(take(&mut world), [hana.shows("kept", "b.png")]);
+}
+
+#[test]
+fn a_seat_without_a_window_is_sent_to_only_when_a_cue_arrives() {
+    let tmp = TempPath::under_target("tray_script_idle");
+    let mut world = tray_world();
+    let hana = seat_ghost(&mut world, &tmp, "hana", 1);
+    world.run_schedule(Input);
+    assert!(take(&mut world).is_empty());
+
+    say(&world, &hana, &["a.png"]);
+    drain_with(&mut world, readable);
+    assert_eq!(take(&mut world), [hana.shows("areka/hana", "a.png")]);
+
+    for _ in 0..3 {
+        world.run_schedule(Input);
+    }
+    assert!(take(&mut world).is_empty());
+}
+
+#[test]
+fn every_replacement_is_sent_without_reading_the_descript_again() {
+    const IGNORED: &str = "tray_icon_interval_ignored";
+    let tmp = TempPath::under_target("tray_script_resend");
+    let mut world = tray_world();
+    let mut hana = seat_ghost(&mut world, &tmp, "hana", 1);
+    std::fs::write(
+        hana.picture("descript.txt"),
+        "charset,UTF-8\r\nicon,own.ico\r\nicon.interval,100\r\n",
+    )
+    .unwrap();
+    let ((), events) = capture(|| rename(&mut world, &mut hana, "hana"));
+    assert_eq!(events_named(&events, IGNORED).len(), 1, "{events:?}");
+    take(&mut world);
+
+    let ((), events) = capture(|| {
+        for _ in 0..10 {
+            say(&world, &hana, &["a.png"]);
+            drain_with(&mut world, readable);
+        }
+    });
+    let sent = hana.shows("areka/hana", "a.png");
+    assert_eq!(take(&mut world), vec![sent; 10]);
+    assert!(events_named(&events, IGNORED).is_empty(), "{events:?}");
 }
 
 /// `Input` の段に載った系が、本番の確かめと絵の読み手で当てる。
