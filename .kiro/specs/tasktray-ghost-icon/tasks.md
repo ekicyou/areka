@@ -153,7 +153,7 @@
   - _Dispatch: standard — 着地しているかで分かれ、在れば複数のクレートをまたぐ結線になる_
   - _Requirements: 1.10_
 
-- [ ] 4. 説明書と互換の記録
+- [x] 4. 説明書と互換の記録
 - [x] 4.1 (P) 利用者とゴーストの作者向けの説明書を、差し替えに合わせる
   - `book/src/usage.md` の「通知領域のアイコン」に、絵と文言がゴーストの台本で替わることがあると足し、重ねたときの文言は「ふだんは」と分かる書き方に直す
   - `book/src/authors.md` の「通知領域のアイコンの絵」に、差し替える書き方・空のファイル名と `--reset` での戻し方・動く絵が動かないことを足す
@@ -169,7 +169,7 @@
   - _Dispatch: mechanical — 書く内容と場所を設計が決めている_
   - _Requirements: 9.2_
 
-- [ ] 4.3 (P) 網羅台帳のタグの行を直し、報告を作り直す
+- [x] 4.3 (P) 網羅台帳のタグの行を直し、報告を作り直す
   - 状態を `degraded`、持ち主を `tasktray-icon-animation` にし、絵を動かさない範囲で働くこと・動かす分が残ること・目録の見出しが古い形であることを備考に書く
   - `roadmap-draft.md` の `tasktray-icon-animation` の `owner_count` を 1 つ増やし、`reason` の件数と中身も合わせる
   - `ukadoc-survey` の `report` と `report-summary` で報告を作り直す。生成物は手で直さない

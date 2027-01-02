@@ -1247,8 +1247,8 @@ wave = "C36-④"
 [[spec]]
 name = "tasktray-icon-animation"
 none = true
-reason = "束はまだ割り当てていない。tasktray-icon が descript の icon を動かさない範囲で働かせ、動かす部分（icon.interval と動く画像の 2 コマ目から後）をこの名前へ残した（1 件・状態は縮退）。"
-owner_count = 1
+reason = "束はまだ割り当てていない。tasktray-icon が descript の icon を動かさない範囲で働かせ、動かす部分（icon.interval と動く画像の 2 コマ目から後）をこの名前へ残した。tasktray-ghost-icon は台本で絵と文言を差し替えるタグ（set,tasktrayicon）を同じ範囲で働かせ、再生の指定で絵を動かす部分をこの名前へ残した（2 件・状態はどちらも縮退）。"
+owner_count = 2
 wave = "windows-reactor の列（版に縛らず割り込みで取る）"
 
 [[spec]]
