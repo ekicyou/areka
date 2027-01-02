@@ -48,7 +48,7 @@
   - _Dispatch: standard — 決まりは設計の表に在るが、分岐を新しく書く_
   - _Requirements: 1.2, 1.3, 3.4, 3.8, 4.1, 4.2, 4.3, 4.4, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6_
 
-- [ ] 2.2 台本の再生からタグを拾い、実行したゴーストを添えて送る受け口を作る
+- [x] 2.2 台本の再生からタグを拾い、実行したゴーストを添えて送る受け口を作る
   - 受け口は、2.1 の関数を呼ぶ形で本体の `reactor` に置く
   - `set` と `tasktrayicon` の組だけを拾い、ほか（`set,trayicon` を含む）は `debug` だけを残して読み飛ばす。出どころは見ない
   - トークの始まりで実行したゴーストの名前と置き場を控え、複製した受け口には控えを残さない
@@ -204,3 +204,4 @@
 - 0.1: 見た範囲は `d206c1c90` の後から `e66f97d95` まで（11 コミット）。型や関数の形・処理の順・要件に響くずれは無い。設計が名指すコードで変わったのは `crates/areka-runtime/src/lib.rs` の行数（831 → 834）だけで、文書を直した。担当の表（`consumer_ledger.rs`）・受け口の数を固定するテスト・`reactor`・`seat_cues` は変わっていない。`keyframe-script-control` は着地していない。
 - 1.2: `.ico` 5.990 ms・256×256 の PNG 8.233 ms（どちらも最も遅い 1 回目）で、16 ms 以下。確かめは主スレッドのまま進める。4096×4096 の PNG は約 340 ms で、記録だけに残す。
 - `cargo test --locked -p areka` は 10〜25 分掛かる。先に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` を済ませないと、ツールチップの `setproperty` のテストが 1 件赤になり、後ろの結合テストまで進まない。
+- 2.2: `crates/areka/src/reactor/mod.rs` の `mod tray_icon_sink;` の行に付けた `cfg_attr(not(test), expect(dead_code))` は、3.1 で外す。受け口の登録（`register`）も 3.1 で作る。
