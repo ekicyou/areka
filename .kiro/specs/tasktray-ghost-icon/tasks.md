@@ -83,7 +83,7 @@
   - _Dispatch: mechanical — 型と決まりを設計が全部決めている_
   - _Requirements: 1.4, 4.1, 4.2, 4.3, 4.5, 5.1, 5.7, 7.1_
 
-- [ ] 2.6 席のアイコンを、席に持たせた元の値と差し替えから組んで送る
+- [x] 2.6 席のアイコンを、席に持たせた元の値と差し替えから組んで送る
   - 席の変化で組んだ元の値を席に書き、差し替えには触らずに、重ねた結果を送る。席の今の値を送り直す口も作り、元の値の無い席と終了の後は何もしない
   - 名前だけの入れ直しで、差し替えが残り、差し替えていない側だけが新しい値になること、名前と `icon` が替わった後の取り消しで新しい値になることのテストが緑
   - `seat_icons_tests.rs` が直さずに緑（差し替えの無い間は、送る中身も回数も今と同じ）
@@ -207,3 +207,5 @@
 - 2.2: `crates/areka/src/reactor/mod.rs` の `mod tray_icon_sink;` の行に付けた `cfg_attr(not(test), expect(dead_code))` は、3.1 で外す。受け口の登録（`register`）も 3.1 で作る。
 - 2.4: `resolve_script` は、合図に添えた置き場（`GhostPlace`）が絶対パスであることを前提にする。3.3 は合図の置き場をそのまま渡し、相対の置き場を作らない。`resolve_script` の `expect(dead_code)` も 3.3 で外す。
 - 2.5: `ScriptIcon::apply` は空の文言を弾かない。3.3（と 3.5）は、`IconChange` を必ずタグの読み分け（空の文言を「変えない」にする）の結果から組む。`mod icon_override;` の `expect(dead_code)` は、使い手がつながるにつれて狭め、3.3 までに無くす。
+- 2.6: `expect(dead_code)` は `icon_override.rs` の 5 つの項目へ移した。`ScriptIcon::is_empty` の分は 2.7、残りの 4 つ（`IconChange`・`PictureChange`・`Applied::changed`・`ScriptIcon::apply`）は 3.3 で外す。
+- 範囲外（未解決）: `areka` の `body_rule_tests::readonly_sites_tests::every_write_kind_is_withheld_under_the_guard` が、2.6 のレビューの並列の走りで 1 回だけ赤になった（`readonly_sites_tests.rs:152`・期待 `painted`・実際 `emo2-kakukaku`）。単独では 10 回とも緑。この spec は永続化に触っていない。原因は調べていない。

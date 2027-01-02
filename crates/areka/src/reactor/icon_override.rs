@@ -31,6 +31,7 @@ pub(crate) struct SeatIcon {
 
 /// 解いて確かめた後の変更。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) enum IconChange {
     Set {
         picture: PictureChange,
@@ -41,6 +42,7 @@ pub(crate) enum IconChange {
 
 /// 絵の側の変更。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) enum PictureChange {
     Restore,
     Replace(PathBuf),
@@ -63,6 +65,7 @@ pub(crate) struct Applied {
 
 impl Applied {
     /// どちらかが `Kept` でない。
+    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn changed(&self) -> bool {
         self.picture != Effect::Kept || self.text != Effect::Kept
     }
@@ -70,6 +73,7 @@ impl Applied {
 
 impl ScriptIcon {
     /// 変更を当てる。
+    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn apply(&mut self, change: IconChange) -> Applied {
         match change {
             IconChange::Set { picture, text } => Applied {
@@ -87,6 +91,7 @@ impl ScriptIcon {
     }
 
     /// 絵も文言も差し替えていない。
+    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn is_empty(&self) -> bool {
         self.picture.is_none() && self.text.is_none()
     }
