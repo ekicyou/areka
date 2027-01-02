@@ -46,6 +46,7 @@ mod hit;
 mod hit_picture;
 mod hub;
 mod looks;
+mod motion_subject;
 mod overflow;
 mod picture_changed;
 mod read;
@@ -98,6 +99,7 @@ pub enum NeverShown {
 
 pub use self::hit::ClientHit;
 pub use self::hub::EmoPresenter;
+pub use self::motion_subject::MotionSubject;
 pub use self::overflow::OverflowMargin;
 pub use self::picture_changed::ShownPictureChanged;
 pub use self::read::{ShownOsuwariPoint, TextSlotView};

@@ -394,10 +394,10 @@
 - 6.1: 完了の印は、本物の areka を 2 つ起こす確かめ（`target/t61-real.ps1`）が通ってから付ける（2027-01-02 は画面のロック中で走らせられなかった）。走らせる前に `cargo build --locked -p areka` で exe を作り直す。今ある試験のうち `main_zorder_wiring_tests.rs` だけ、期待する字面に `.inspect_err(|_| hold.let_go())` を足した（`boot_first_ghost` の呼び出しの直後に放す段が入ったため・見る中身は変えていない）。起動の並びの試験は変えていない。
 - 6.2: 完了の印は、6.1 と同じ本物の areka の確かめが通ってから付ける。設定の画面と MCP の書きの列（`write_queue.rs`）は門を持たないが、積んだ仕事は席の書き込みの札（`OutsideWriteTicket`）を持ち、席を降ろす段が待つので、門は要らない。ゴーストを写すスレッド `switch_copy` は門が無く、見張りを放した後も写しが続くことがある（記憶ではない・作業用のフォルダで組んでから名前を変えるので、次の areka に半端な写しは見えない）。
 - 7.2: `initial_install.nar` は、`standalone` などで自分で起動した 2 つ目も今までどおり入れる（要件 4.8 が縛るのは引き渡して終わる 2 つ目だけ）。マニュアルはそのとおりに書き、設計と 7.2 の文を直した。
-- `hold_tests.rs` の素の `with_default` は、`log-capture-kit` の例外表（`with_default_guard_test.rs`）へ理由つきで載せた。5.2 からこの見張りが赤だったが、触ったクレートの試験だけでは見えなかった。表のファイルは 1,000 行ちょうどになったので、次に 1 件足す spec は先に分割が要る（申し送り）。
+- `hold_tests.rs` の素の `with_default` は、`log-capture-kit` の例外表（`with_default_guard_test.rs`）へ理由つきで載せた。5.2 からこの見張りが赤だったが、触ったクレートの試験だけでは見えなかった。表は `main`（#953）を取り込むときに `tests/with_default_guard/allow_tables.rs` へ分けた。
 - 7.4 はコードと確かめ（ビルド・関門の手前まで）が済み、レビューも承認。画面のロックで本物の走りだけが残るので、印は付けていない。走らせ方は `doc/testing.md` の節（`AREKA_BOOT_HANDOFF_REAL_RUN=1`・排他テストの机・帯）。
 - 本物の走り（2027-01-02・帯つき・排他テストの机）: 6.1 と 6.2 の台本は全項目が通った（28 秒）。台詞つきで終わる 1 つ目に出会った 2 つ目は 16.3 秒待って立った。7.4 の試験も通った（42.7 秒）。6.1・6.2・7.4 に印を付けた。
 - 7.5（2027-01-02）: 11 項目のうち W5 を除く 10 項目が合っていた（`verification/real-machine.md`）。交代モードで隠れたゴーストの名指しだけが外れ、`DisplaySwitched` でも `RaiseWait::Folder` を積んで直した。60 秒は切り替えを予約した時から数えるので、表示中のゴーストの台詞が 60 秒より長く続くと、手前へは出ない（`Called` と同じ限り）。W5（MSIX）は、証明書の作成と部品の取り寄せに開発者の了承が要る。
 - 最終検証（2027-01-02・`db0c83390`）: 受け入れ基準 69 項目のうち、証拠の無い物は 0。コードの欠陥は見つからなかった。`/kiro-complete` の棚卸で起票か申し送りをする物:
   - 起票: wintf が World を借りている間に `WM_ENDSESSION` を受けると後始末を飛ばす（前からある）／ゴーストの写し（`switch_copy`）に終わりの門が無い／`serve_ghost_point` が届かないネットワークのパスで UI スレッドを止めうる／交代モードで再読み込み中の隠れたゴーストを「見えている」と数える。
-  - 申し送り: `with_default_guard_test.rs` の分割／`ghost-uuid`・`ghost-material-metadata`・`network-update-canon-order`・`install-package-type` の brief へ、変わった継ぎ目（`CallRequest`・`InstallOrigin`・`sources_to_delete`・`judge_call_ghost`）。
+  - 申し送り: `ghost-uuid`・`ghost-material-metadata`・`network-update-canon-order`・`install-package-type` の brief へ、変わった継ぎ目（`CallRequest`・`InstallOrigin`・`sources_to_delete`・`judge_call_ghost`）。

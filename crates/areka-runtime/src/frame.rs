@@ -26,11 +26,12 @@
 //! 16. 面の `move` のずれ（`move_shift`）
 //! 17. 連鎖の確定（`drain_resnap`・初期配置を実表示寸で 1 度だけ。スコープ 2 以降の窓は初めて表示した巡に詰め直す）
 //! 18. 連鎖の解き直し（`drain_resnap`・拡大率の遷移ごとに 1 度だけ）と、続く席の望む前後の順の公開（`osuwari_follow`）
-//! 19. 文字の拡大率（`scale_text`・文字層の binding を presenter の現適用 k へ合わせる）
-//! 20. 文字（`scale_text`・フレームの時刻が在るとき `present_frame`）
-//! 21. 話し始め（`raise_on_talk`・台本の最初の字が見えたフレームで席の窓を 1 回だけ手前へ出す）と、続く状態の報告
+//! 19. キーフレームの動き（`keyframe_motion`・動きの在るスコープへ余白と今の時刻の値を渡し、外れたスコープの台帳を捨てる）
+//! 20. 文字の拡大率（`scale_text`・文字層の binding を presenter の現適用 k へ合わせる）
+//! 21. 文字（`scale_text`・フレームの時刻が在るとき `present_frame`）
+//! 22. 話し始め（`raise_on_talk`・台本の最初の字が見えたフレームで席の窓を 1 回だけ手前へ出す）と、続く状態の報告
 //!     （`status_report`・見えているバルーンの組を変わったときだけ kanade へ）
-//! 22. 拡大率の知らせ（`scale_notice`）
+//! 23. 拡大率の知らせ（`scale_notice`）
 //!
 //! `plan_attachments`（`GhostWindows::scopes()` を正とする純関数）は装着の計画で、`attach` にある。
 
@@ -44,11 +45,13 @@ pub mod default_pos_query;
 mod default_pos_query;
 mod display_scaling;
 mod dpi;
+mod drain_fold;
 // 下の `test-support` の組は、外へはテストのビルドでだけ開く。crate の中は今の道のまま。
 #[cfg(feature = "test-support")]
 pub mod drain_resnap;
 #[cfg(not(feature = "test-support"))]
 mod drain_resnap;
+mod keyframe_motion;
 mod move_base_wait;
 mod move_complete;
 mod move_hold;
@@ -331,6 +334,10 @@ fn run_seat_phases(
     // 窓を動かす相の後に置く。相手に座っているかがこのフレームの最後の値になり、重なりの取り出しと常に手前の
     // 相が積んだ印も、確定段が倒す前に読める。
     osuwari_follow::publish_beside(world, seat, retargeted.noticed, retargeted.reordered);
+    laps.lap();
+    // 取り出しと差し替えの後に置く。このフレームで替わった絵を見て、差し替えが外したスコープの台帳を同じ
+    // フレームで捨てる（次のフレームで付け直されても、台帳は新しくなる）。
+    keyframe_motion::run_keyframe_motion_phase(wiring, seat, world, None);
     laps.lap();
     // 適用 k の更新点（拡大率の相の `refresh_scale`・取り出しの相の `apply_show`）の両方の下流、
     // かつ `present_frame` の上流に置く。どちらの経路で k が跳ねても同じフレーム内で binding が

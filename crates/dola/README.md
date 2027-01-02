@@ -281,8 +281,8 @@ For keyframes, stop with these two methods, not with `stop_variable(variable, at
 
 `next_change()` answers after a tick, so the caller can sleep while nothing changes:
 
-- `NextChange::EveryFrame`: something changes continuously (an iteration in progress with numbers, a fade, or anything that is not a keyframe playback, such as a direct or document transition). Tick every frame.
-- `NextChange::At(time)`: the earliest time anything changes: the end of a delay or a gap, the time a `Discrete` or `Default` point is reached, or a finish deadline. The caller needs to tick at that time and not before.
+- `NextChange::EveryFrame`: something changes continuously (numbers moving between two points, a fade, or anything that is not a keyframe playback, such as a direct or document transition). Tick every frame.
+- `NextChange::At(time)`: the earliest time anything changes: the end of a delay or a gap, the time a `Discrete` or `Default` point is reached, the end of a stretch where numbers hold still (equal points, a `steps()` step, a flat part of `linear()`), or a finish deadline. The caller needs to tick at that time and not before.
 - `NextChange::Never`: nothing is running.
 
 Only keyframe playback is made cheap this way; direct and document transitions answer `EveryFrame` while they run.

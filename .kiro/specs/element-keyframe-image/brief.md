@@ -91,3 +91,10 @@ frame,100%,default
 - 見つけた穴: `keyframe-script-control` とは触るファイルが重なる（`motion/` の `issue.rs`・`ledger.rs` と `frame/keyframe_motion.rs`）。Adjacent の「触るファイルが違う見込み」は古い。実装は順に行う。
 - 触るファイル: ほかに `areka-emo-atlas` の `manifest.rs`・`areka-emo-compose` の `nesting.rs`・`plan_extent.rs`・`areka-emo-present` の `shell_target.rs`（990 行。足す処理は別のファイルに置く）・`shell_weave.rs`。
 - 規模: 12〜16 タスク。優先度の区分: A。要件定義のモデル: Opus。
+
+## 申し送り（`element-keyframe-motion` より・2027-01-02）
+
+- `motion/playback.rs` の `Playback::start` は `image` に「まだ使えない」を返し、`Playback::sample` は `image` の値に `unreachable!` を置いている。`image` を使えるようにするときは、2 か所とも直す。
+- 受けられる相手の表は `motion/issue.rs` の `accepts`。element と置いたサーフェスは「まだ使えない」、まとまりと表示したサーフェス自身は「使えない」を返す。
+- 見た目が変わらない時刻を飛ばす決まり（`motion/sight.rs`）は、絵の差し替えを知らない。差し替えた時刻は必ず描くようにする。
+- `doc/compat-architecture.md` §8 の「まだ使えないこと」の表に `image` の行が在る。着いたら直す。

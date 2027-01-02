@@ -416,7 +416,11 @@ impl EmoPresenter {
         // 成立をはさんだので、次の装置の失敗は新しい続き＝ERROR。
         target.failure_note = None;
         target.looks.mark_shown();
-        target.last_show = Some((surface_id, binds, pattern));
+        let show = Some((surface_id, binds, pattern));
+        if target.last_show != show {
+            target.shown_serial += 1;
+        }
+        target.last_show = show;
         notify_picture_changed(world, window);
 
         // 表示成立点の観測ログ。最初の表示と状態の替わりは INFO、コマ送りだけは DEBUG。実機サインオフは

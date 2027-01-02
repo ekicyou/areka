@@ -3,7 +3,7 @@
 use crate::bindings::{CW_USEDEFAULT, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemState;
-use tracing::{debug, warn};
+use tracing::{debug, trace, warn};
 use wintf::SetWindowPosFlags;
 use wintf::ecs::layout::{Arrangement, Offset};
 use wintf::ecs::{DPI, Point, SetWindowPosCommand, SizeI, WindowHandle, WindowPos};
@@ -99,6 +99,7 @@ pub fn move_window_with_route(
 ///   ＝**正常終了系**ゆえ `debug!`（[`diag::DESPAWNED_SKIP_TAG`]）＋`false`。
 ///   直下の [`Anchored`] 欠落 `warn!` と**必ず区別する**——混ぜると終了時ログが良性ノイズで
 ///   埋まり、本物の結線バグ（実在窓の `Anchored` 欠落）が読めなくなる。
+/// - 最小化した窓: 画面の外の小さい矩形から位置を決めないよう、何も書かず `false`。
 /// - [`Anchored`] 欠落: char 窓は spawn で必ず付与される＝異常系ゆえ `warn!`＋`false`。
 /// - 非正寸（w≤0 or h≤0）: T を再適用せず現状保持＋`warn!`＋`false`
 ///   （下端吸着の非正寸縮退と整合）。
@@ -197,6 +198,16 @@ pub fn resize_window_by(
             ?route,
             "{DESPAWNED_SKIP_TAG} 対象 entity は既に破棄済み（despawn）→ アンカー保存リサイズを正常系として打ち切り"
         );
+        return false;
+    }
+
+    // 最小化の間の `WindowPos` は画面の外の小さい矩形で、置き直す元の位置にならない。元に戻った後に
+    // 毎フレームの再スナップが大きさを合わせる。
+    if world
+        .get::<WindowHandle>(char_window)
+        .is_some_and(WindowHandle::is_minimized)
+    {
+        trace!(entity = ?char_window, ?route, "最小化した窓なので大きさも位置も書かない");
         return false;
     }
 
