@@ -149,7 +149,7 @@ fn blocked(world: &World, seat: GhostSeatId) -> Option<&'static str> {
 }
 
 /// 席で進んでいる、トークの完了を待つ操作。
-fn operation(world: &World, seat: GhostSeatId) -> Option<&'static str> {
+pub fn operation(world: &World, seat: GhostSeatId) -> Option<&'static str> {
     [
         in_seat_map::<SkinSwitchInFlight>(world, seat).map(|_| "skin_switch"),
         in_seat_map::<ReloadInFlight>(world, seat).map(|_| "reload"),

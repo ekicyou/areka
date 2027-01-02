@@ -60,12 +60,13 @@ fn work_not_writing_is_abandoned_without_waiting() {
 
     // 待つ物が無いので、上限の遠い予算でも直ちに戻り、記録を足さない。
     let t0 = Instant::now();
-    let ((), events) = capture(|| {
+    let (all_written, events) = capture(|| {
         waits.wait(WaitBudget {
             started: Instant::now(),
             limit: Duration::from_secs(3600),
         })
     });
+    assert!(all_written, "待つ物が無ければ書き終えている");
     assert!(t0.elapsed() < Duration::from_secs(1), "待たない");
     assert!(events.is_empty(), "待つ物が無ければ記録 0 件: {events:?}");
 }
@@ -76,13 +77,15 @@ fn idle_gate_and_empty_world_leave_no_record() {
     let (mut world, _gate) = world_with_gate();
     let (waits, events) = capture(|| begin_close(&mut world));
     assert!(events.is_empty(), "{events:?}");
-    let ((), events) = capture(|| waits.wait(spent_budget()));
+    let (all_written, events) = capture(|| waits.wait(spent_budget()));
+    assert!(all_written);
     assert!(events.is_empty(), "{events:?}");
 
     let mut bare = World::new();
     let (waits, events) = capture(|| begin_close(&mut bare));
     assert!(events.is_empty(), "{events:?}");
-    let ((), events) = capture(|| waits.wait(spent_budget()));
+    let (all_written, events) = capture(|| waits.wait(spent_budget()));
+    assert!(all_written);
     assert!(events.is_empty(), "{events:?}");
 }
 
@@ -110,13 +113,14 @@ fn writing_work_returns_when_write_ends() {
     });
     go_tx.send(()).expect("合図を送る");
 
-    let ((), events) = capture(|| {
+    let (all_written, events) = capture(|| {
         waits.wait(WaitBudget {
             started: Instant::now(),
             limit: Duration::from_secs(3600),
         })
     });
     worker.join().expect("背景の仕事が終わる");
+    assert!(all_written, "書き終えたら真");
 
     let done = events_named(&events, "exit_wait_done");
     assert_eq!(done.len(), 1, "間に合った記録は 1 件: {events:?}");
@@ -142,8 +146,12 @@ fn done_ms_is_counted_per_gate() {
         started: Instant::now(),
         limit: Duration::from_millis(200),
     };
-    let ((), events) = capture(|| waits.wait(budget));
+    let (all_written, events) = capture(|| waits.wait(budget));
     let since_deadline = (budget.started + budget.limit).elapsed();
+    assert!(
+        !all_written,
+        "1 本でも待ちきれなければ、後の門が間に合っても偽"
+    );
 
     let timeout = events_named(&events, "exit_wait_timeout");
     assert_eq!(timeout.len(), 1, "先の門は上限まで待つ: {events:?}");
@@ -173,7 +181,8 @@ fn spent_budget_returns_at_once_with_one_timeout_warning() {
     let waits = begin_close(&mut world);
 
     let t0 = Instant::now();
-    let ((), events) = capture(|| waits.wait(spent_budget()));
+    let (all_written, events) = capture(|| waits.wait(spent_budget()));
+    assert!(!all_written, "待ちきれなければ偽");
     assert!(t0.elapsed() < Duration::from_secs(1), "残り 0 なら待たない");
 
     let timeout = events_named(&events, "exit_wait_timeout");

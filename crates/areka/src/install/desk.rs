@@ -31,6 +31,7 @@ use areka_sylphya::{PersistKey, PersistScope, SylphyaPublisher};
 use bevy_ecs::world::World;
 use wintf::ecs::world::{WakingSender, waking_channel};
 
+use super::ends::ArchiveEnd;
 use super::fetch_url::{self, FetchJob, FetchTools};
 use super::judge::GhostFacts;
 use super::names;
@@ -45,6 +46,7 @@ use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_runtime::shell_balloon_resolve::{record_installed_balloon, record_installed_shell};
 use areka_session::exit_wait::{EXIT_WAIT_LIMIT, WorkGate};
 use areka_session::ghost_session::seat_current;
+use areka_session::ghost_swap::operation;
 use areka_session::ghost_switch::{BUSY_INSTALL, record_last_installed, switch_in_flight};
 use areka_session::seat_closing::is_app_closing;
 
@@ -69,6 +71,10 @@ pub(crate) struct InstallDesk {
     pub(super) worker: Option<Sender<InstallOrder>>,
     /// 背景のスレッドが依頼を扱っている最中か。
     pub(super) busy: bool,
+    /// 背景のスレッドが扱っている引き渡しの依頼の札。
+    pub(super) running_ticket: Option<u32>,
+    /// 終わった引き渡しの依頼の札と終わり方（取り出されるまで、最後の 1 件だけ預かる）。
+    pub(super) ticket_ends: Option<(u32, Vec<ArchiveEnd>)>,
     /// 背景のスレッドへ最後に渡した依頼の席。
     pub(super) order_seat: Option<GhostSeatId>,
     /// 背景のスレッドへ最後に渡した依頼の宛先のゴーストの名前（席が降りた後の記録に使う）。
@@ -111,6 +117,8 @@ impl InstallDesk {
             queue: VecDeque::new(),
             worker: None,
             busy: false,
+            running_ticket: None,
+            ticket_ends: None,
             order_seat: None,
             order_ghost: String::new(),
             asks_tx,
@@ -257,6 +265,20 @@ pub(crate) fn insert_busy_desk_for_test(world: &mut World) {
     let mut desk = InstallDesk::new(Arc::new(WorkGate::default()), Arc::new(WorkGate::default()));
     desk.busy = true;
     insert_desk(world, desk);
+}
+
+/// 背景のスレッドの代わりに、渡された依頼の受信端と、窓口への頼みの送出端を返す（テスト用）。
+#[cfg(test)]
+pub(crate) fn fake_worker_for_test(
+    world: &mut World,
+) -> (Receiver<InstallOrder>, WakingSender<DeskAsk>) {
+    let (worker, orders) = std::sync::mpsc::channel();
+    let asks = with_desk(world, |desk| {
+        desk.worker = Some(worker);
+        desk.asks_tx.clone()
+    })
+    .expect("窓口は据えてある");
+    (orders, asks)
 }
 
 /// 窓口を登記した World（テスト用・背景スレッドは起こさない）。取り出しの系を `Input` に足し、
@@ -470,12 +492,22 @@ pub(crate) fn discard_for_exit(world: &mut World) {
 fn answer(world: &mut World, ask: DeskAsk) {
     let closing = world.non_send::<InstallDesk>().gate.is_closing();
     match ask {
+        DeskAsk::OrderEnds { ticket, ends } => {
+            with_desk(world, |desk| {
+                desk.running_ticket = None;
+                desk.ticket_ends = Some((ticket, ends));
+            });
+        }
         DeskAsk::OrderDone => {
-            with_desk(world, |desk| desk.busy = false);
+            with_desk(world, |desk| {
+                desk.busy = false;
+                desk.running_ticket = None;
+            });
         }
         DeskAsk::WorkerPanicked => {
             with_desk(world, |desk| {
                 desk.busy = false;
+                desk.running_ticket = None;
                 desk.worker = None;
             });
             overwrite::on_worker_panicked(world);
@@ -647,8 +679,9 @@ fn ghost_facts(world: &World) -> Option<GhostFacts> {
     })
 }
 
-/// 手元のイベントの頼みを、条件がそろっていれば注文の席のゴーストへ GET で送る。その席が降りていれば
-/// 記録して捨てる（返信端が落ちるので、背景のスレッドは閉じた扱いで止まる）。
+/// 手元のイベントの頼みを、条件がそろっていれば注文の席のゴーストへ GET で送る。その席が降りているか、
+/// 切り替えなどの途中でないのに kanade が無ければ、記録して捨てる（返信端が落ちるので、背景のスレッドは
+/// 閉じた扱いで止まる）。
 fn send_held(world: &mut World) {
     let Some(seat) = world
         .get_non_send::<InstallDesk>()
@@ -672,6 +705,18 @@ fn send_held(world: &mut World) {
     }
     let switching = switch_in_flight(world, seat).is_some();
     let Some(kanade) = seat_kanade(world, seat).cloned() else {
+        if operation(world, seat).is_none() {
+            with_desk(world, |desk| {
+                let id = desk.held.take().map(|held| held.id);
+                tracing::warn!(
+                    event = "install_event_no_kanade",
+                    seat = %seat,
+                    ghost = desk.order_ghost,
+                    id,
+                    "[install] 注文の席のゴーストに SHIORI の実行部が無いので、イベントを捨てます"
+                );
+            });
+        }
         return;
     };
     let ready = with_desk(world, |desk| {
@@ -728,10 +773,11 @@ fn hand_next_order(world: &mut World) {
             // 取っ手は持たない（落としても join しない）。終了で待つのは門の役目。
             spawn_worker(desk.asks_tx.clone(), desk.gate.clone()).0
         });
-        let seat = order.seat;
+        let (seat, ticket) = (order.seat, order.origin.ticket());
         let sent = worker.send(order);
         if sent.is_ok() {
             desk.busy = true;
+            desk.running_ticket = ticket;
             desk.order_seat = seat;
         } else {
             desk.worker = None;

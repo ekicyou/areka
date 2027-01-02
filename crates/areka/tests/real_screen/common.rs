@@ -1,4 +1,4 @@
-//! 実画面の試験が共有する補助（入力の送出・記録の待ち・判定の控え・写し）。
+//! 実画面の試験が共有する補助（入力の送出・画面が使えるか・他のアプリの窓・記録の待ち・判定の控え・写し）。
 //!
 //! 各試験が `#[path]` で取り込むので、使わない項目が出る。
 
@@ -7,14 +7,20 @@
 use real_run_kit::Run;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use windows_core::{BOOL, PCWSTR, w};
+
 use crate::bindings::{
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetSystemMetrics, INPUT, INPUT_0, INPUT_MOUSE,
-    MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT,
-    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SendInput,
-    SetThreadDpiAwarenessContext,
+    CreateWindowExW, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, DefWindowProcW, DispatchMessageW,
+    GetForegroundWindow, GetMessageW, GetModuleHandleW, GetSystemMetrics, HWND, INPUT, INPUT_0,
+    INPUT_MOUSE, LPARAM, LRESULT, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK,
+    MOUSEINPUT, MSG, RegisterClassW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN, SPI_GETSCREENSAVERRUNNING, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SendInput, SetThreadDpiAwarenessContext, SetWindowPos, SystemParametersInfoW, TranslateMessage,
+    WNDCLASSW, WPARAM,
 };
 
 /// 生の値から Win32 の取っ手を組む（実画面の試験で取っ手を組み直すのはここだけ）。
@@ -57,6 +63,103 @@ pub fn mouse(flags: i32, x: i32, y: i32) -> u32 {
     };
     // SAFETY: 初期化済みの INPUT 1 件を指し、件数は 1、大きさ引数は INPUT 自身の大きさ。
     unsafe { SendInput(1, &mut input, size_of::<INPUT>() as i32) }
+}
+
+/// 画面が使えない理由（スクリーンセーバーが動いている・入力先の窓が無い）。使えれば `None`。
+/// shortcut: 入力の desktop の名は読まない（`Win32_System_StationsAndDesktops` が要る）。ロック中は
+/// 入力先の窓が無いので、今はそれで拾う。拾えない形が出たら足す。
+pub fn screen_unavailable() -> Option<String> {
+    let mut running = BOOL(0);
+    // SAFETY: running は呼び出しのあいだ生きる BOOL で、SPI_GETSCREENSAVERRUNNING はそれへ書く。
+    let r = unsafe {
+        SystemParametersInfoW(
+            SPI_GETSCREENSAVERRUNNING as u32,
+            0,
+            (&raw mut running).cast(),
+            0,
+        )
+    };
+    if !r.as_bool() || running.as_bool() {
+        return Some(format!(
+            "スクリーンセーバーが動いている（読みの返り {r:?}）"
+        ));
+    }
+    // SAFETY: 引数もポインタも無い照会。
+    if unsafe { GetForegroundWindow() }.is_null() {
+        return Some("入力先の窓が無い（画面のロック中など）".into());
+    }
+    None
+}
+
+/// 試験のプロセスの「他のアプリの窓」。専用のスレッドで作り、メッセージを回し続ける
+/// （回さないと OS が応答なしの影の窓に差し替え、重なりの読みが狂う）。`style` は窓の型。
+pub fn spawn_other_window(rect: [i32; 4], style: u32) -> isize {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        per_monitor();
+        unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            // SAFETY: 窓手続きが受けた引数をそのまま既定の処理へ渡す。
+            unsafe { DefWindowProcW(h, m, w, l) }
+        }
+        // SAFETY: 自分のモジュールを引くだけで、ポインタを渡さない。
+        let inst = unsafe { GetModuleHandleW(PCWSTR::null()) };
+        assert!(!inst.is_null(), "{}", windows_core::Error::from_thread());
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(proc_),
+            hInstance: inst,
+            lpszClassName: w!("areka_test_other_app"),
+            ..Default::default()
+        };
+        // SAFETY: class は呼び出しのあいだ生き、クラス名は 'static の w! 文字列。
+        unsafe { RegisterClassW(&class) };
+        // SAFETY: クラス名・題は 'static の w! 文字列で、親・メニュー・作成引数は渡さない。この窓はこのスレッドが持ち、下のループで回す。
+        let h = unsafe {
+            CreateWindowExW(
+                0,
+                w!("areka_test_other_app"),
+                w!("areka test other app"),
+                style,
+                rect[0],
+                rect[1],
+                rect[2] - rect[0],
+                rect[3] - rect[1],
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                inst,
+                std::ptr::null_mut(),
+            )
+        };
+        assert!(!h.is_null(), "{}", windows_core::Error::from_thread());
+        tx.send(h as isize).unwrap();
+        let mut msg = MSG::default();
+        // SAFETY: msg は呼び出しのあいだ生きる自分のローカル変数。
+        while unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) }.as_bool() {
+            // SAFETY: msg は GetMessageW が埋めた値で、呼び出しのあいだ生きる。
+            unsafe {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+    });
+    rx.recv().unwrap()
+}
+
+/// 窓を（入力先を変えずに）その帯の最上へ。
+pub fn place(h: isize, after: HWND) -> Result<(), String> {
+    // SAFETY: 窓の重ね順だけを動かす。HWND が無効でも失敗を返すだけで、ポインタを渡さない。
+    unsafe {
+        SetWindowPos(
+            handle_from_raw(h as *mut std::ffi::c_void),
+            after,
+            0,
+            0,
+            0,
+            0,
+            (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32,
+        )
+    }
+    .ok()
+    .map_err(|e| format!("{e:?}"))
 }
 
 /// 記録の中の `needle` の行（標準出力＋標準エラー）。

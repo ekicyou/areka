@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 ///
 /// 見出しは `crates/` からの相対（crate の名前＋その `src/` の中のパス）である。1 つのファイルが
 /// 起こし方を 2 つ使うときは**呼出ごとに 1 行**を置く。
-const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
+const AREKA_PRODUCERS: [(&str, &str, &str); 71] = [
     (
         "areka-emo-text/actor_held.rs",
         crate_source!("areka-emo-text", "src/actor_held.rs"),
@@ -223,6 +223,16 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
         "TickWaker::new().wake()",
     ),
     (
+        "areka-session/boot_guard/inbox.rs",
+        crate_source!("areka-session", "src/boot_guard/inbox.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
+        "areka-session/ghost_seats.rs",
+        crate_source!("areka-session", "src/ghost_seats.rs"),
+        "TickWaker::new().wake()",
+    ),
+    (
         "areka-session/ghost_swap/director.rs",
         crate_source!("areka-session", "src/ghost_swap/director.rs"),
         "TickWaker::new().wake_after(",
@@ -261,6 +271,11 @@ const AREKA_PRODUCERS: [(&str, &str, &str); 68] = [
         "areka-session/switch_copy.rs",
         crate_source!("areka-session", "src/switch_copy.rs"),
         "waking_channel()",
+    ),
+    (
+        "areka/boot_handoff/desk.rs",
+        crate_source!("areka", "src/boot_handoff/desk.rs"),
+        "TickWaker::new().wake()",
     ),
     (
         "areka/install/desk.rs",

@@ -28,11 +28,12 @@ use areka_nar::{InstallKind, InstallOutcome, NarArchive, NarError};
 use wintf::ecs::world::WakingSender;
 
 use super::destination::install_into;
+use super::ends::ArchiveEnd;
 use super::fetch_url::download_dir;
 use super::judge::GhostFacts;
 use super::package_notice::PackageNotice;
 use super::procedure::{InstallPorts, InstalledRecord, Overwritten, Raised, run_order};
-use super::startup::CarriedInstall;
+use super::startup::{CarriedInstall, delete_sources, sources_to_delete};
 use super::terms::TermsNotice;
 use super::{InstallOrder, InstallOrigin};
 use areka_session::alert::{self, YesNo};
@@ -69,6 +70,8 @@ pub(crate) enum DeskAsk {
         installed: CarriedInstall,
         reply: ReplySender<()>,
     },
+    /// 引き渡しの依頼の、書庫ごとの終わり方（[`DeskAsk::OrderDone`] の直前に送る）。
+    OrderEnds { ticket: u32, ends: Vec<ArchiveEnd> },
     /// 依頼 1 件が終わった（次の依頼を受け取れる）。
     OrderDone,
     /// 依頼の最中にスレッドが倒れた（次の依頼でスレッドを起こし直す）。
@@ -132,6 +135,7 @@ pub(crate) fn spawn_worker(
             // 断った・拒否・失敗・途中でやめた書庫の名前を門に残さない。
             gate.end();
             tracing::debug!(event = "install_order_done", ends = ?ends, "[install] 依頼を終えました");
+            tell_handoff_ends(&order, ends, &desk);
             if desk.send(DeskAsk::OrderDone).is_err() {
                 tracing::debug!(
                     event = "install_desk_gone",
@@ -141,6 +145,28 @@ pub(crate) fn spawn_worker(
             Ok::<_, Infallible>(ControlFlow::Continue(()))
         });
     })
+}
+
+/// 引き渡しの依頼だけ: 頼まれていれば入った書庫を消してから、終わり方を窓口へ送る。
+fn tell_handoff_ends(order: &InstallOrder, ends: Vec<ArchiveEnd>, desk: &WakingSender<DeskAsk>) {
+    let InstallOrigin::Handoff {
+        ticket,
+        delete_source,
+    } = order.origin
+    else {
+        return;
+    };
+    if delete_source {
+        let sources = sources_to_delete(order.origin, &order.archives, &ends);
+        delete_sources(order.origin, &sources);
+    }
+    if desk.send(DeskAsk::OrderEnds { ticket, ends }).is_err() {
+        tracing::debug!(
+            event = "install_desk_gone",
+            ticket,
+            "[install] 窓口が居ないので、引き渡しの結果を知らせられません"
+        );
+    }
 }
 
 /// 出どころが台本で `dir` の直下にある書庫を消す（消せなければ取得の 7 日の掃除に任せる）。

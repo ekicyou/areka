@@ -11,6 +11,7 @@ pub(crate) mod parse;
 use std::path::PathBuf;
 
 use areka_interface::boot_context::ModulePolicy;
+use areka_session::boot_guard::policy::GuardWords;
 use areka_session::boot_request::BootRequest;
 pub(crate) use listen::ListenPlan;
 
@@ -26,6 +27,8 @@ pub(crate) struct StartupOptions {
     pub offline: Option<OfflineDumpRequest>,
     /// `--option readonly` が渡された。既定は偽。
     pub readonly: bool,
+    /// `--option` の `bootunlock`・`standalone`。
+    pub guard: GuardWords,
     /// `--install` の値と語。
     pub install: InstallArgs,
     /// `--test-extra-ghost` の値（書いた順・空の値は入らない）。1 体目の後に 2 体目以降として起こす。

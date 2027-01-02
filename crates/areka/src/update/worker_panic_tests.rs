@@ -113,7 +113,7 @@ fn panic_in_get_reports_worker_panicked_and_leaves_the_write_stage() {
         events_named(&events, "exit_wait_abandoned").is_empty(),
         "門に名が残らない: {events:?}"
     );
-    let ((), events) = capture(|| {
+    let (_, events) = capture(|| {
         waits.wait(WaitBudget {
             started: Instant::now(),
             limit: Duration::ZERO,

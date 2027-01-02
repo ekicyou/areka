@@ -213,3 +213,7 @@ mod last_resort_tests;
 #[cfg(test)]
 #[path = "ghost_switch_pair_tests.rs"]
 mod pair_tests;
+
+#[cfg(test)]
+#[path = "ghost_switch_steady_tests.rs"]
+mod steady_tests;

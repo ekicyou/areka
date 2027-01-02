@@ -142,6 +142,17 @@ pub(crate) fn refuse_hidden(world: &World, from: GhostSeatId, cause: SwitchCause
     hidden
 }
 
+/// 断った理由の、記録に載せる語。
+pub(crate) fn refusal_reason(refusal: HandoverRefusal) -> &'static str {
+    match refusal {
+        HandoverRefusal::ModeOff => "mode_off",
+        HandoverRefusal::TargetStopped => "target_stopped",
+        HandoverRefusal::AlreadyDisplayed => "already_displayed",
+        HandoverRefusal::NotDisplayed => "not_displayed",
+        HandoverRefusal::NoGate => "no_gate",
+    }
+}
+
 fn refused(
     world: &World,
     from: GhostSeatId,
@@ -149,13 +160,7 @@ fn refused(
     cause: SwitchCause,
     refusal: HandoverRefusal,
 ) {
-    let reason = match refusal {
-        HandoverRefusal::ModeOff => "mode_off",
-        HandoverRefusal::TargetStopped => "target_stopped",
-        HandoverRefusal::AlreadyDisplayed => "already_displayed",
-        HandoverRefusal::NotDisplayed => "not_displayed",
-        HandoverRefusal::NoGate => "no_gate",
-    };
+    let reason = refusal_reason(refusal);
     tracing::info!(
         event = "ghost_swap_switch_refused",
         seat = from.get(),

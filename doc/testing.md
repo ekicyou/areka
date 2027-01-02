@@ -154,6 +154,15 @@ $env:AREKA_WINDOW_REOPEN="100"; pwsh -NoProfile -File tools/real-run.ps1 -- carg
 - `close_races`・`close_ways`・`reopen_fresh` は増えを測らず、窓の動きを確かめる。後の 2 本は本物のマウスとキーを使う
 - 結果は `target\window-reopen\<走りの名>.txt` に残る。`windows-reactor` か Windows App Runtime の版を上げるときに回す 3 本と、比べる値は `.kiro/steering/tech.md` に在る
 
+### 二重起動の引き渡しの実機の確かめ
+
+`crates/areka/tests/boot_handoff_real_run.rs` は、本物の areka を同じ記憶の置き場で 2 つ起こす。最大化した試験の窓で 1 つ目のゴーストの窓を隠してから、`--ghost` を付けて 2 つ目を起こし、次の 3 つを確かめる: 2 つ目が窓を出さずに終了コード 0 で終わること、1 つ目の窓が試験の窓より手前に出ること、MCP のゴーストの一覧に 2 体目が並ぶこと。`AREKA_BOOT_HANDOFF_REAL_RUN` を置いたときだけ子を起こし、置かないときは素通りする（全体テストの段 `gui tests` でも素通りする）。窓を出し、マウスで 1 回クリックするので、排他テストの机を借り（`doc/impl-watch.md`）、帯を付けて回す（「[マウスかキーボードを奪う走りに帯を付ける](#マウスかキーボードを奪う走りに帯を付ける)」）。
+
+```powershell
+cargo test -p areka --test boot_handoff_real_run --no-run
+$env:AREKA_BOOT_HANDOFF_REAL_RUN="1"; pwsh -NoProfile -File tools/real-run.ps1 -- cargo test -p areka --test boot_handoff_real_run -- --ignored --exact gui_second_areka_hands_over_and_first_comes_to_front --test-threads=1 --nocapture
+```
+
 ### emo2 の実機の試験とくり返し
 
 emo2 の検体を本物の areka で起こす試験は 2 本ある。どちらも環境変数で明示したときだけ子を起こし、明示しなければ素通りする（常時の `cargo test -p areka` では回らない）。回す前に排他テストの机を借り（`doc/impl-watch.md`）、帯を付けて回す（「[マウスかキーボードを奪う走りに帯を付ける](#マウスかキーボードを奪う走りに帯を付ける)」）。1 本ずつ回し、ほかの実機の試験や負荷の走りと重ねない。回す前に、回す回数と所要時間の見込みを示しておく。

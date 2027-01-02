@@ -1,7 +1,7 @@
 //! 利用者への告知。
 //!
 //! 起動を止める 4 場面（根なし／ゴーストなし／バルーンなし／起動窓を開けない）と
-//! SHIORI が動かなくなった場面と、記憶を書けない場面を
+//! SHIORI が動かなくなった場面と、記憶を書けない場面と、動いている areka が答えない場面を
 //! [`AlertScene`] 1 つの型で数え、利用者向けのタスクダイアログ（`TaskDialogIndirect`）と
 //! 同じ内容の `error!` を出す。文面は [`alert_text`] が純粋に組む（テストで固定する）。
 //! 告知は環境変数 `AREKA_NO_ALERT` で抑えられる（自動テストでモーダルが止まらない）。
@@ -31,6 +31,7 @@ use crate::bindings::{
     TaskDialogIndirect, WPARAM,
 };
 
+use crate::boot_guard::enter::{GaveUpWhy, RefusedWhy, SilentWhy};
 use crate::roots::RootError;
 use areka_interface::boot_context::RootsOrigin;
 
@@ -66,6 +67,12 @@ pub enum AlertScene {
         failure: PersistFailure,
         moment: WriteMoment,
     },
+    /// 動いている areka が答えないので起動をやめる。`reason` は [`unanswered_reason`] の文。
+    BootUnanswered {
+        profile_dir: PathBuf,
+        reason: String,
+        maybe_accepted: bool,
+    },
 }
 
 /// 記憶を書けなかった時点（足す告知は 2 つの時点だけ）。
@@ -77,7 +84,7 @@ pub enum WriteMoment {
     Running,
 }
 
-/// 題名（起動を止める 4 場面と、起動の時点で記憶を書けない場面で共通）。
+/// 題名（起動を止める 4 場面・起動の時点で記憶を書けない場面・動いている areka が答えない場面で共通）。
 const TITLE: &str = "areka を起動できません";
 /// SHIORI が動かなくなった場面の題名（smoke の目印でもある）。
 const SHIORI_FAULT_TITLE: &str = "SHIORI が動かなくなりました";
@@ -88,6 +95,9 @@ const MEMORY_WRITE_TITLE: &str = "areka の記憶を書けません";
 const MEMORY_WRITE_FIX: &str = "直し方: この置き場を書ける状態にしてください。置き場の変え方は、説明書（README.txt）の「■ 記憶の置き場」にあります。";
 /// 記憶のファイルが使えない場面の直し方。
 const MEMORY_FILE_FIX: &str = "直し方: 理由に出たファイルを直すか、別の名前に変えてください（別の名前に変えると、覚えていたことは初めからになります）。";
+
+/// 動いている areka が答えない場面の直し方。
+const UNANSWERED_FIX: &str = "直し方: 動いている areka を終了してから、もう 1 度起動してください。見つからないときは、タスク マネージャーで、コマンド ラインに --mcp-bridge の付いていない areka.exe を終了してください。";
 
 /// 置き場の場面の文面（利用者向けの語は「置き場」）。
 const ROOT_SHAPE: &str = "置くもの: ghost フォルダと balloon フォルダを持つフォルダ";
@@ -104,6 +114,31 @@ pub(crate) fn fault_kind_text(kind: ShioriFaultKind) -> &'static str {
         ShioriFaultKind::Disconnected => "SHIORI との通信が切れた",
         ShioriFaultKind::Internal => "areka 側の内部の失敗",
         ShioriFaultKind::Unknown => "原因不明",
+    }
+}
+
+/// 起動をやめた理由を利用者向けの文へ写す（純粋）。
+pub fn unanswered_reason(why: &GaveUpWhy) -> &'static str {
+    match why {
+        GaveUpWhy::Silent(
+            SilentWhy::NoDoor | SilentWhy::Busy | SilentWhy::TimedOut | SilentWhy::Broken(_),
+        ) => "10 秒待っても、動いている areka から答えがありませんでした。",
+        GaveUpWhy::Silent(SilentWhy::NotPicked) => {
+            "動いている areka が固まっていて、頼みを受け取れません。"
+        }
+        GaveUpWhy::Silent(SilentWhy::Denied) => {
+            "動いている areka につなげません。管理者として起動した areka が動いているかもしれません。"
+        }
+        GaveUpWhy::StillClosing => "動いている areka が、40 秒待っても終わりませんでした。",
+        GaveUpWhy::Refused(RefusedWhy::TooLong { .. }) => {
+            "渡す頼みが長すぎます（1 MiB まで）。--install の NAR を減らしてください。"
+        }
+        GaveUpWhy::Refused(RefusedWhy::Malformed) => {
+            "動いている areka が、頼みを読めませんでした。"
+        }
+        GaveUpWhy::Refused(RefusedWhy::Version { .. }) => {
+            "動いている areka と版が違うので、頼みを渡せませんでした。"
+        }
     }
 }
 
@@ -240,6 +275,21 @@ pub(crate) fn alert_text(scene: &AlertScene) -> (String, String) {
             }
             .to_owned(),
         ],
+        AlertScene::BootUnanswered {
+            profile_dir,
+            reason,
+            maybe_accepted,
+        } => [
+            Some("もう動いている areka が答えないので、起動をやめました。".to_owned()),
+            Some(format!("記憶の置き場: {}", profile_dir.display())),
+            Some(format!("理由: {reason}")),
+            maybe_accepted
+                .then(|| "渡した頼みは、動いている areka が後で扱うかもしれません。".to_owned()),
+            Some(UNANSWERED_FIX.to_owned()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
     };
     let title = match scene {
         AlertScene::ShioriFault { .. } => SHIORI_FAULT_TITLE,
@@ -254,7 +304,8 @@ pub(crate) fn alert_text(scene: &AlertScene) -> (String, String) {
         AlertScene::RootMissing(_)
         | AlertScene::GhostMissing { .. }
         | AlertScene::BalloonMissing { .. }
-        | AlertScene::StartupWindow { .. } => TITLE,
+        | AlertScene::StartupWindow { .. }
+        | AlertScene::BootUnanswered { .. } => TITLE,
     };
     (title.to_owned(), lines.join("\n"))
 }
@@ -556,3 +607,7 @@ mod alert_memory_write_tests;
 #[cfg(test)]
 #[path = "alert_dpi_tests.rs"]
 mod alert_dpi_tests;
+
+#[cfg(test)]
+#[path = "alert_boot_unanswered_tests.rs"]
+mod alert_boot_unanswered_tests;

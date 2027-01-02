@@ -36,7 +36,7 @@ fn the_entry_point_carries_the_shell_setting_into_the_wiring() {
     );
     assert!(
         squeezed.contains(
-            "&prepared.descript, &ghost_decision, &balloon_decision, ) .map_err(write_failure::stop_boot)?;"
+            "&prepared.descript, &ghost_decision, &balloon_decision, ) .inspect_err(|_| hold.let_go()) .map_err(write_failure::stop_boot)?;"
         ),
         "起動窓の戻り値がゴーストごとの結線（boot_ghost）へ渡されていない: {squeezed}"
     );

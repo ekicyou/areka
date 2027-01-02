@@ -7,6 +7,7 @@
 //! - 中継の引数（`--mcp-bridge`）が在れば、中継だけを動かして終わる
 //! - ログ初期化（`RUST_LOG` が使えなければ info）・パニックハンドラ・起動オプションの読み取り
 //! - MSIX 版かの判定と、利用者ごとの置き場が使えるかの確かめ。使えなければ告知して終了コード 1
+//! - 置き場の見張りの確かめ。同じ置き場の areka が動いていれば、頼みを引き渡して終わる
 //! - 起動前の解決（根 → ゴースト → バルーン → 構成入力）と書けるかの確かめ。決まらなければ告知して終了コード 1
 //! - UI ランタイム起動（`WinApp::with_exit_policy(ExitPolicy::Explicit)`・失敗は `error!` に残す）
 //! - 系の登録（`register_systems` の直後に本体の `register_body`）と起動の文脈の据え付け
@@ -16,7 +17,7 @@
 //! - WinUI3 の部品の土台（`reactor::install`）を起こす。待たずに次へ進み、使えなくても記録だけで続ける
 //! - `main` 自身が所有するメッセージループ（`app.run()`）。戻るのは `app_exit::quit_app` の終了の指示のとき
 //! - `run()` 復帰後の後始末（`finish_after_run`）: 降ろす（loop ticker → 終了統括 → seriko join）→ 起動中の印の始末
-//!   → 書いている最中の背景の仕事を待つ → WinUI3 の部品の土台（reactor のスレッド）を止める（上限 3 秒・
+//!   → 書いている最中の背景の仕事を待つ → 見張りと MCP の待受を放す → WinUI3 の部品の土台（reactor のスレッド）を止める（上限 3 秒・
 //!   答えは終了コードに混ぜない）→ 告知 → CPU 報告の最後の 1 枚。終了コードは最後に決める
 
 use bevy_ecs::prelude::*;
@@ -107,6 +108,9 @@ mod taskbar_button;
 /// 台本の要求を席ごとに受ける器。
 mod seat_cues;
 
+/// 席の見えている窓を集めて、1 回で手前へ出す。
+mod seat_raise;
+
 /// 台本から説明書と設定の窓を開く要求の受け口。
 mod window_open_cue;
 
@@ -124,6 +128,9 @@ mod start_menu;
 
 /// 起動オプションの読み方。
 mod cli;
+
+/// 動いている areka への引き渡し。
+mod boot_handoff;
 
 /// オフラインの書き出し（`--offline-dump`）。
 mod offline_dump;
@@ -171,12 +178,18 @@ fn main() -> Result<()> {
         std::process::exit(offline_dump::run(req));
     }
     // 起動の依頼の持ち物（`--install` と exe の隣の initial_install.nar）は早い戻りの後に作る。
-    let mut startup_install = install::startup::StartupInstall::new(opts.install);
+    let mut startup_install = install::startup::StartupInstall::new(opts.install.clone());
     // 読み取りだけかを 1 度だけ立てる（置き場の形と受け口が決まる前）。
     readonly::engage(opts.readonly);
     // 置き場を使う最初の処理（ログのファイル）より前に確かめる。使えないときに隣の置き場へ書かないため。
     write_failure::check_user_root().map_err(write_failure::stop_boot)?;
+    let entered = boot_handoff::enter(&opts, &mut startup_install);
     log_file::start();
+    // `app` より先に宣言する＝`app` の後に落ち、`main` のどの出口でも見張りと MCP の待受を放す。
+    let mut hold = match entered {
+        boot_handoff::Entered::Boot(hold) => hold,
+        boot_handoff::Entered::Leave(leave) => return leave.finish(),
+    };
     if opts.modules == areka_interface::boot_context::ModulePolicy::Skip {
         tracing::info!(
             event = "shiori_skipped",
@@ -188,6 +201,7 @@ fn main() -> Result<()> {
     // 自分の役割名を宣言して wintf のスレッド名簿へ載る。**すべての結線より前**に置くのは、
     // これより前に起きたスレッドが名簿から漏れるため。
     thread_roles::install();
+    hold.open_door();
     // 背景のエンジンが届けた答えを、刻みを省いている間でも次の刻みで汲む。
     tick_gate_config::install_delivery_wake();
 
@@ -203,21 +217,22 @@ fn main() -> Result<()> {
         match install::startup::resolve_boot(&opts.boot, &mut startup_install) {
             Ok(resolved) => resolved,
             Err(scene) => {
+                hold.let_go();
                 alert::raise(&scene, alert::suppressed());
                 return Err(windows_core::Error::from_hresult(bindings::E_FAIL));
             }
         };
     // 書けるかの確かめ（argv の起動も同じ道・写しの後の置き場を見る）。
     write_failure::check_boot(readonly::is_on(), &cfg, &default_app_profile_dir())
+        .inspect_err(|_| hold.let_go())
         .map_err(write_failure::stop_boot)?;
 
-    // MCP の待受。畳むのは取っ手の `Drop` で、`down?` の早い戻りを含む `main` のどの出口でも閉じる。
-    // `app` より先に宣言する＝`app` の後に落ちる。待受の失敗は `error!` に残すだけで終了コードには
-    // 響かない。待受の候補は `--sstp-listen` の指定で決まる。登録表の受け口は `register_systems` の
+    // MCP の待受。取っ手は見張りと一緒に預け、見張りより先に畳む。待受の失敗は `error!` に残すだけで
+    // 終了コードには響かない。待受の候補は `--sstp-listen` の指定で決まる。登録表の受け口は `register_systems` の
     // 後で World へ置く。3 つ目は help の Claude Desktop の設定例に載せる中継の場所＝起動した exe の
     // 本当の場所の隣（補助 exe と同じ決まり。場所が取れなければ「なし」）。MSIX 版では起動用の別名。
     let (mcp_tools, mcp_inbox) = areka_mcp::tools::all_entrances(areka_mcp::tools::REPLY_WAIT);
-    let _mcp = cli::listen::start_mcp(
+    hold.keep_mcp(cli::listen::start_mcp(
         &opts.listen,
         mcp_tools,
         cli::listen::bridge_command(
@@ -225,7 +240,7 @@ fn main() -> Result<()> {
             boot_config::exe_location().as_deref(),
             std::env::var_os("LOCALAPPDATA").as_deref(),
         ),
-    );
+    ));
 
     // 実行ファイル隣接の 32bit SHIORI helper パスを一度だけ解決する。実 sink 結線経路と `LogSink`
     // フォールバック boot 経路の双方が使う。
@@ -242,6 +257,7 @@ fn main() -> Result<()> {
     ghost_session::register_systems(app.world().borrow_mut().world_mut());
     body_register::register_body(app.world().borrow_mut().world_mut());
     mcp::install(app.world().borrow_mut().world_mut(), mcp_inbox);
+    boot_handoff::install(app.world().borrow_mut().world_mut(), hold.door());
     roots::install(app.world().borrow_mut().world_mut());
     readonly::install(app.world().borrow_mut().world_mut());
     package::install(app.world().borrow_mut().world_mut());
@@ -289,6 +305,7 @@ fn main() -> Result<()> {
     let prepared = match prepared {
         Ok(prepared) => prepared,
         Err(err) => {
+            hold.let_go();
             alert::raise(
                 &alert::AlertScene::StartupWindow {
                     reason: err.to_string(),
@@ -313,6 +330,7 @@ fn main() -> Result<()> {
         &ghost_decision,
         &balloon_decision,
     )
+    .inspect_err(|_| hold.let_go())
     .map_err(write_failure::stop_boot)?;
     ghost_session::commit_ghost_windows(app.world().borrow_mut().world_mut(), prepared, seat);
     seat_extra_boot::boot_restored(app.world().borrow_mut().world_mut(), &restore);
@@ -341,6 +359,7 @@ fn main() -> Result<()> {
         app.world().borrow_mut().world_mut(),
         exit_budget,
     );
+    let seats_written = boot_handoff::hold::seats_written(app.world().borrow().world());
 
     // 置き場の単位を取り出し、最初に終了を指示した出所から告知の場面と印の判定の材料を組む。窓は
     // `quit_app` が閉じ、残りは `run()` が壊してから戻るので、告知の背後に窓は無い。ゴースト名は
@@ -361,9 +380,10 @@ fn main() -> Result<()> {
         .world_mut()
         .remove_non_send::<reactor::ReactorDesk>();
 
-    // 後始末（降ろす → 印の始末 → 書いている最中の仕事を待つ → 土台を止める → 告知 → 降ろした結果 → ④）を成否によらず 1 回通し、終了コードは最後に
+    // 後始末（降ろす → 印の始末 → 書いている最中の仕事を待つ → 見張りを放す → 土台を止める → 告知 → 降ろした結果 → ④）を成否によらず 1 回通し、終了コードは最後に
     // 決める。告知は降ろした後。① で loop ticker は止まっており、降ろす結果は告知の後で返すので ②③ が
     // 失敗しても告知は出る。利用者が閉じたらそのまま進む。
+    let hold = &mut hold;
     finish_after_run(run, fault, move || {
         // 全部の席を降ろす（席ごとに ① loop ticker Close → ② ghost.shutdown → ③ seriko join）。終了理由は
         // 全窓 close funnel＝ユーザ操作起点。席が空なのは切替の途中の致命か、OS のセッションの終了で降ろし済み
@@ -401,7 +421,9 @@ fn main() -> Result<()> {
         let down = down.map_or(Ok(()), |down| down.result);
 
         // 書いている最中の背景の仕事を待つ（印の始末の後＝待つ間に終わらされても印は済んでいる）。
-        closing.wait(exit_budget);
+        let works_written = closing.wait(exit_budget);
+        // 告知を閉じるまで次の起動を待たせないよう、ここで見張りを放す（まだ書かれうるなら終わりまで残す）。
+        hold.end(seats_written, works_written);
 
         if let Some(mut desk) = reactor_desk {
             desk.stop(areka_kanade::WaitBudget {

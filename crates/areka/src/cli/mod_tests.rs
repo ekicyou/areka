@@ -23,7 +23,7 @@ fn read_from_logs_notes_and_returns_options() {
     let args = vec![
         OsString::from("areka"),
         OsString::from("--option"),
-        OsString::from("dontloadmodule,bootunlock"),
+        OsString::from("dontloadmodule,layered"),
         OsString::from_wide(&[0x61, 0xD800]),
     ];
     let (opts, events) = log_capture_kit::capture(|| read_from(&args));

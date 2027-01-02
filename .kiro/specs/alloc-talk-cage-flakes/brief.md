@@ -50,6 +50,9 @@
 | `font-size-keywords` | `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | −144（確保と解放の回数は同じ）。組だけの回し直しは 25 本とも緑 |
 | `font-size-keywords` | `a_second_balloon_timeout_through_shiori_leaves_no_live_bytes` | −164（確保 10,168 回、解放 10,173 回）。同上 |
 | `font-size-keywords` | `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red` | +164（40 のはずが 204。確保 1,834 回、解放 1,828 回）。同上 |
+| `double-boot-guard` | `one_allocation_carried_out_of_the_second_change_round_trip_turns_its_cage_red` | −1,132（40 のはずが −1,092。確保 57 回、解放 73 回） |
+| `double-boot-guard` | `one_allocation_carried_out_of_the_second_emo2_talk_turns_its_cage_red` | −56（40 のはずが −16。確保 3,837 回、解放 3,836 回） |
+| `double-boot-guard` | `a_long_decorated_talk_leaves_nothing_beyond_a_short_one` | 長い → 短いに +164、短い → 短いに −164（回数の差は 5 と −5） |
 
 `audit-app-leftovers` では、値を記していない赤が、ほかに 4 本在る（`areka-test-parallel-flakes/brief.md` の「申し送り（audit-app-leftovers より）」）。
 

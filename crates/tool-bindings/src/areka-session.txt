@@ -4,12 +4,21 @@
   ASSOCF_INIT_IGNOREUNKNOWN
   ASSOCSTR_COMMAND
   ASSOCSTR_DELEGATEEXECUTE
+  AllowSetForegroundWindow
   AreDpiAwarenessContextsEqual
   AssocQueryStringW
   COINIT_APARTMENTTHREADED
   COINIT_DISABLE_OLE1DDE
   COINIT_MULTITHREADED
+  CancelIoEx
   CoInitializeEx
+  ConnectNamedPipe
+  ConvertSidToStringSidW
+  ConvertStringSecurityDescriptorToSecurityDescriptorW
+  CreateEventW
+  CreateFileW
+  CreateMutexW
+  CreateNamedPipeW
   CreateWindowExW
   DEVMODEW
   DPI_AWARENESS_CONTEXT
@@ -17,12 +26,26 @@
   DPI_AWARENESS_CONTEXT_SYSTEM_AWARE
   DPI_AWARENESS_CONTEXT_UNAWARE
   DestroyWindow
+  DisconnectNamedPipe
   DispatchMessageW
   ENUM_CURRENT_SETTINGS
+  ERROR_ACCESS_DENIED
+  ERROR_BAD_IMPERSONATION_LEVEL
+  ERROR_BROKEN_PIPE
+  ERROR_FILE_NOT_FOUND
+  ERROR_IO_PENDING
+  ERROR_NO_DATA
+  ERROR_OPERATION_ABORTED
+  ERROR_PIPE_BUSY
+  ERROR_PIPE_CONNECTED
   E_FAIL
   EnumDisplayMonitors
   EnumDisplaySettingsW
   EnumThreadWindows
+  FILE_FLAG_FIRST_PIPE_INSTANCE
+  FILE_FLAG_OVERLAPPED
+  GENERIC_READ
+  GENERIC_WRITE
   GWL_EXSTYLE
   GWL_STYLE
   GetAwarenessFromDpiAwarenessContext
@@ -37,12 +60,16 @@
   GetLocalTime
   GetModuleHandleW
   GetMonitorInfoW
+  GetNamedPipeServerProcessId
+  GetOverlappedResult
   GetQueueStatus
   GetThreadDpiAwarenessContext
+  GetTokenInformation
   GetWindowDpiAwarenessContext
   GetWindowLongPtrW
   GetWindowRect
   GetWindowTextW
+  HANDLE
   HWND
   HWND_MESSAGE
   HWND_TOPMOST
@@ -51,9 +78,13 @@
   IDNO
   IDOK
   IDYES
+  INFINITE
+  INVALID_HANDLE_VALUE
+  ImpersonateNamedPipeClient
   IsIconic
   KillTimer
   LPARAM
+  LocalFree
   MDT_EFFECTIVE_DPI
   MONITORINFO
   MONITORINFOEXW
@@ -62,13 +93,30 @@
   MSG
   MonitorFromRect
   MonitorFromWindow
+  OPEN_EXISTING
+  OVERLAPPED
+  OpenProcessToken
+  PIPE_ACCESS_DUPLEX
+  PIPE_READMODE_BYTE
+  PIPE_REJECT_REMOTE_CLIENTS
+  PIPE_TYPE_BYTE
+  PIPE_WAIT
   PM_NOREMOVE
   PM_REMOVE
   PeekMessageW
+  PeekNamedPipe
   PostMessageW
   PostQuitMessage
+  ProcessIdToSessionId
   QS_SENDMESSAGE
   RECT
+  ReadFile
+  ReleaseMutex
+  ResetEvent
+  SDDL_REVISION_1
+  SECURITY_ATTRIBUTES
+  SECURITY_IDENTIFICATION
+  SECURITY_SQOS_PRESENT
   SEE_MASK_FLAG_NO_UI
   SHELLEXECUTEINFOW
   SWP_NOACTIVATE
@@ -78,6 +126,7 @@
   SW_SHOWNORMAL
   S_OK
   SendMessageW
+  SetEvent
   SetForegroundWindow
   SetThreadDpiAwarenessContext
   SetTimer
@@ -94,12 +143,24 @@
   TD_ERROR_ICON
   TD_INFORMATION_ICON
   TD_WARNING_ICON
+  TOKEN_ELEVATION
+  TOKEN_QUERY
+  TOKEN_USER
   TaskDialog
   TaskDialogIndirect
+  TokenElevation
+  TokenUser
   TranslateMessage
+  WAIT_ABANDONED
+  WAIT_FAILED
+  WAIT_OBJECT_0
+  WAIT_TIMEOUT
   WM_NULL
   WPARAM
   WS_EX_TOPMOST
   WS_MINIMIZE
   WS_POPUP
   WS_VISIBLE
+  WaitForMultipleObjects
+  WaitForSingleObject
+  WriteFile

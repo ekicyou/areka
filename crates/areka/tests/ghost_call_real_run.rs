@@ -29,7 +29,7 @@ mod bindings;
 #[path = "real_screen/common.rs"]
 mod common;
 
-use common::{Notes, copy_dir, json, lines_with, mouse, per_monitor, wait_new};
+use common::{Notes, copy_dir, json, lines_with, mouse, per_monitor, screen_unavailable, wait_new};
 use real_run_kit::{Launch, RealRun, Run};
 use sample_ghost_kit::SampleRoot;
 use std::path::Path;
@@ -38,12 +38,11 @@ use std::time::Duration;
 use windows_core::{BOOL, PCWSTR, PWSTR, w};
 
 use bindings::{
-    EnumWindows, FindWindowW, GW_OWNER, GetForegroundWindow, GetMenuItemCount, GetMenuState,
-    GetMenuStringW, GetSubMenu, GetWindow, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
-    HMENU, HWND, INPUT, INPUT_0, INPUT_KEYBOARD, IsWindowVisible, KEYBDINPUT, KEYEVENTF_KEYUP,
-    LPARAM, MF_BYPOSITION, MF_CHECKED, MF_DISABLED, MF_GRAYED, MN_GETHMENU, MOUSEEVENTF_RIGHTDOWN,
-    MOUSEEVENTF_RIGHTUP, POINT, RECT, SPI_GETSCREENSAVERRUNNING, SendInput, SendMessageW,
-    SystemParametersInfoW, VK_ESCAPE, WindowFromPoint,
+    EnumWindows, FindWindowW, GW_OWNER, GetMenuItemCount, GetMenuState, GetMenuStringW, GetSubMenu,
+    GetWindow, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HMENU, HWND, INPUT,
+    INPUT_0, INPUT_KEYBOARD, IsWindowVisible, KEYBDINPUT, KEYEVENTF_KEYUP, LPARAM, MF_BYPOSITION,
+    MF_CHECKED, MF_DISABLED, MF_GRAYED, MN_GETHMENU, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
+    POINT, RECT, SendInput, SendMessageW, VK_ESCAPE, WindowFromPoint,
 };
 use common::handle_from_raw;
 
@@ -80,30 +79,6 @@ fn rename_ghost(descript: &Path, name: &str) {
         })
         .collect();
     std::fs::write(descript, out.join("\r\n") + "\r\n").unwrap();
-}
-
-/// shortcut: 入力の desktop の名は読まない。ロック中は入力先の窓が無いので、今はそれで拾う。
-fn screen_unavailable() -> Option<String> {
-    let mut running = BOOL(0);
-    // SAFETY: running は呼び出しのあいだ生きる BOOL で、SPI_GETSCREENSAVERRUNNING はそれへ書く。
-    let r = unsafe {
-        SystemParametersInfoW(
-            SPI_GETSCREENSAVERRUNNING as u32,
-            0,
-            (&raw mut running).cast(),
-            0,
-        )
-    };
-    if !r.as_bool() || running.as_bool() {
-        return Some(format!(
-            "スクリーンセーバーが動いている（読みの返り {r:?}）"
-        ));
-    }
-    // SAFETY: 引数もポインタも無い照会。
-    if unsafe { GetForegroundWindow() }.is_null() {
-        return Some("入力先の窓が無い（画面のロックなど）".into());
-    }
-    None
 }
 
 /// 台本を `ghost` へ流す（再生中で断られたら 1 秒おきに 30 回まで送り直す）。
