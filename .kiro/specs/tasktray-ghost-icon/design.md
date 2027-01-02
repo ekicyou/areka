@@ -144,8 +144,8 @@ crates/areka/tests/reactor_real_run/
 └── tray_script_run.rs        # 実機の確かめ（tray.rs から #[path] でつなぐ）
 ```
 
-### 直すファイル（行数は 2027-01-01 の実測・`main` の `d206c1c90`）
-- `crates/areka-runtime/src/lib.rs`（831） — `pub mod tray_icon_cue;`。
+### 直すファイル（行数は 2027-01-02 の実測・`main` の `e66f97d95`）
+- `crates/areka-runtime/src/lib.rs`（834） — `pub mod tray_icon_cue;`。
 - `crates/areka-runtime/src/consumer_ledger.rs`（472） — 担当 `TrayIconSink`（正典の URL つき）と行 `("set", Some("tasktrayicon"), TrayIconSink)`。
 - `crates/areka-runtime/src/consumer_ledger_test_support.rs`（234） — 見本 1 行。
 - `crates/areka-runtime/src/strict_judges_tests.rs`（244） — `set,tasktrayicon` に担当が在り、`set,trayicon` に無いこと。
