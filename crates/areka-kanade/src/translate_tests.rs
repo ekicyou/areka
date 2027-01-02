@@ -25,3 +25,8 @@ fn passthrough_returns_the_script_unchanged() {
         );
     }
 }
+
+#[test]
+fn passthrough_never_discards_the_backlog() {
+    assert!(!(TranslateSeams::passthrough().discard_backlog)());
+}

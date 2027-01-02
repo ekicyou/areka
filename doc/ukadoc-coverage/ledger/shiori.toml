@@ -130,6 +130,12 @@
 #   absent のまま変わらない。
 #   ```
 #
+# > **2026-09-29 の追記——群 1 と群 2 の件数はもう現状ではない。** 仕様 `areka-P0-ghost-install` が、群 2 にあった `OnInstallBegin`・`OnInstallComplete`・`OnInstallCompleteEx`・`OnInstallCompleteAll`・`OnInstallFailure`・`OnInstallRefuse`・`OnGhostTermsAccept`・`OnGhostTermsDecline` の 8 件をインストールの手続きから実際に送るようにし、台帳のこの 8 行を**実装済み**へ移して自分を担当として登記した（許可表 `ALLOWED_EVENT_IDS` は 21 語になった）。8 件の共通 note は群 1 の形に、送る場面・Reference・記録・名前の定義（`crates/areka/src/install/procedure.rs` の定数）を足したものになっている。`OnInstallReroute` は送らない（areka は 1 度に 1 体）ので群 2 に残る。上の「件数」は調査時点の写しで、数え直していない。いまの状態は台帳 `ledger/shiori.toml` と報告 `report/shiori.md` が正本である。
+#
+# > **2026-09-30 の追記——群 2 の件数はさらに動いた。** 仕様 `areka-P0-network-update` が、群 2 にあった更新の 19 件（`OnUpdateProcessExec`・`OnUpdateBegin`・`OnUpdateReady`・`OnUpdate.OnDownloadBegin`・`OnUpdate.OnMD5CompareBegin`・`OnUpdate.OnMD5CompareComplete`・`OnUpdate.OnMD5CompareFailure`・`OnUpdateComplete`・`OnUpdateFailure` と、その `OnUpdateOther*` の 8 件・`OnUpdateResult`・`OnUpdateResultEx`）を右クリックのメニューの「ネットワーク更新」と台本 `\![updatebymyself]`・`\![update,…]`・`\![updateother,…]` からの更新の手続きで実際に送るようにし、台帳のこの 19 行を**実装済み**へ移して自分を担当として登記した（許可表 `ALLOWED_EVENT_IDS` は 42 語になった）。19 件の共通 note は群 1 の形に、送る場面・Reference・記録・名前の定義（`crates/areka/src/update/refs.rs` の定数）を足したものになっている。`OnUpdateCheckComplete`・`OnUpdateCheckFailure`・`OnUpdateCheckResult`・`OnUpdateCheckResultEx`（更新オプション `checkonly` の系）・`OnUpdateResultExplorer`（ゴーストエクスプローラが無い）・`OnUpdatedataCreating`・`OnUpdatedataCreated`（更新定義ファイルを作る側）の 7 件は送らないので群 2 に残り、台帳の note に送らない理由を書き添えた。上の「件数」は調査時点の写しで、数え直していない。
+#
+# > **2026-10-01 の追記——群 2 の件数はさらに動いた。** 仕様 `areka-P0-shell-balloon-switch` が、群 2 にあった `OnShellChanging`・`OnShellChanged`・`OnBalloonChange` の 3 件を右クリックのメニューの「シェル」「バルーン」枠と台本 `\![change,shell,…]`・`\![change,balloon,…]` からの切替で実際に送るようにし、台帳のこの 3 行を**実装済み**へ移して自分を担当として登記した（許可表 `ALLOWED_EVENT_IDS` は 45 語になった）。`OnShellChanging` はメニューのシェル切替と `--option=raise-event` 付きの台本だけで送り、その台詞を利用者が中断すると切替をやめる。上の「件数」は調査時点の写しで、数え直していない。
+#
 # ---
 #
 # ### 群 2a — バルーンの寿命を知らせるイベント
@@ -584,8 +590,9 @@
 # - **判断の根拠の場所**: `crates/areka-shiori-host/src/shiori_proxy.rs` の `ShioriByteProxy::load`
 #   （絶対パスで読み込み、正典の 4 つの入口 `loadu`・`load`・`unload`・`request` を全て名前で引く。
 #   初期化の入口は `choose_init_entry` が `loadu` を優先して 1 つ選び、入口ごとのパスの渡し方と表せない
-#   字の警告は `init_bytes` が持つ）と `ShioriByteProxy::request`。SAORI・MAKOTO の語は
-#   `crates/` 以下のソースに 1 件も無い。MAKOTO の担当は `makoto-dll-host`。
+#   字の警告は `init_bytes` が持つ）と `ShioriByteProxy::request`。MAKOTO の DLL は
+#   `crates/areka-ghost/src/makoto_peer.rs` の `helper_connector` が、同じ助け手を DLL ごとに起こして
+#   読み込む。SAORI・PLUGIN の DLL を読み込む呼び出しは `crates/` 以下のソースに 1 件も無い。
 # - **共通 `note`**:
 #
 #   ```
@@ -596,15 +603,17 @@
 #   4 つを全て名前で引いてから呼んでいる。初期化は loadu が在れば loadu だけを、無ければ load を 1 回
 #   だけ呼ぶ（loadu が偽を返しても load で初期化し直さない）。load へ渡すパスに既定のコードページで
 #   表せない字があれば、警告を 1 行残して、置き換え済みのパスをそのまま渡す。同じ決まりを
-#   共有する SAORI・MAKOTO・PLUGIN の DLL は、読み込む呼び出しそのものが無いので同居できない。
+#   共有する MAKOTO の DLL は、DLL 1 本につき 1 つの別の 32bit の助け手が、同じ呼び方で読み込む。
+#   SAORI・PLUGIN の DLL は、読み込む呼び出しそのものが無いので同居できない。
 #   ログ: DLL が開けない・初期化の入口（loadu と load）が両方とも無い・unload か request が引けない・
 #   初期化の入口へ渡すパスを変換できないか渡す領域を確保できない・初期化の入口が偽を返したときは、
 #   いずれも失敗として呼び出し元へ返り、起動が黙って先へ進むことはない。初期化の入口を呼ぶ直前には、
-#   選んだ入口の名前（loadu か load）を 1 行残す。一方 SAORI・MAKOTO・PLUGIN については、読み込もう
-#   とする場所が無いのでログは 1 行も出ない。
+#   選んだ入口の名前（loadu か load）を 1 行残す。MAKOTO の DLL を読み込めないときは、DLL のパスと
+#   失敗した段を書いた記録が 1 件残る。一方 SAORI・PLUGIN については、読み込もうとする場所が無いので
+#   ログは 1 行も出ない。
 #   SAORI: areka はプロトコルを実装せず、実装の主体は SHIORI 側である。成立の条件は 32bit の同じ
 #   プロセスに同居すること・作業ディレクトリ・DLL の探索パスの 3 つ。ukadoc に SAORI の独立したページは
-#   無いので、SAORI 用の行は作らない。MAKOTO は makoto-dll-host が担う。
+#   無いので、SAORI 用の行は作らない。MAKOTO の扱いは doc/compat-architecture.md §5 と §8 にある。
 #   縮退の転記元: doc/emo2-conformance-scope.md の旧ロードマップ spec への影響の表の行
 #   「areka-P0-shiori-host-32 ＝ SAORI 同居を M1 から削除（emo2 未使用）。32bit SHIORI 往復に集中」。
 #   粒度: このページ全体で 1 項目であり、他のページの 1 項目より粗い。
@@ -650,7 +659,7 @@
 # ### 索引の検算
 #
 # 11＋248＋3＋3＋25 ＝ 290（`list_shiori_event`）／168（`list_shiori_event_ex`）／
-# 1＋131＋27 ＝ 159（`list_shiori_resource`）／5＋2＋15＋4 ＝ 26（`spec_shiori3`）／
+# 1＋131＋15＋12 ＝ 159（`list_shiori_resource`。12 は実装済みの立ち位置の既定値）／5＋2＋15＋4 ＝ 26（`spec_shiori3`）／
 # 19（`list_plugin_event`）／8＋5＋1 ＝ 14（外部連携の 6 ページ）／1（`memo_shiorievent`）
 # ＝ **677**。
 # ---- 群の索引の写し ここまで ----
@@ -6294,7 +6303,8 @@ note = """
 展開した後の台詞・Ref1＝欠番〔areka にはコミュニケート・SSTP・プラグインの出所が無い〕・Ref2＝
 元のイベントの ID〔選択肢の任意名も逐語〕・Ref3＝元のイベントの Reference をバイト値 1 で連ねた
 もの〔0 個なら空〕）。応答の台詞を最終の台詞にし、204 とエラー応答では元の台詞で進む。areka が自分で
-作る台詞・中身が空の 200・OnTranslate 自身の応答には送らない。MAKOTO の鎖を差し込む口は素通し。
+作る台詞・中身が空の 200・OnTranslate 自身の応答には送らない。最終の台詞は、
+再生の前に MAKOTO の DLL の鎖へ通す（DLL が 0 本なら変えない）。
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。応答を読むと translate_reply
 （元のイベントの ID と応答の種類）が 1 行出る。置換・空・204 は info、エラー応答は warn。
 輸送路の失敗では translate_reply は出ず、error のログ（translate_failed）が 1 行出る。
@@ -15422,15 +15432,17 @@ DLL の入口は、生存期間の loadu（SSP 2.6.92 以降・置き場所の�
 4 つを全て名前で引いてから呼んでいる。初期化は loadu が在れば loadu だけを、無ければ load を 1 回
 だけ呼ぶ（loadu が偽を返しても load で初期化し直さない）。load へ渡すパスに既定のコードページで
 表せない字があれば、警告を 1 行残して、置き換え済みのパスをそのまま渡す。同じ決まりを
-共有する SAORI・MAKOTO・PLUGIN の DLL は、読み込む呼び出しそのものが無いので同居できない。
+共有する MAKOTO の DLL は、DLL 1 本につき 1 つの別の 32bit の助け手が、同じ呼び方で読み込む。
+SAORI・PLUGIN の DLL は、読み込む呼び出しそのものが無いので同居できない。
 ログ: DLL が開けない・初期化の入口（loadu と load）が両方とも無い・unload か request が引けない・
 初期化の入口へ渡すパスを変換できないか渡す領域を確保できない・初期化の入口が偽を返したときは、
 いずれも失敗として呼び出し元へ返り、起動が黙って先へ進むことはない。初期化の入口を呼ぶ直前には、
-選んだ入口の名前（loadu か load）を 1 行残す。一方 SAORI・MAKOTO・PLUGIN については、読み込もう
-とする場所が無いのでログは 1 行も出ない。
+選んだ入口の名前（loadu か load）を 1 行残す。MAKOTO の DLL を読み込めないときは、DLL のパスと
+失敗した段を書いた記録が 1 件残る。一方 SAORI・PLUGIN については、読み込もうとする場所が無いので
+ログは 1 行も出ない。
 SAORI: areka はプロトコルを実装せず、実装の主体は SHIORI 側である。成立の条件は 32bit の同じ
 プロセスに同居すること・作業ディレクトリ・DLL の探索パスの 3 つ。ukadoc に SAORI の独立したページは
-無いので、SAORI 用の行は作らない。MAKOTO は makoto-dll-host が担う。
+無いので、SAORI 用の行は作らない。MAKOTO の扱いは doc/compat-architecture.md §5 と §8 にある。
 縮退の転記元: doc/emo2-conformance-scope.md の旧ロードマップ spec への影響の表の行
 「areka-P0-shiori-host-32 ＝ SAORI 同居を M1 から削除（emo2 未使用）。32bit SHIORI 往復に集中」。
 粒度: このページ全体で 1 項目であり、他のページの 1 項目より粗い。

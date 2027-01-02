@@ -33,6 +33,7 @@ use std::sync::mpsc::Sender;
 
 use areka_actor::{ActorHandle, ReplySender, reply_channel, run_inbox, spawn_actor};
 
+use crate::actor_backlog::Backlog;
 use crate::actor_sstp::{FirstReply, Folded, SstpReply, first_reply_of, fold_error_response};
 use crate::actor_stop::{StopTerm, notify_stop, send_notice, stop_term};
 use crate::actor_talk::send_talk_command;
@@ -137,7 +138,11 @@ pub fn spawn_kanade_translating(
         let mut state = State::initial();
         // 台詞の切れ目の口の返信端。結果が出るまでメッセージをまたいで 1 本だけ持つ。
         let mut gap_reply: Option<ReplySender<TalkGap>> = None;
+        let mut backlog = Backlog::new(config.ghost_name.clone());
         run_inbox::<KanadeMsg, Infallible>(rx, move |msg| {
+            if backlog.discards(&seams, &msg) {
+                return Ok(ControlFlow::Continue(()));
+            }
             let mut raise_reply: Option<(ReplySender<RaiseOutcome>, String, bool)> = None;
             let mut sstp_reply: Option<SstpReply> = None;
             let mut other_reply = None;

@@ -87,3 +87,10 @@
 - 先に要るもの: `makoto-dll-host` の設計（鎖の中身を差し替えられる入れ物の形）。
 - 優先度の区分: C。要件定義のモデル: Opus。
 - 古くなった記述: Current State と「棚卸㉑で切り出し」の `emo2_boot` の道と「`mcp-reload`（未着手）」。
+
+## 申し送り（`makoto-dll-host` より・2027-01-02・着地）
+
+- **変わった事実**: 前提の鎖が着地した。付け外しは `MakotoHost::swap`（片側の DLL を入れ替え、外した DLL を `RetiredLinks` で返す）と `plan_side`（`descript.txt` から片側の DLL の並びを作る）で行う。
+- **見直しが要る論点**: `RetiredLinks::wait` は期限が来たら待つのをやめるだけで、DLL を終わらせない。止まった DLL を終わらせるのは、片付けの `wait_unloaded` だけである。`plan_side` は読めない宣言の `warn` も書くので、片側につき 1 回だけ呼ぶ。
+- **見直しが要る論点**: 台詞を変換している最中の入れ替えでは、その台詞は前の鎖のまま終わる。シェルを切り替えても、起動時のシェルの DLL が残る。付け直しはこの spec が持つ。
+- **参照先**: `completed/makoto-dll-host/design.md` の「Revalidation Triggers」と、同じフォルダの `tasks.md` の「Implementation Notes」の 3.4〜3.6・4.2。

@@ -7,7 +7,7 @@ areka はバイナリ配布時に、以下の第三者パッケージのライ�
 areka 自身のライセンスは MIT です（ルートの `LICENSE-MIT` を参照）。
 
 使用ライセンス一覧:
-- MIT License (281 crate)
+- MIT License (282 crate)
 - Boost Software License 1.0 (15 crate)
 - Mozilla Public License 2.0 (14 crate)
 - Apache License 2.0 (6 crate)
@@ -4419,6 +4419,7 @@ SOFTWARE.
 - areka-shiori-client 0.4.3
 - areka-shiori-host 0.4.3
 - areka-shiori-host-ipc 0.4.3
+- areka-shiori-makoto-testdll 0.4.3
 - areka-shiori-testdll 0.4.3
 - areka-shiori-testdll-loadu 0.4.3
 - areka-shiori-testdll-v4 0.4.3

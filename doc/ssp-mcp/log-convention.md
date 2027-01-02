@@ -60,7 +60,7 @@ target の照合は 2 通りある。
 | status | `areka::impact` | 完全一致 |
 <!-- log-rules:end -->
 
-- `ghost-boot`・`ghost-shutdown` は `crates/areka-ghost/src/runtime.rs` が `target: "…"` で明示している target で、ゴースト自体の起動と終了の節目。
+- `ghost-boot` は `crates/areka-ghost/src/runtime.rs` が、`ghost-shutdown` は `crates/areka-ghost/src/runtime_shutdown.rs` が `target: "…"` で明示している target で、ゴースト自体の起動と終了の節目。
 - `areka_update::winhttp`・`areka_update::fetch` は、今は 1 行もログを出していない。取得の行を足したときの受け皿である。
 
 ## 3. 取り決めの欄と種別ごとの既定

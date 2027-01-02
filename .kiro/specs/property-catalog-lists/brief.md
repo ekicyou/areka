@@ -109,6 +109,7 @@ SSP プロパティ木の過半は `currentghost` の外にある——`system.*
 
 - **決め直すこと**: サムネイルの決めの 5 が、`requirements.md` 218 行目、`design.md` 174 行目（`THUMBNAIL_FILE`＝今は無い）と 560 行目に残っている。候補のファイルが複数あるとき、どれを返すかを開発者が決める。`supporturl`・`borrowable` のプロパティを入れるかも決まっていない。
 - **起動の入口の形が 5 本で食い違う**: `crates/areka-ghost/src/runtime_gate.rs` の `boot_with_gate` の最後の引数を、`system-property-values` と `property-catalog-lists` は `BootHooks`、`zorder-property` は `BootExtras`、`currentghost-property-others` は引数 `props`、`makoto-dll-host` は別の関数 `boot_with_makoto` に変える設計で、互いに触れていない。**提案（未決）**: 先に着地する spec が 1 つの構造体 `BootHooks` を作り、後の spec は欄を足す。
+- **決まった形（2027-01-02・`makoto-dll-host` の着地）**: `BootHooks` が `crates/areka-ghost/src/runtime_gate.rs` に在り、欄は `gate` と `makoto` である。この spec は欄を足す。
 - **消えるファイル**: この spec が直す `crates/areka-placement/src/zorder_property_deferral_tests.rs` を、`zorder-property` は削除する。`zorder-property` が先に着地していれば、この直しは要らない。
 - **行数の余裕**: `crates/areka-runtime/src/frame/switch.rs` は 988 行（上限 1,000 行）。
 - **守ること**: 動く値の読み手は、ほかのスレッドの返事を待たない。SSP は `ghostlist(0)` の `0` を名前と読む（`doc/ssp-mcp/survey.md` 7.3 節の 5）。

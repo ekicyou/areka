@@ -1037,10 +1037,10 @@ not_applicable = 0
 ```toml
 [[barrier]]
 page = "descript_ghost"
-implemented = 43
+implemented = 44
 vocabulary_only = 0
 degraded = 4
-absent = 27
+absent = 26
 alias = 0
 not_applicable = 0
 

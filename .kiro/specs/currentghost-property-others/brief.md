@@ -116,6 +116,7 @@
 
 - **前提の変化**: `keyframe-definition` で `build_with_lenders` が無くなった。`design.md` 80 行目の記述を、今の組み立ての関数に直す。
 - **起動の入口の形が 5 本で食い違う**: `crates/areka-ghost/src/runtime_gate.rs` の `boot_with_gate` の最後の引数を、`system-property-values` と `property-catalog-lists` は `BootHooks`、`zorder-property` は `BootExtras`、`currentghost-property-others` は引数 `props`、`makoto-dll-host` は別の関数 `boot_with_makoto` に変える設計で、互いに触れていない。**提案（未決）**: 先に着地する spec が 1 つの構造体 `BootHooks` を作り、後の spec は欄を足す。
+- **決まった形（2027-01-02・`makoto-dll-host` の着地）**: `BootHooks` が `crates/areka-ghost/src/runtime_gate.rs` に在り、欄は `gate` と `makoto` である。この spec は欄を足す。
 - **行数の余裕**: `crates/areka-runtime/src/frame/switch.rs` は 988 行、`crates/areka-ghost/src/runtime.rs` は 940 行（上限 1,000 行）。`shell-companion-balloon` が先に着地すると、`switch.rs` は約 700 行に減る。
 - **守ること**: 動く値の読み手は、ほかのスレッドの返事を待たない。`currentghost.shelllist` には、最上位の `shell/` のシェルも入れる（メニューの「シェル」と同じ並び）。
 - **先に要るもの**: 無し。`property-catalog-lists` とは `runtime_gate.rs`・`catalog.rs`・`dotted.rs` などが重なるので、同時に実装しない。

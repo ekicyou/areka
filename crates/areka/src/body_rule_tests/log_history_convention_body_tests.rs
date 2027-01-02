@@ -39,19 +39,17 @@ fn locate(target: &str) -> Result<(), String> {
             return Err(format!("{target}: クレート `{head}` のフォルダを導けない"));
         }
         // `::` を含まない明示の target はゴーストの実行時のファイルに字面がある。
-        let path =
-            areka_runtime::source_text_test_support::crate_path("areka-ghost", "src/runtime.rs");
-        let text = std::fs::read_to_string(&path)
-            .map_err(|e| format!("{target}: {} を読めない: {e}", path.display()))?;
+        let paths = ["src/runtime.rs", "src/runtime_shutdown.rs"]
+            .map(|f| areka_runtime::source_text_test_support::crate_path("areka-ghost", f));
         let literal = format!("target: \"{target}\"");
-        return if text.contains(&literal) {
-            Ok(())
-        } else {
-            Err(format!(
-                "{target}: {} に `{literal}` が無い",
-                path.display()
-            ))
-        };
+        for path in &paths {
+            let text = std::fs::read_to_string(path)
+                .map_err(|e| format!("{target}: {} を読めない: {e}", path.display()))?;
+            if text.contains(&literal) {
+                return Ok(());
+            }
+        }
+        return Err(format!("{target}: どれにも `{literal}` が無い {paths:?}"));
     };
     let rest: Vec<&str> = segments.collect();
     let candidates = if rest.is_empty() {
@@ -87,6 +85,7 @@ fn locate_turns_red_for_missing_and_underivable_targets() {
     assert_eq!(locate("areka::update"), Ok(()));
     assert_eq!(locate("areka_update::fetch"), Ok(()));
     assert_eq!(locate("ghost-boot"), Ok(()));
+    assert_eq!(locate("ghost-shutdown"), Ok(()));
     for bogus in [
         "areka::no_such_module",
         "areka_update::no_such_module",

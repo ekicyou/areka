@@ -162,6 +162,10 @@ pub mod descript_file_test_support;
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_seats_test_support;
 
+// 席のテストが使う偽の MAKOTO の DLL。
+#[cfg(test)]
+mod makoto_test_support;
+
 /// テストが 2 体以上のゴーストの席を組む入口。
 #[cfg(any(test, feature = "test-support"))]
 pub mod ghost_seats_pair_test_support;

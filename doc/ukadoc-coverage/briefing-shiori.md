@@ -241,7 +241,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - **判断の根拠の場所**: 知らせる側は `crates/areka-kanade/src/schedule/events_allowed.rs` の
   `ALLOWED_EVENT_IDS`、引く側は `crates/areka-kanade/src/schedule/resources.rs` の
   `ALLOWED_RESOURCE_IDS`（`username` 1 件だけ）。`property.get`／`property.set` の担当は
-  `property-query-channels`。
+  `property-ipc-transport`。
 - **共通 `note`**:
 
   ```
@@ -621,8 +621,9 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - **判断の根拠の場所**: `crates/areka-shiori-host/src/shiori_proxy.rs` の `ShioriByteProxy::load`
   （絶対パスで読み込み、正典の 4 つの入口 `loadu`・`load`・`unload`・`request` を全て名前で引く。
   初期化の入口は `choose_init_entry` が `loadu` を優先して 1 つ選び、入口ごとのパスの渡し方と表せない
-  字の警告は `init_bytes` が持つ）と `ShioriByteProxy::request`。SAORI・MAKOTO の語は
-  `crates/` 以下のソースに 1 件も無い。MAKOTO の担当は `makoto-dll-host`。
+  字の警告は `init_bytes` が持つ）と `ShioriByteProxy::request`。MAKOTO の DLL は
+  `crates/areka-ghost/src/makoto_peer.rs` の `helper_connector` が、同じ助け手を DLL ごとに起こして
+  読み込む。SAORI・PLUGIN の DLL を読み込む呼び出しは `crates/` 以下のソースに 1 件も無い。
 - **共通 `note`**:
 
   ```
@@ -633,15 +634,17 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   4 つを全て名前で引いてから呼んでいる。初期化は loadu が在れば loadu だけを、無ければ load を 1 回
   だけ呼ぶ（loadu が偽を返しても load で初期化し直さない）。load へ渡すパスに既定のコードページで
   表せない字があれば、警告を 1 行残して、置き換え済みのパスをそのまま渡す。同じ決まりを
-  共有する SAORI・MAKOTO・PLUGIN の DLL は、読み込む呼び出しそのものが無いので同居できない。
+  共有する MAKOTO の DLL は、DLL 1 本につき 1 つの別の 32bit の助け手が、同じ呼び方で読み込む。
+  SAORI・PLUGIN の DLL は、読み込む呼び出しそのものが無いので同居できない。
   ログ: DLL が開けない・初期化の入口（loadu と load）が両方とも無い・unload か request が引けない・
   初期化の入口へ渡すパスを変換できないか渡す領域を確保できない・初期化の入口が偽を返したときは、
   いずれも失敗として呼び出し元へ返り、起動が黙って先へ進むことはない。初期化の入口を呼ぶ直前には、
-  選んだ入口の名前（loadu か load）を 1 行残す。一方 SAORI・MAKOTO・PLUGIN については、読み込もう
-  とする場所が無いのでログは 1 行も出ない。
+  選んだ入口の名前（loadu か load）を 1 行残す。MAKOTO の DLL を読み込めないときは、DLL のパスと
+  失敗した段を書いた記録が 1 件残る。一方 SAORI・PLUGIN については、読み込もうとする場所が無いので
+  ログは 1 行も出ない。
   SAORI: areka はプロトコルを実装せず、実装の主体は SHIORI 側である。成立の条件は 32bit の同じ
   プロセスに同居すること・作業ディレクトリ・DLL の探索パスの 3 つ。ukadoc に SAORI の独立したページは
-  無いので、SAORI 用の行は作らない。MAKOTO は makoto-dll-host が担う。
+  無いので、SAORI 用の行は作らない。MAKOTO の扱いは doc/compat-architecture.md §5 と §8 にある。
   縮退の転記元: doc/emo2-conformance-scope.md の旧ロードマップ spec への影響の表の行
   「areka-P0-shiori-host-32 ＝ SAORI 同居を M1 から削除（emo2 未使用）。32bit SHIORI 往復に集中」。
   粒度: このページ全体で 1 項目であり、他のページの 1 項目より粗い。
@@ -892,7 +895,7 @@ id は `ukadoc:list_shiori_event:<名前>:1` の形。名前は次の 248 件（
   （表に載る名前は `username` の 1 つ）。
 - **足りない物**: 知らせる中身そのもの——導入済みのものを登記した一覧、置き場所の一覧、窓の取っ手を
   外へ渡す経路。引く側は、引ける名前を決める表に名前が無いこと。`property.get`／`property.set` の
-  受け口は別の spec（`property-query-channels`）が担当する。
+  受け口は別の spec（`property-ipc-transport`）が担当する。
 
 **台帳の項目 id**
 
@@ -1177,8 +1180,9 @@ installedplugin, pluginpathlist, property.get, property.set, version
 
 **利用者に何が起きるか**
 
-SHIORI の DLL は読み込めるので、ゴーストは動く。一方、同じ入口の決まりを共有する SAORI・MAKOTO・
-PLUGIN の DLL は読み込む呼び出しそのものが無いので同居できない。SAORI を前提に書かれた既存ゴースト
+SHIORI の DLL は読み込めるので、ゴーストは動く。台詞を書き換える MAKOTO の DLL も働く。一方、同じ
+入口の決まりを共有する SAORI・PLUGIN の DLL は読み込む呼び出しそのものが無いので同居できない。
+SAORI を前提に書かれた既存ゴースト
 （外部の部品に計算や読み上げを任せているもの）は、その部分だけが動かない。
 
 **その群を成立させる最小の基盤**
@@ -1187,11 +1191,12 @@ PLUGIN の DLL は読み込む呼び出しそのものが無いので同居で�
   `unload`・`request` を全て名前で引いてから呼んでいる。初期化は `loadu` を優先し（置き場所の
   パスを UTF-8 のまま渡す）、`loadu` が無い DLL には `load` を呼ぶ（パスは既定の各国語コード
   ページ。表せない字があれば警告を 1 行残して、置き換え済みのパスをそのまま渡す）。読み込みに
-  失敗したときは黙って先へ進まず、失敗として呼び出し元へ返る。
-- **足りない物**: SAORI・MAKOTO・PLUGIN の DLL を読み込む側（以前ここに⑴として挙げていた
+  失敗したときは黙って先へ進まず、失敗として呼び出し元へ返る。MAKOTO の DLL は、DLL ごとに別の
+  助け手が同じ呼び方で読み込む。
+- **足りない物**: SAORI・PLUGIN の DLL を読み込む側（以前ここに⑴として挙げていた
   `loadu` を名前で引く枝は、2026-09-23 に `areka-P0-shiori-loadu` が加えたので今ある物へ
-  移した）。MAKOTO の担当は `makoto-dll-host` である。SAORI については areka が
-  プロトコルを実装するのではなく、32bit の同じプロセスに同居できること・作業ディレクトリ・DLL の
+  移した）。SAORI については areka がプロトコルを実装するのではなく、
+  32bit の同じプロセスに同居できること・作業ディレクトリ・DLL の
   探索パスの 3 つが条件になる。
 
 **台帳の項目 id**

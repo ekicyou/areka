@@ -189,3 +189,10 @@
 ## 申し送り（`element-keyframe-motion` より・2027-01-02）
 
 - wintf の `emit_group_sampling_tests::shrunken_group_averages_one_line_in_eight_pixels` が、絞り込んで並行に回すと時々赤になった。`element-keyframe-motion` で描画を直す前のコードでも出た。別の走りでは再現していない。原因は調べていない。
+
+## 申し送り（`makoto-dll-host` より・2027-01-02・着地）
+
+- **件**: SHIORI の補助のプロセスが落ちたときに、「落ちた」でなく「時間切れ」と記録される疑いが在る。**再現は確かめていない**。
+- **根拠**: 落ちたプロセスへの送信も `Ipc(Timeout)` で戻るので、誤りの種類では見分けられない。MAKOTO の側では、同じ 100 ミリ秒（`HELPER_EXIT_GRACE`）の待ちで、通しのテストを何本も並べたときに取り違えが起きた。SHIORI の側（`crates/areka-kanade/src/shiori/real.rs` の `run_shiori_loop`）は、今もこの 100 ミリ秒で決める。
+- **MAKOTO の側の直し**: 上限より前の失敗なら、上限を越えない範囲で 5 秒までプロセスの終わりを待つ（`crates/areka-ghost/src/makoto_peer.rs` の `exit_grace`）。
+- **ここへ書く訳**: 確かめるのに、負荷をかけた走りを何度も回す必要が在る。

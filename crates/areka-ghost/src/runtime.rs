@@ -1,8 +1,8 @@
 //! ghost 結線層の起動・終了統括（`GhostRuntime`／`boot`／`shutdown`）。
 //!
-//! 起動は `boot`／`boot_with_kanade_stop`／`boot_with_origin`／`boot_with_balloon`、動作中の差し替えは
+//! 起動は `boot`／`boot_with_kanade_stop`／`boot_with_origin`／`boot_with_balloon`／`boot_with_hooks`、動作中の差し替えは
 //! `set_shell_dir`（シェルのフォルダ）・`set_balloon_dir`（バルーンの層）と `set_names`（名前）、終了は `shutdown`／
-//! `shutdown_within`／`into_parts`。
+//! `shutdown_leaving_makoto`／`shutdown_within`／`into_parts`。
 
 use areka_user_data::profile_areka_root;
 use std::path::{Path, PathBuf};
@@ -11,8 +11,8 @@ use std::sync::mpsc::{self, Sender};
 
 use areka_actor::ActorHandle;
 use areka_kanade::{
-    BootOrigin, KanadeConfig, KanadeMsg, KanadeNotice, ShioriBackend, ShioriCut, ShioriProbe,
-    TranslateSeams, WaitBudget, spawn_kanade_translating, spawn_shiori_actor,
+    BootOrigin, KanadeConfig, KanadeMsg, KanadeNotice, ShioriBackend, ShioriProbe, TranslateSeams,
+    spawn_kanade_translating, spawn_shiori_actor,
 };
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::{GhostNames, MountError, MountModel, resolve_with_shell};
@@ -27,17 +27,23 @@ use areka_sylphya::{
 use crate::config::resolve_kanade_config;
 use crate::dispatcher::{DispatcherMsg, spawn_dispatcher_with_gate};
 use crate::host_request_sink::GhostHostSink;
-use crate::outside_writes::{OUTSIDE_WRITES_LIMIT, OutsideWriteTicket, OutsideWrites};
+use crate::makoto_chain::MakotoHost;
+use crate::outside_writes::{OutsideWriteTicket, OutsideWrites};
 use crate::prop_get_sink::PropGetCueSink;
 use crate::prop_set_script_sink::ScriptPropSetCueSink;
 use crate::prop_sink::PropSetCueSink;
 use crate::prop_write_queue::{ghost_layer_port, settled_source, spawn_prop_write_queue};
 use crate::relay::spawn_relay;
-pub use crate::runtime_gate::{BootShell, boot_with_balloon, boot_with_gate};
+pub use crate::runtime_gate::{
+    BootHooks, BootShell, boot_with_balloon, boot_with_gate, boot_with_hooks,
+};
 use crate::script_raise_sink::ScriptRaiseCueSink;
 use crate::sink::BootCueSink;
-use crate::talk_gate::TalkGate;
 use crate::ticker::{TickerConfig, TickerMsg, spawn_ticker};
+
+#[path = "runtime_shutdown.rs"]
+mod shutdown;
+pub use shutdown::{GhostHandles, GhostParts, GhostShutdownError};
 
 /// 起動失敗。
 ///
@@ -164,56 +170,8 @@ pub struct GhostRuntime {
     shiori_probe: ShioriProbe,
     /// 本体の受け側（helper の結線のときだけ）。`down_tx` の複製を持つので終了の手順で閉じる。
     host_sink: Option<Arc<GhostHostSink>>,
-}
-
-/// `into_parts` が返す全 `ActorHandle`。`shutdown` を経ずに手動で join したいテスト向け。
-pub struct GhostHandles {
-    pub kanade: ActorHandle,
-    pub dispatcher: ActorHandle,
-    pub shiori: ActorHandle,
-    pub start_relay: ActorHandle,
-    pub down_relay: ActorHandle,
-    /// 選択待ちの起こしの中継（kanade の起こしの頼みを刻み役へ写す）。`TickerMode::Real` 時のみ `Some`。
-    /// kanade の停止で送り端が落ちて自然に終わる。畳むのは `down_relay` の後・刻み役の Close の前。
-    pub choice_wake_relay: Option<ActorHandle>,
-    /// `TickerMode::Real` 時のみ `Some`。
-    pub ticker: Option<ActorHandle>,
-    /// `\![set,property]` の書きの列。送信端が全部落ちる kanade・dispatcher の後、sylphya の前に join する。
-    pub prop_writes: ActorHandle,
-    /// sylphya アクターの join ハンドル（shutdown の最終段で join する）。
-    pub sylphya: ActorHandle,
-}
-
-/// `into_parts` の分解結果。
-///
-/// shiori への投函端は無い（`GhostRuntime` は `shiori_tx` を保持しない）。shiori は kanade の
-/// 終了系列の `ShioriMsg::Close` で止まり、kanade が panic したときは `shiori_tx` の drop による
-/// 切断で止まる。
-pub struct GhostParts {
-    /// Close 送出・Tick 注入。
-    pub kanade: Sender<KanadeMsg>,
-    /// Close 送出・Tick 注入。
-    pub dispatcher: Sender<DispatcherMsg>,
-    /// `TickerMode::Real` 時のみ `Some`。
-    pub ticker: Option<Sender<TickerMsg>>,
-    /// sylphya 供給端（`Close` 送出）。
-    pub sylphya: SylphyaPublisher,
-    /// sylphya 読み口（provider と同じ番人へ聞く）。
-    pub sylphya_reader: SylphyaReader,
-    /// 全 `ActorHandle`。
-    pub handles: GhostHandles,
-}
-
-/// 終了統括の失敗。
-///
-/// 各段の join で観測された panic（[`areka_actor::ActorError`]）を段名つきで収集する。
-/// 最後まで走らせた結果、失敗が 1 つでもあったときだけ構築される。どの段がなぜ失敗したかを
-/// 個別に保持する。
-#[derive(Debug, thiserror::Error)]
-#[error("ghost shutdown failed in stage(s): {failures:?}")]
-pub struct GhostShutdownError {
-    /// `(段名, 観測された ActorError)` の一覧（発生順）。
-    pub failures: Vec<(&'static str, areka_actor::ActorError)>,
+    /// MAKOTO の鎖（kanade の差し込み口の閉包と共有する）。
+    makoto: Arc<MakotoHost>,
 }
 
 impl GhostRuntime {
@@ -253,6 +211,13 @@ impl GhostRuntime {
     /// SHIORI の待ちの見張り部品（テストが手動の口 `cut_now` で見張りを起こすための読み口）。
     pub fn shiori_probe(&self) -> &ShioriProbe {
         &self.shiori_probe
+    }
+
+    /// MAKOTO の鎖の入れ物（片付けの手と、後からの入れ替えの口）。
+    ///
+    /// 写しを持ったままだと、終了の手順を通らずに実行系を落としたときに DLL が降りない。
+    pub fn makoto(&self) -> &Arc<MakotoHost> {
+        &self.makoto
     }
 
     /// 今のシェルのフォルダ（`mount.shell.dir`）を書き換え、sylphya のシェルの層を付け替える。
@@ -312,241 +277,6 @@ impl GhostRuntime {
             &self.mount.names,
             env!("CARGO_PKG_VERSION"),
         );
-    }
-
-    /// 期限つきの終了統括。見張りを `budget` で張ってから [`GhostRuntime::shutdown`] をそのまま
-    /// 走らせ、降ろした結果と打ち切りの結果（上限で SHIORI の待ちを解いたときだけ `Some`）を返す。
-    /// join の順・冪等・失敗の収集は `shutdown` のまま。
-    pub fn shutdown_within(
-        self,
-        reason: areka_kanade::CloseReason,
-        budget: WaitBudget,
-    ) -> (Result<(), GhostShutdownError>, Option<ShioriCut>) {
-        let guard = self.shiori_probe.arm(budget);
-        let result = self.shutdown_waiting(reason, Some(budget));
-        (result, guard.finish())
-    }
-
-    /// 終了統括。
-    ///
-    /// 手順: `KanadeMsg::ForceQuit(reason)` 送出 → kanade join → `DispatcherMsg::Close`
-    /// 送出 → dispatcher join → shiori join（kanade の終了系列が `ShioriMsg::Close` を送出済みなので
-    /// 明示送出なし） → start-relay join → 本体の受け側の送り口を閉じる → down-relay join →（ticker 起動時のみ）
-    /// choice-wake-relay join → `TickerMsg::Close` 送出 → ticker join → prop-write-queue join →
-    /// 外からの書きの残りを上限つきで待つ → sylphya の barrier・close・join。relay は明示 Close を持たず
-    /// 上流の停止で自然に終わる。起こしの中継は刻み役の送り端を持つが、kanade の停止で上流が先に
-    /// 落ちるので、刻み役の Close の前に join しても詰まらない。書きの列は送信端を持つ kanade・
-    /// dispatcher が止まると残りを書いてから終わり、その書きは sylphya の止まる前に済む。
-    ///
-    /// 冪等: 各段の送出失敗（対象が既に自発停止済み。例えば quit talk 経由の kanade 自己終了）は
-    /// `debug!` の上で次段へ進む。join の `Err`（panic）は `error!` の上で失敗集合へ収集し、
-    /// 最後まで続ける。失敗集合が空なら `Ok()`、非空なら [`GhostShutdownError`] を返す。
-    pub fn shutdown(self, reason: areka_kanade::CloseReason) -> Result<(), GhostShutdownError> {
-        self.shutdown_waiting(reason, None)
-    }
-
-    /// 終了統括の本体。`budget` が在れば、外からの書きもその残りの時間までしか待たない。
-    fn shutdown_waiting(
-        self,
-        reason: areka_kanade::CloseReason,
-        budget: Option<WaitBudget>,
-    ) -> Result<(), GhostShutdownError> {
-        let GhostRuntime {
-            kanade_tx,
-            dispatcher_tx,
-            ticker_tx,
-            kanade_handle,
-            dispatcher_handle,
-            shiori_handle,
-            start_relay_handle,
-            down_relay_handle,
-            choice_wake_relay_handle,
-            ticker_handle,
-            prop_writes_handle,
-            sylphya_publisher,
-            sylphya_reader: _,
-            sylphya_handle,
-            mount: _,
-            shell_memory_root: _,
-            shiori_probe: _,
-            outside_writes,
-            host_sink,
-        } = self;
-
-        let mut failures: Vec<(&'static str, areka_actor::ActorError)> = Vec::new();
-
-        if kanade_tx.send(KanadeMsg::ForceQuit { reason }).is_err() {
-            tracing::debug!(
-                target: "ghost-shutdown",
-                "kanade already stopped before ForceQuit send; treating as idempotent \
-                 (its own termination sequence already ran Unload etc.)"
-            );
-        }
-
-        if let Err(err) = kanade_handle.join() {
-            tracing::error!(target: "ghost-shutdown", stage = "kanade", error = %err, "kanade actor join failed");
-            failures.push(("kanade", err));
-        }
-
-        if dispatcher_tx.send(DispatcherMsg::Close).is_err() {
-            tracing::debug!(
-                target: "ghost-shutdown",
-                "dispatcher already stopped before Close send; treating as idempotent"
-            );
-        }
-
-        if let Err(err) = dispatcher_handle.join() {
-            tracing::error!(target: "ghost-shutdown", stage = "dispatcher", error = %err, "dispatcher actor join failed");
-            failures.push(("dispatcher", err));
-        }
-
-        // shiori は join だけ（`GhostRuntime` は `shiori_tx` を保持しない）。
-        if let Err(err) = shiori_handle.join() {
-            tracing::error!(target: "ghost-shutdown", stage = "shiori", error = %err, "shiori actor join failed");
-            failures.push(("shiori", err));
-        }
-
-        // relay は自然終了する。start-relay は kanade 停止による start_tx の drop で、down-relay は
-        // shiori 停止による down_tx の drop と受け側の close で、上流が切れる。
-        if let Err(err) = start_relay_handle.join() {
-            tracing::error!(target: "ghost-shutdown", stage = "start-relay", error = %err, "start-relay actor join failed");
-            failures.push(("start-relay", err));
-        }
-
-        if let Some(sink) = &host_sink {
-            sink.close();
-        }
-        if let Err(err) = down_relay_handle.join() {
-            tracing::error!(target: "ghost-shutdown", stage = "down-relay", error = %err, "down-relay actor join failed");
-            failures.push(("down-relay", err));
-        }
-
-        // 起こしの中継は `TickerMode::Real` 時のみ。kanade 停止で起こしの線の送り端が落ちて終わる。
-        if let Some(handle) = choice_wake_relay_handle
-            && let Err(err) = handle.join()
-        {
-            tracing::error!(target: "ghost-shutdown", stage = "choice-wake-relay", error = %err, "choice-wake-relay actor join failed");
-            failures.push(("choice-wake-relay", err));
-        }
-
-        // ticker は `TickerMode::Real` 時のみ起動されている。
-        if let Some(ticker_tx) = ticker_tx
-            && ticker_tx.send(TickerMsg::Close).is_err()
-        {
-            tracing::debug!(
-                target: "ghost-shutdown",
-                "ticker already stopped before Close send; treating as idempotent"
-            );
-        }
-        if let Some(ticker_handle) = ticker_handle
-            && let Err(err) = ticker_handle.join()
-        {
-            tracing::error!(target: "ghost-shutdown", stage = "ticker", error = %err, "ticker actor join failed");
-            failures.push(("ticker", err));
-        }
-
-        if let Err(err) = prop_writes_handle.join() {
-            tracing::error!(target: "ghost-shutdown", stage = "prop-write-queue", error = %err, "prop-write-queue actor join failed");
-            failures.push(("prop-write-queue", err));
-        }
-
-        let limit = budget.map_or(OUTSIDE_WRITES_LIMIT, |budget| {
-            budget
-                .limit
-                .saturating_sub(budget.started.elapsed())
-                .min(OUTSIDE_WRITES_LIMIT)
-        });
-        let left = outside_writes.wait(limit);
-        if left > 0 {
-            tracing::warn!(
-                target: "ghost-shutdown",
-                event = "outside_writes_abandoned",
-                left,
-                limit_ms = limit.as_millis() as u64,
-                "外から積まれた書きが上限までに済まないので、待たずに記憶を閉じる（残りの書きは失敗になる）"
-            );
-        }
-
-        // 供給者が全て止まった後に sylphya を畳む。停止済みへの再送は SylphyaPublisher が warn して
-        // 縮退する。
-        //
-        // DragEnd の永続書込は FIFO で投函済みで、FIFO の close がそれを保証する。それでも close の
-        // 前に barrier を置き、終了直前までの永続 put が反映されてからストアを畳む。失敗しても
-        // warn して続行する。
-        match sylphya_publisher.barrier() {
-            Ok(()) => {
-                tracing::info!(target: "ghost-shutdown", "persist flush confirmed");
-            }
-            Err(err) => {
-                tracing::warn!(
-                    target: "ghost-shutdown",
-                    error = %err,
-                    "persist flush barrier failed before sylphya close; continuing \
-                     (write-through via FIFO close is the primary guarantee)"
-                );
-            }
-        }
-        sylphya_publisher.close();
-        if let Err(err) = sylphya_handle.join() {
-            tracing::error!(target: "ghost-shutdown", stage = "sylphya", error = %err, "sylphya actor join failed");
-            failures.push(("sylphya", err));
-        }
-
-        if failures.is_empty() {
-            tracing::info!(target: "ghost-shutdown", "ghost shutdown sequence completed");
-            Ok(())
-        } else {
-            Err(GhostShutdownError { failures })
-        }
-    }
-
-    /// 分解結線用（テストが手動で解体する）。通常は [`GhostRuntime::shutdown`] を使う。
-    /// メッセージ送出・join は行わず、保持している全 `Sender`／`ActorHandle` を呼び出し側へ渡す
-    /// （`mount` は破棄する）。
-    pub fn into_parts(self) -> GhostParts {
-        let GhostRuntime {
-            kanade_tx,
-            dispatcher_tx,
-            ticker_tx,
-            kanade_handle,
-            dispatcher_handle,
-            shiori_handle,
-            start_relay_handle,
-            down_relay_handle,
-            choice_wake_relay_handle,
-            ticker_handle,
-            prop_writes_handle,
-            sylphya_publisher,
-            sylphya_reader,
-            sylphya_handle,
-            mount: _,
-            shell_memory_root: _,
-            shiori_probe: _,
-            outside_writes: _,
-            host_sink,
-        } = self;
-        if let Some(sink) = host_sink {
-            sink.close();
-        }
-
-        GhostParts {
-            kanade: kanade_tx,
-            dispatcher: dispatcher_tx,
-            ticker: ticker_tx,
-            sylphya: sylphya_publisher,
-            sylphya_reader,
-            handles: GhostHandles {
-                kanade: kanade_handle,
-                dispatcher: dispatcher_handle,
-                shiori: shiori_handle,
-                start_relay: start_relay_handle,
-                down_relay: down_relay_handle,
-                choice_wake_relay: choice_wake_relay_handle,
-                ticker: ticker_handle,
-                prop_writes: prop_writes_handle,
-                sylphya: sylphya_handle,
-            },
-        }
     }
 }
 
@@ -662,7 +392,7 @@ pub fn boot_with_origin(
     boot_with_balloon(options, kanade_stop, origin, shell, None, persist_failures)
 }
 
-/// 起こす入口の共通の中身（入口は `runtime_gate` の 2 つ）。
+/// 起こす入口の共通の中身（入口は `runtime_gate` の `boot_with_hooks`）。
 pub(crate) fn boot_wired(
     mut options: GhostBootOptions,
     kanade_stop: Option<Sender<KanadeNotice>>,
@@ -670,7 +400,7 @@ pub(crate) fn boot_wired(
     shell: BootShell<'_>,
     balloon_dir: Option<&Path>,
     persist_failures: Option<Sender<areka_sylphya::PersistFailure>>,
-    gate: Option<Box<dyn TalkGate>>,
+    hooks: BootHooks,
 ) -> Result<GhostRuntime, GhostBootError> {
     let BootShell {
         name: shell,
@@ -761,6 +491,10 @@ pub(crate) fn boot_wired(
     let (start_tx, start_rx) = mpsc::channel::<areka_talk::TalkCommand>();
     let (down_tx, down_rx) = mpsc::channel::<KanadeMsg>();
 
+    let makoto = hooks
+        .makoto
+        .start(&options.shiori, &mount, options.default_encoding);
+
     let mut host_sink = None;
     let connect: Box<dyn FnOnce() -> Result<Box<dyn ShioriBackend>, String> + Send> =
         match options.shiori {
@@ -813,10 +547,17 @@ pub(crate) fn boot_wired(
     let (prop_writes, prop_writes_handle) = spawn_prop_write_queue(prop_write_port);
     let translate_source = settled_source(prop_writes.clone(), translate_source);
     let system_var_source = settled_source(prop_writes.clone(), system_var_source);
-    // 展開は写しの源から組み、MAKOTO は素通し。
+    // 0 本でも鎖につなぐ。後から DLL を載せても差し込み口を作り直さない。
     let seams = TranslateSeams {
         expand: crate::translate_wiring::make_script_expander(translate_source),
-        makoto: TranslateSeams::passthrough().makoto,
+        makoto: {
+            let host = Arc::clone(&makoto);
+            Box::new(move |script, source_id| host.translate(script, source_id))
+        },
+        discard_backlog: {
+            let host = Arc::clone(&makoto);
+            Box::new(move || host.discard_backlog())
+        },
     };
     let (kanade_tx, kanade_handle) = spawn_kanade_translating(
         config,
@@ -847,7 +588,7 @@ pub(crate) fn boot_wired(
         options.parallel_sinks,
         system_var_source,
         strict,
-        gate,
+        hooks.gate,
     );
 
     let start_relay_handle = spawn_relay::<areka_talk::TalkCommand, DispatcherMsg>(
@@ -900,6 +641,7 @@ pub(crate) fn boot_wired(
         shiori_probe,
         outside_writes: OutsideWrites::default(),
         host_sink,
+        makoto,
     })
 }
 
@@ -938,3 +680,7 @@ mod names_tests;
 #[cfg(test)]
 #[path = "runtime_choice_wake_tests.rs"]
 mod choice_wake_tests;
+
+#[cfg(test)]
+#[path = "runtime_makoto_tests.rs"]
+mod makoto_tests;

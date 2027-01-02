@@ -29,6 +29,8 @@ pub mod change;
 pub mod host_post;
 // 殻で答えるリソース照会（`KanadeMsg::ResourceQuery`・`ReferencedResourceQuery`）。`actor.rs` を薄く保つための分室。
 mod actor_resources;
+// 殻が片付けのときに溜まった通知を捨てる。
+mod actor_backlog;
 // 殻が SHIORI からの post を運行表の入力へ写す。
 mod actor_host_post;
 // 殻の移動の終わりの知らせの口（入力への写し・往復の後に区切りを解く）。

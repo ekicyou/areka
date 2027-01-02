@@ -1,10 +1,11 @@
-//! ゴーストの実行系を起こす入口のうち、バルーンのフォルダつきと、再生の開始の門つきの派生。
+//! ゴーストの実行系を起こす入口のうち、バルーンのフォルダつき・再生の開始の門つき・差し込みつきの派生。
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
 use areka_kanade::{BootOrigin, KanadeNotice};
 
+use crate::makoto_wiring::MakotoWiring;
 use crate::runtime::{GhostBootError, GhostBootOptions, GhostRuntime, boot_wired};
 use crate::talk_gate::TalkGate;
 
@@ -15,6 +16,15 @@ pub struct BootShell<'a> {
     pub name: Option<&'a str>,
     /// `None` なら `<シェル>/profile/areka/`。
     pub memory_root: Option<PathBuf>,
+}
+
+/// 起動の派生が差し込むもの。既定は、門なし・本番の鎖。
+#[derive(Default)]
+pub struct BootHooks {
+    /// 再生の開始の門。`None` なら全部通す。
+    pub gate: Option<Box<dyn TalkGate>>,
+    /// MAKOTO の鎖の作り方。
+    pub makoto: MakotoWiring,
 }
 
 /// バルーンのフォルダつきで ghost を起動する。
@@ -59,6 +69,33 @@ pub fn boot_with_gate(
     persist_failures: Option<Sender<areka_sylphya::PersistFailure>>,
     gate: Option<Box<dyn TalkGate>>,
 ) -> Result<GhostRuntime, GhostBootError> {
+    boot_with_hooks(
+        options,
+        kanade_stop,
+        origin,
+        shell,
+        balloon_dir,
+        persist_failures,
+        BootHooks {
+            gate,
+            ..BootHooks::default()
+        },
+    )
+}
+
+/// 差し込みの束つきで ghost を起動する。
+///
+/// [`boot_with_gate`] の `gate` を [`BootHooks`] に替えた入口
+/// （[`boot_with_gate`] は門のほかに既定を渡す）。
+pub fn boot_with_hooks(
+    options: GhostBootOptions,
+    kanade_stop: Option<Sender<KanadeNotice>>,
+    origin: BootOrigin,
+    shell: BootShell<'_>,
+    balloon_dir: Option<&Path>,
+    persist_failures: Option<Sender<areka_sylphya::PersistFailure>>,
+    hooks: BootHooks,
+) -> Result<GhostRuntime, GhostBootError> {
     boot_wired(
         options,
         kanade_stop,
@@ -66,7 +103,7 @@ pub fn boot_with_gate(
         shell,
         balloon_dir,
         persist_failures,
-        gate,
+        hooks,
     )
 }
 

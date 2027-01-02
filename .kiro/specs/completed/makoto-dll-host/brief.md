@@ -4,7 +4,7 @@
 > **種別**: 互換機能の新設（32bit MAKOTO DLL・任意 charset・付け外し命令）。emo2 は使わない＝**M2 ゲート扱い**。
 > **ブリーフィング段階の裁定（2026-09-02・開発者）**: ⑷ 実機サインオフは**本物の MAKOTO DLL 1 本**（YAYA as MAKOTO の UTF-8 改良版）＋自前テスト DLL ⑸ **任意の charset 対応は常に欲しい**（当初は SHIORI 側 wire も本 spec で広げる裁定＝**rebase 時に同日起票の [areka-P0-charset-canon](../areka-P0-charset-canon/brief.md)（追記(91)・SHIORI/3 の Charset 交渉＋surfaces.txt）が SHIORI 側を所有していると判明**→本 spec は charset-canon を**上流**に据えてその符号化器と交渉規則を MAKOTO wire に再利用し、SHIORI 側の配線は持たない） ⑹ **シェル側 MAKOTO も含める**（ゴースト側→シェル側の鎖）⑺ spec 名は本名で確定。
 > ⚠ **一次資料**: MAKOTO/2.0 の wire 規格ページは ukadoc に無い（`spec_makoto.html` は 404・MCP スナップショットにも無し）。正典は materia（偽春菜）の原典 `usada.sakura.vg/contents/makoto.html`（サイトは消滅・Wayback 2008-02-10 のスナップショット http://web.archive.org/web/20080210074700id_/http://usada.sakura.vg/contents/makoto.html）。**要求行は `EXECUTE MAKOTO/2.0`**。Mac 互換ベースウェア Ourin が使う `TRANSLATE Sentence MAKOTO/2.0` は Ourin 独自（GitHub 全検索で Ourin 以外に 0 件・自身のコメントも「ninix の挙動参照に留め」）＝採用しない。「§ 原典の追記」節に詳細。
-> ⚠ **2026-09-20 移管**: 切れ端 ⓐ「helper の `loadu` 優先」は [areka-P0-shiori-loadu](../completed/areka-P0-shiori-loadu/brief.md) へ移した（`loadu` は DLL 共通仕様＝SHIORI の入口であり、makoto を待つ理由が無い）。本文に残る `loadu` の記述は移管先が正本で、本 spec は `ShioriByteProxy` を流用して結果だけを受け取る＝`shiori_proxy.rs` は本 spec の編集集合から外れる。
+> ⚠ **2026-09-20 移管**: 切れ端 ⓐ「helper の `loadu` 優先」は [areka-P0-shiori-loadu](../areka-P0-shiori-loadu/brief.md) へ移した（`loadu` は DLL 共通仕様＝SHIORI の入口であり、makoto を待つ理由が無い）。本文に残る `loadu` の記述は移管先が正本で、本 spec は `ShioriByteProxy` を流用して結果だけを受け取る＝`shiori_proxy.rs` は本 spec の編集集合から外れる。
 
 ## Problem
 
@@ -26,11 +26,11 @@ Charset: <符号名>\r\n
 
 ## Current State（2026-09-02 実測・着手時に再検証）
 
-- **32bit helper は DLL 1 本専用**: プロキシ保持スロット 1 つ（[main.rs:155](../../../crates/areka-shiori-host/src/main.rs:155)）・DLL 名は argv 1 枠（`main.rs:491`）・wire の `MsgTag` は Hello/Load/Request/Response/Unload の 5 種で DLL 選別子なし（[lib.rs:44](../../../crates/areka-shiori-host-ipc/src/lib.rs:44)・凍結）。**関数の型は MAKOTO と同一**（[shiori_proxy.rs:63-70](../../../crates/areka-shiori-host/src/shiori_proxy.rs:63)）で `ShioriByteProxy` は SHIORI/3.0 の知識を持たない＝そのまま流用可。spawn 契約は `[parent_hwnd, load_dir, dll_name]`（[process_host.rs:233](../../../crates/areka-shiori-client/src/process_host.rs:233)・cwd＝load_dir・`load()` の引数はディレクトリを ANSI で）。
-- **charset**: SHIORI/3.0 codec は `Charset::Utf8` のみ（[shiori3.rs:39](../../../crates/areka-shiori-client/src/shiori3.rs:39)・Shift_JIS は「切替シームのみ」と明記）。`client.rs:132/:169` が固定で渡す。`encoding_rs 0.8` はワークスペース依存に既にある（`areka-parsers` が descript の charset で使用）。
-- **descript**: `makoto,` は読まれない（[resolve.rs:76](../../../crates/areka-parsers/src/package/resolve.rs:76)・認識キーは name 4 種・`shiori`・`seriko.defaultsurfacedirectoryname` のみ）。shell 側 descript は bindgroup 既定値だけ転記（`resolve.rs:146`）。`ShioriMount` は `#[non_exhaustive]`（[model.rs:198](../../../crates/areka-parsers/src/package/model.rs:198)）。
-- **付け外し命令**: `reload`/`load`/`unload` の消費者は 0（reload という概念自体が未実装・`events.rs:109` に「M1 に reload なし」）。`\!` の消費者台帳は 4 行（[consumer_ledger.rs:221](../../../crates/areka/src/emo2_boot/consumer_ledger.rs:221)＝move／bind／set,zorder／reset,zorder・全て表示側）。**ゴースト側（アクター）へ届く cue 消費者は今日 1 つも無い**。
-- **接続の所有**: `ShioriConnection`（窓＋helper ライフサイクル・[real.rs:36](../../../crates/areka-kanade/src/shiori/real.rs:36)）が SHIORI 1 本分。
+- **32bit helper は DLL 1 本専用**: プロキシ保持スロット 1 つ（[main.rs:155](../../../../crates/areka-shiori-host/src/main.rs:155)）・DLL 名は argv 1 枠（`main.rs:491`）・wire の `MsgTag` は Hello/Load/Request/Response/Unload の 5 種で DLL 選別子なし（[lib.rs:44](../../../../crates/areka-shiori-host-ipc/src/lib.rs:44)・凍結）。**関数の型は MAKOTO と同一**（[shiori_proxy.rs:63-70](../../../../crates/areka-shiori-host/src/shiori_proxy.rs:63)）で `ShioriByteProxy` は SHIORI/3.0 の知識を持たない＝そのまま流用可。spawn 契約は `[parent_hwnd, load_dir, dll_name]`（[process_host.rs:233](../../../../crates/areka-shiori-client/src/process_host.rs:233)・cwd＝load_dir・`load()` の引数はディレクトリを ANSI で）。
+- **charset**: SHIORI/3.0 codec は `Charset::Utf8` のみ（[shiori3.rs:39](../../../../crates/areka-shiori-client/src/shiori3.rs:39)・Shift_JIS は「切替シームのみ」と明記）。`client.rs:132/:169` が固定で渡す。`encoding_rs 0.8` はワークスペース依存に既にある（`areka-parsers` が descript の charset で使用）。
+- **descript**: `makoto,` は読まれない（[resolve.rs:76](../../../../crates/areka-parsers/src/package/resolve.rs:76)・認識キーは name 4 種・`shiori`・`seriko.defaultsurfacedirectoryname` のみ）。shell 側 descript は bindgroup 既定値だけ転記（`resolve.rs:146`）。`ShioriMount` は `#[non_exhaustive]`（[model.rs:198](../../../../crates/areka-parsers/src/package/model.rs:198)）。
+- **付け外し命令**: `reload`/`load`/`unload` の消費者は 0（reload という概念自体が未実装・`events.rs:109` に「M1 に reload なし」）。`\!` の消費者台帳は 4 行（[consumer_ledger.rs:221](../../../../crates/areka/src/emo2_boot/consumer_ledger.rs:221)＝move／bind／set,zorder／reset,zorder・全て表示側）。**ゴースト側（アクター）へ届く cue 消費者は今日 1 つも無い**。
+- **接続の所有**: `ShioriConnection`（窓＋helper ライフサイクル・[real.rs:36](../../../../crates/areka-kanade/src/shiori/real.rs:36)）が SHIORI 1 本分。
 - **テスト資産**: 偽 32bit DLL `areka-shiori-testdll`（cdylib・出力 `shiori.dll`・HGLOBAL 所有権を忠実に再現・`AREKA_SHIORI_TESTDLL_LOAD_FAIL` で load 失敗注入）と `areka-shiori-client/tests/*_e2e.rs`（i686 helper を先ビルド・`AREKA_SHIORI_HOST_EXE`）。
 
 ## Desired Outcome

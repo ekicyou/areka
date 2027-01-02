@@ -1,4 +1,4 @@
-//! 翻訳（`OnTranslate`）のために外から渡す 2 つの関数の型。
+//! 翻訳（`OnTranslate`）のために外から渡す関数の型。
 //!
 //! 運行は台詞の環境変数の値も MAKOTO の DLL も知らない。値の源（ghost）と MAKOTO の鎖は、
 //! それぞれ素のクロージャとして渡される（[`crate::resources::ResourceSink`] と同じ疎結合の口）。口の引数は文字列だけで、
@@ -18,22 +18,31 @@ pub type ScriptExpander = Box<dyn Fn(&str) -> String + Send>;
 /// SHIORI の往復と同じく期限つきで返す責任を持つ。
 pub type MakotoChain = Box<dyn Fn(&str, &str) -> String + Send>;
 
-/// 翻訳のために外から渡す 2 つの関数（展開と MAKOTO の口）の束。
+/// 溜まった通知を捨てるかを答える口。
+///
+/// kanade のスレッドで、メッセージを 1 通受けるたびに同期に呼ばれる。真の間は、毎秒の刻み・マウス・
+/// 選択待ちの期限の知らせだけを処理せずに捨てる。
+pub type DiscardBacklog = Box<dyn Fn() -> bool + Send>;
+
+/// 翻訳のために外から渡す関数（展開・MAKOTO の口・溜まった通知を捨てるか）の束。
 pub struct TranslateSeams {
     /// 台詞の環境変数の展開（`OnTranslate` の手前で呼ぶ）。
     pub expand: ScriptExpander,
     /// MAKOTO の鎖（`OnTranslate` の後・再生の前で呼ぶ）。
     pub makoto: MakotoChain,
+    /// 翻訳を待つ間に溜まった通知を捨てるか（片付けのときに真になる）。
+    pub discard_backlog: DiscardBacklog,
 }
 
 impl TranslateSeams {
-    /// 展開も MAKOTO も台詞をそのまま返す（口を渡さない構成・テストの既定）。
+    /// 展開も MAKOTO も台詞をそのまま返し、通知は捨てない（口を渡さない構成・テストの既定）。
     ///
     /// この素通しだけが kanade の持つ MAKOTO の実装。
     pub fn passthrough() -> Self {
         Self {
             expand: Box::new(str::to_owned),
             makoto: Box::new(|script, _source_id| script.to_owned()),
+            discard_backlog: Box::new(|| false),
         }
     }
 }
