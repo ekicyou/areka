@@ -1,7 +1,7 @@
 {
   "feature_name": "makoto-dll-host",
   "created_at": "2026-12-23T10:39:23Z",
-  "updated_at": "2027-01-02T03:04:18Z",
+  "updated_at": "2027-01-02T04:08:50Z",
   "language": "ja",
   "phase": "completed",
   "approvals": {
@@ -19,7 +19,8 @@
     },
     "implementation": {
       "completed": true,
-      "completed_at": "2027-01-02T03:04:18Z"
+      "completed_at": "2027-01-02T03:04:18Z",
+      "full_test": { "passed_at": "2027-01-02T04:08:50Z", "commit": "58d36d033efe6609d514ad555438d6de5b4b73b4" }
     }
   },
   "ready_for_implementation": true
