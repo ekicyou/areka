@@ -101,7 +101,7 @@ impl Rig {
     }
 
     fn serve_path(&mut self, path: impl Into<PathBuf>) -> GhostServed {
-        serve_ghost_point(&mut self.world, &GhostPoint::Path(path.into()))
+        serve_ghost_point(&mut self.world, &GhostPoint::Path(settle(&path.into())))
     }
 
     fn serve_name(&mut self, name: &str) -> GhostServed {
@@ -253,6 +253,19 @@ fn a_running_ghost_outside_the_stores_is_found_by_its_folder_only() {
     assert_eq!(rig.serve_path(dir), GhostServed::Running(x));
     assert_eq!(rig.serve_name("Xname"), not_served("not_found"));
     rig.assert_nobody_called();
+}
+
+/// 届かない所を指すパスで UI スレッドが止まらないよう、指定のパスは綴りのまま比べる。
+#[test]
+fn the_asked_path_is_not_resolved_on_the_disk() {
+    let mut rig = Rig::new(&["A"]);
+    rig.run_stored("A");
+    let dir = ghost(&rig.tmp.child("elsewhere"), "X");
+    rig.run(dir.clone());
+
+    let roundabout = dir.join("..").join("X");
+    let served = serve_ghost_point(&mut rig.world, &GhostPoint::Path(roundabout));
+    assert_eq!(served, not_served("not_found"));
 }
 
 #[test]

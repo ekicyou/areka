@@ -77,6 +77,19 @@ fn positional_ghost_is_a_path_from_the_current_folder() {
     assert_eq!(ask(&[r"C:\ghosts\emo"]).ghost, path(r"C:\ghosts\emo"));
 }
 
+/// 1 つ目の UI スレッドがパスをたどらずに済むよう、綴りはこちらで本当の場所へ揃える。
+#[test]
+fn a_ghost_path_is_asked_in_its_real_spelling() {
+    let tmp = temp_path_kit::TempPath::under_target("boot-ask-spelling");
+    let real = tmp.child("Emo");
+    std::fs::create_dir_all(&real).unwrap();
+    let written = tmp.child("EMO").display().to_string();
+    let settled = path(areka_session::boot_guard::settle(&real));
+
+    assert_eq!(ask(&[&written]).ghost, settled);
+    assert_eq!(ask(&["--ghost", &written]).ghost, settled);
+}
+
 #[test]
 fn positional_ghost_that_cannot_be_made_absolute_is_kept_and_warned() {
     let (asked, events) = capture(|| ask(&[""]));

@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 
 use areka_actor::{ActorHandle, spawn_actor};
 
+pub use self::name::settle;
+
 use self::door::serve_clients;
 use self::enter::{EntryPorts, Exchange, Take, UnguardedWhy, Verdict};
 use self::inbox::Inbox;

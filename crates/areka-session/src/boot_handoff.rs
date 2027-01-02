@@ -109,7 +109,7 @@ fn find(world: &World, point: &GhostPoint) -> Option<Found> {
 
 /// フォルダ `path` のゴーストが動いている席（置き場の外から起こしたゴーストも見つかる）。
 fn seat_at(world: &World, path: &Path) -> Option<GhostSeatId> {
-    let want = place_key(path);
+    let want = fold_case(path.as_os_str());
     world
         .get_resource::<GhostSeatIndex>()?
         .in_boot_order()
@@ -125,17 +125,16 @@ fn listed_folder(world: &World, point: &GhostPoint) -> Option<String> {
     let spec = match point {
         GhostPoint::Name(name) => GhostSpec::Name(name.clone()),
         GhostPoint::Path(path) => {
-            let want = place_key(path);
+            let want = fold_case(path.as_os_str());
             if let Some(entry) = entries.iter().find(|e| place_key(&e.dir) == want) {
                 return Some(entry.identity.folder.clone());
             }
             // 利用者ごとの置き場へ写したゴーストは、並びに写しだけが載る。
-            let settled = settle(path);
-            let store = place_key(settled.parent()?);
+            let store = fold_case(path.parent()?.as_os_str());
             if !roots.ghost_stores().iter().any(|s| place_key(s) == store) {
                 return None;
             }
-            GhostSpec::Folder(settled.file_name()?.to_string_lossy().into_owned())
+            GhostSpec::Folder(path.file_name()?.to_string_lossy().into_owned())
         }
     };
     resolve_switch_target(&entries, &spec).map(|hit| hit.folder)

@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use areka_interface::boot_context::ModulePolicy;
+use areka_session::boot_guard::settle;
 use areka_session::boot_guard::wire::{BootAsk, GhostPoint, RequestId};
 use areka_session::boot_request::BootRequest;
 
@@ -17,11 +18,13 @@ pub(crate) fn build_ask(
 ) -> BootAsk {
     let boot = &opts.boot;
     let ghost = match (&boot.ghost, &boot.positional_ghost) {
-        (Some(value), _) if Path::new(value).is_absolute() => Some(GhostPoint::Path(value.into())),
+        (Some(value), _) if Path::new(value).is_absolute() => {
+            Some(GhostPoint::Path(settle(Path::new(value))))
+        }
         (Some(value), _) => Some(GhostPoint::Name(value.clone())),
         (None, positional) => positional
             .as_deref()
-            .map(|written| GhostPoint::Path(from_current_folder(written))),
+            .map(|written| GhostPoint::Path(settle(&from_current_folder(written)))),
     };
     BootAsk {
         id,

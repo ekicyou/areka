@@ -40,6 +40,7 @@ impl RequestId {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GhostPoint {
     Name(String),
+    /// 送る側が [`settle`](super::settle) で揃えた絶対パス。受け取った側はディスクで解決し直さない。
     Path(PathBuf),
 }
 
