@@ -1,9 +1,14 @@
 //! 席の通知領域アイコンの元の値と台本の差し替えの値を持ち、重ねる。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use areka_ghost::same_folder_name;
+use areka_interface::exit::FirstExit;
+use areka_interface::seat_current::GhostSeatCurrent;
+use areka_placement::seat::GhostSeat;
 use areka_reactor::TrayIcon;
 use bevy_ecs::prelude::*;
+use tracing::info;
 
 /// 差し替えの下に敷く絵と文言。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,10 +96,64 @@ impl ScriptIcon {
     }
 
     /// 絵も文言も差し替えていない。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn is_empty(&self) -> bool {
         self.picture.is_none() && self.text.is_none()
     }
+}
+
+/// ゴーストの据え直しと席の降ろしで差し替えを捨てる observer を登録する。
+pub(crate) fn register(world: &mut World) {
+    // 積まずにその場で捨てる。積まれた `sync_seat` が前のゴーストの差し替えを送らないようにするため。
+    world.add_observer(
+        |on: On<Insert<GhostSeatCurrent>>,
+         mut seats: Query<(&GhostSeat, &GhostSeatCurrent, &mut SeatIcon)>| {
+            let Ok((seat, current, mut icon)) = seats.get_mut(on.entity) else {
+                return;
+            };
+            if icon.script.is_empty() {
+                return;
+            }
+            let reason = if same_folder(&icon.own.dir, &current.0.ghost.dir) {
+                "ghost_reloaded"
+            } else {
+                "ghost_replaced"
+            };
+            record_discarded(seat, &icon, reason);
+            icon.script = ScriptIcon::default();
+        },
+    );
+    world.add_observer(
+        |on: On<Remove<GhostSeat>>,
+         seats: Query<(&GhostSeat, &SeatIcon)>,
+         exit: Option<Res<FirstExit>>| {
+            if exit.is_some() {
+                return;
+            }
+            if let Ok((seat, icon)) = seats.get(on.entity)
+                && !icon.script.is_empty()
+            {
+                record_discarded(seat, icon, "seat_closed");
+            }
+        },
+    );
+}
+
+fn same_folder(a: &Path, b: &Path) -> bool {
+    a.file_name()
+        .zip(b.file_name())
+        .is_some_and(|(a, b)| same_folder_name(&a.to_string_lossy(), &b.to_string_lossy()))
+}
+
+fn record_discarded(seat: &GhostSeat, icon: &SeatIcon, reason: &str) {
+    info!(
+        event = "tray_icon_script_discarded",
+        seat = seat.id.get(),
+        ghost = icon.own.label.as_str(),
+        reason,
+        picture = icon.script.picture.is_some(),
+        text = icon.script.text.is_some(),
+        "[reactor::icon_override] the script's icon override is discarded"
+    );
 }
 
 /// 差し替えが在ればそれを、無ければ `own` の値を、絵と文言で別々に選ぶ。

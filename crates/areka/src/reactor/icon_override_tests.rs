@@ -7,8 +7,9 @@ use areka_interface::seat_current::{
     BalloonDecision, BalloonRoute, ConfigInputs, CurrentGhost, GhostDecision, GhostRoute,
     GhostSeatCurrent,
 };
-use areka_placement::seat::{GhostSeat, GhostSeatIndex, GhostSeatNames};
+use areka_placement::seat::{GhostSeat, GhostSeatIndex, GhostSeatNames, forget_seat};
 use areka_reactor::IconId;
+use log_capture_kit::{CapturedEvent, capture, events_named};
 use temp_path_kit::TempPath;
 
 use super::super::seat_icons::{self, FakeTray, TrayCall};
@@ -208,7 +209,8 @@ fn current(dir: &Path) -> GhostSeatCurrent {
 /// 席の変化の observer と代役の通知領域を持つ World に、ゴーストの居る席を 1 つ作る。
 fn seated(name: &str, dir: &Path) -> (World, Entity) {
     let mut world = World::new();
-    seat_icons::register(&mut world);
+    world.init_resource::<Schedules>();
+    super::super::register(&mut world);
     world.init_resource::<FakeTray>();
     let (_, entity) = GhostSeatIndex::allocate(&mut world, names(name));
     world.entity_mut(entity).insert(current(dir));
@@ -341,4 +343,122 @@ fn resending_does_nothing_without_an_own_value_or_after_shutdown_started() {
     take(&mut world);
     seat_icons::send_current(&mut world, seat);
     assert!(take(&mut world).is_empty());
+}
+
+const DISCARDED: &str = "tray_icon_script_discarded";
+
+/// 捨てた記録がちょうど 1 件で、欄の中身が合う。
+fn assert_discarded(
+    events: &[CapturedEvent],
+    seat: IconId,
+    ghost: &str,
+    reason: &str,
+    (picture, text): (bool, bool),
+) {
+    let found = events_named(events, DISCARDED);
+    let [event] = found.as_slice() else {
+        panic!("{reason}: {found:?}");
+    };
+    assert_eq!(event.level, tracing::Level::INFO);
+    assert_eq!(
+        [
+            event.field("seat"),
+            event.field_str("ghost"),
+            event.field_str("reason"),
+            event.field("picture"),
+            event.field("text"),
+        ],
+        [
+            Some(seat.0.to_string().as_str()),
+            Some(ghost),
+            Some(reason),
+            Some(picture.to_string().as_str()),
+            Some(text.to_string().as_str()),
+        ]
+    );
+}
+
+fn icon_id(world: &World, seat: Entity) -> IconId {
+    IconId(world.get::<GhostSeat>(seat).unwrap().id.get())
+}
+
+/// 絵だけ・文言だけ・両方の差し替えと、在った欄。
+fn overrides() -> [(IconChange, (bool, bool)); 3] {
+    [
+        (set(replace("script.png"), None), (true, false)),
+        (set(PictureChange::Restore, Some("hello")), (false, true)),
+        (set(replace("script.png"), Some("hello")), (true, true)),
+    ]
+}
+
+#[test]
+fn reseating_sends_only_the_new_own_value_and_records_why() {
+    let (tmp, dir) = ghost("icon_override_reseat", "icon,a.ico", &["a.ico"]);
+    let moved = tmp.child("copy").join("GHOST");
+    let other = tmp.child("other");
+    for next in [&moved, &other] {
+        std::fs::create_dir_all(master(next)).unwrap();
+        write_descript(next, "icon,a.ico");
+        std::fs::write(master(next).join("a.ico"), b"x").unwrap();
+    }
+    for (next, reason) in [
+        (&dir, "ghost_reloaded"),
+        (&moved, "ghost_reloaded"),
+        (&other, "ghost_replaced"),
+    ] {
+        for (change, had) in overrides() {
+            let (mut world, seat) = seated("Emily", &dir);
+            apply(&mut world, seat, change);
+
+            let ((), events) = capture(|| {
+                world
+                    .entity_mut(seat)
+                    .insert((names("Teddy"), current(next)));
+            });
+
+            let image = master(next).join("a.ico");
+            let expected = shown(&world, seat, "Teddy", "areka/Teddy", image);
+            assert_eq!(take(&mut world), [expected], "{reason}");
+            assert!(world.get::<SeatIcon>(seat).unwrap().script.is_empty());
+            assert_discarded(&events, icon_id(&world, seat), "Emily", reason, had);
+        }
+    }
+}
+
+#[test]
+fn closing_a_seat_records_the_lost_override_unless_shutdown_started() {
+    let (_tmp, dir) = ghost("icon_override_close", "", &[]);
+    for (change, had) in overrides() {
+        for exiting in [false, true] {
+            let (mut world, seat) = seated("Emily", &dir);
+            apply(&mut world, seat, change.clone());
+            if exiting {
+                world.insert_resource(FirstExit(ExitOrigin::Escape));
+            }
+            let id = icon_id(&world, seat);
+            let seat_id = world.get::<GhostSeat>(seat).unwrap().id;
+
+            let ((), events) = capture(|| forget_seat(&mut world, seat_id));
+
+            if exiting {
+                assert!(events_named(&events, DISCARDED).is_empty(), "{events:?}");
+            } else {
+                assert_discarded(&events, id, "Emily", "seat_closed", had);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_seat_without_an_override_records_nothing() {
+    let (_tmp, dir) = ghost("icon_override_none", "", &[]);
+    let (mut world, seat) = seated("Emily", &dir);
+    let seat_id = world.get::<GhostSeat>(seat).unwrap().id;
+    let ((), events) = capture(|| {
+        world
+            .entity_mut(seat)
+            .insert((names("Teddy"), current(&dir)));
+        forget_seat(&mut world, seat_id);
+    });
+    assert!(events_named(&events, DISCARDED).is_empty(), "{events:?}");
 }

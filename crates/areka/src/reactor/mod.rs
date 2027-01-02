@@ -19,6 +19,7 @@ pub(crate) use desk::{ReactorDesk, ReactorPumped, STOP_LIMIT, stop};
 pub(crate) fn register(world: &mut World) {
     desk::register(world);
     seat_icons::register(world);
+    icon_override::register(world);
 }
 
 /// 環境変数を 1 回読み、土台を起こし、確かめの走りが在れば最小の消費者も足す。
