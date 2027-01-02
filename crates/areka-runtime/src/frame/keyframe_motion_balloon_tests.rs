@@ -4,6 +4,8 @@
 //! シェルは `lean`。赤は 4 秒で 0 から -0.5em へ動いて止まる（1em が 16 なら 1 秒に 2 px、32 なら 4 px）。白は px で動き、4 秒ごとに繰り返す。
 
 use areka_emo_text::actor::spawn_emo_text;
+use areka_placement::reset_pos::DefaultPlacementBasis;
+use areka_placement::seat_windows::seat_state;
 use areka_sakura::sysvar::SystemVarSnapshot;
 use dola::cue::{ActorKey, CuePlayer};
 
@@ -238,6 +240,9 @@ fn a_shell_switch_keeps_the_em_of_the_loaded_balloon_when_its_file_was_edited() 
         assert!(!desktop.switching(), "差し替えを終えた");
         desktop.assert_both(red, white, SMALL, "シェルだけを替えた");
     }
+    let basis = seat_state::<DefaultPlacementBasis>(&desktop.world, FIRST);
+    let author_dpi = basis.expect("標準の位置の材料").balloon.author_dpi;
+    assert_eq!(author_dpi, 192, "位置も、読み込んだときの作者の DPI で解く");
 }
 
 #[test]

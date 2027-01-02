@@ -751,7 +751,9 @@ fn finish_shell(
         forced,
     );
     // 読み込みはバルーンの面 0 の windowposition だけを読むので、今出している面の値へ替えて解く。
+    // 作者の DPI も、読み直したファイルではなく、出ているバルーンを読み込んだときの値にする。
     let mut balloon = balloon.clone();
+    balloon.author_dpi = wiring.balloon_author_dpi;
     for (&scope, &face) in &wiring.balloon_faces {
         let Some(definitions) = wiring.balloon_definitions.get(&scope) else {
             // 面の書き手は束の無いスコープの面を記録しないので、ふだんは起きない。
