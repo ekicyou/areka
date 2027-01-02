@@ -171,9 +171,7 @@ fn read_notices(world: &mut World) {
 pub(crate) enum DropReason {
     Rebound,
     SeatClosed,
-    #[cfg_attr(not(test), expect(dead_code))]
     GhostGone,
-    #[cfg_attr(not(test), expect(dead_code))]
     Exiting,
 }
 

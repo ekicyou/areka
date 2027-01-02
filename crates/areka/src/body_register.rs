@@ -10,7 +10,7 @@ use crate::{
 /// 本体の各機能の登録の関数を順に呼ぶ（`ghost_session::register_systems` の直後に、プロセスに 1 回）。
 ///
 /// 登録の順は走る順を決めない。`InputSlot::BeforeChoiceDrain` の系は、設定の取り込み → 汲む系 → 説明書の読み込み → MCP →
-/// 更新 → インストールの順を、各機能の登録が `after` で決める。
+/// 更新 → インストール → 通知領域のアイコンの差し替えの順を、各機能の登録が `after` で決める。
 pub(crate) fn register_body(world: &mut World) {
     menu::register_menu_poll(world);
     menu::register_notices(world);

@@ -121,7 +121,7 @@
   - _Dispatch: mechanical — 欄と理由を設計が決めていて、今の捨てる所に足す_
   - _Requirements: 3.5_
 
-- [ ] 3.3 届いた合図を解いて・確かめて・席のアイコンに当てる
+- [x] 3.3 届いた合図を解いて・確かめて・席のアイコンに当てる
   - 入力の段の 1 つ目の組（`InputSlot::BeforeChoiceDrain`）に、インストールの取り出しの後の系として足し、`body_register_order_tests.rs` の並びと `body_register.rs` の説明を合わせる
   - 刻みごとに合図を汲み、解く・読めるかを確かめる・当てるを別の関数にしてつなぐ。窓も窓の表も読まず、合図が無ければ席にも通知領域にも触らない
   - 終了の途中・ゴーストの居ない席の合図は、3.2 の口で記録して捨てる。解けないか読めないときは、席の値に触らずに警告 1 件で終える
@@ -210,3 +210,4 @@
 - 2.6: `expect(dead_code)` は `icon_override.rs` の 5 つの項目へ移した。`ScriptIcon::is_empty` の分は 2.7、残りの 4 つ（`IconChange`・`PictureChange`・`Applied::changed`・`ScriptIcon::apply`）は 3.3 で外す。
 - 範囲外（未解決）: `areka` の `body_rule_tests::readonly_sites_tests::every_write_kind_is_withheld_under_the_guard` が、2.6 のレビューの並列の走りで 1 回だけ赤になった（`readonly_sites_tests.rs:152`・期待 `painted`・実際 `emo2-kakukaku`）。単独では 10 回とも緑。この spec は永続化に触っていない。原因は調べていない。
 - 3.2: `DropReason::GhostGone` と `DropReason::Exiting` の `expect(dead_code)` は 3.3 で外す。受け端を見てから鍵を外すまでのごく短い間に別スレッドから届いた合図は、記録なしで捨てられうる（アイコンは変わらない。設計の順のまま）。
+- 3.3: 設計が決めていなかった記録の書き方は次のとおり。`tray_icon_script_applied` の `file` は解いたパス（戻したときは空）、`ghost` は合図を出したゴースト、何も変わらない取り消しの `debug` の名前は `tray_icon_script_unchanged`。

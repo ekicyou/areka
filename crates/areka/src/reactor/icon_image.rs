@@ -50,7 +50,6 @@ pub(crate) fn resolve(ghost_dir: &Path, written: &str) -> Result<PathBuf, IconUn
 }
 
 /// 台本が指す絵を、ゴーストのフォルダの中の在るファイルに解く（`exists` は在るかどうかの問い合わせ）。
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn resolve_script(
     place: Option<&GhostPlace>,
     written: &str,
