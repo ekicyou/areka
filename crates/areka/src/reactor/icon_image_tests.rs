@@ -113,6 +113,163 @@ fn folder_is_unreadable() {
 }
 
 #[test]
+fn verbatim_path_in_descript_is_judged_by_the_fence() {
+    let (tmp, root, _master) = ghost("icon-image-verbatim");
+    put(&root.join("icon.png"));
+    put(&tmp.child("outside.png"));
+    let verbatim = root.canonicalize().unwrap();
+    let inside = verbatim.join("icon.png");
+    let outside = verbatim.parent().unwrap().join("outside.png");
+    let absent = verbatim.join("absent.png");
+    assert!(inside.to_str().unwrap().starts_with(r"\\"));
+    assert_eq!(resolve(&root, inside.to_str().unwrap()), Ok(inside.clone()));
+    assert_eq!(
+        resolve(&root, outside.to_str().unwrap()),
+        Err(IconUnusable::OutsideGhost {
+            path: outside.clone()
+        })
+    );
+    assert_eq!(
+        resolve(&root, absent.to_str().unwrap()),
+        Err(IconUnusable::NotFound {
+            last_tried: absent.clone()
+        })
+    );
+}
+
+/// 台本の側の入り口を、本物のファイルで引く。
+fn script(root: &Path, written: &str, numbered: bool) -> Result<PathBuf, IconUnusable> {
+    resolve_script(Some(&place_of(root)), written, numbered, Path::exists)
+}
+
+#[test]
+fn script_network_path_is_refused_without_asking_the_disk() {
+    let (_tmp, root, _master) = ghost("icon-image-script-network");
+    let place = place_of(&root);
+    for written in [
+        r"\\server\share\icon.ico",
+        "//server/share/icon.ico",
+        r"\/server/share/icon.ico",
+        r"/\server\share\icon.ico",
+        r"\\?\UNC\server\share\icon.ico",
+        r"\\.\UNC\server\share\icon.ico",
+    ] {
+        for place in [Some(&place), None] {
+            for numbered in [false, true] {
+                let got = resolve_script(place, written, numbered, |path| {
+                    panic!("asked about {}", path.display())
+                });
+                assert_eq!(
+                    got,
+                    Err(IconUnusable::NetworkPath {
+                        written: written.to_owned()
+                    })
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn script_without_a_place_is_refused_without_asking_the_disk() {
+    for written in ["icon.ico", r"C:\icon.ico"] {
+        let got = resolve_script(None, written, true, |path| {
+            panic!("asked about {}", path.display())
+        });
+        assert_eq!(
+            got,
+            Err(IconUnusable::NoPlace {
+                written: written.to_owned()
+            })
+        );
+    }
+}
+
+#[test]
+fn script_searches_master_before_the_ghost_folder() {
+    let (_tmp, root, master) = ghost("icon-image-script-order");
+    let in_root = put(&root.join("icon.png"));
+    assert_eq!(script(&root, "icon.png", false), Ok(in_root));
+    let in_master = put(&master.join("icon.png"));
+    assert_eq!(script(&root, "icon.png", false), Ok(in_master));
+}
+
+#[test]
+fn script_absent_file_reports_the_last_place_looked() {
+    let (_tmp, root, _master) = ghost("icon-image-script-absent");
+    assert_eq!(
+        script(&root, "icon.png", false),
+        Err(IconUnusable::NotFound {
+            last_tried: root.join("icon.png")
+        })
+    );
+}
+
+#[test]
+fn script_file_outside_the_ghost_is_refused() {
+    let (tmp, root, master) = ghost("icon-image-script-outside");
+    let outside = put(&tmp.child("outside").join("icon.png"));
+    junction(&master.join("linked"), &tmp.child("outside"));
+    for written in [
+        outside.to_str().unwrap(),
+        r"..\..\..\outside\icon.png",
+        r"linked\icon.png",
+    ] {
+        assert_eq!(
+            script(&root, written, false),
+            Err(IconUnusable::OutsideGhost {
+                path: master.join(written)
+            })
+        );
+    }
+}
+
+#[test]
+fn numbered_script_icon_prefers_the_first_of_the_series() {
+    let (_tmp, root, master) = ghost("icon-image-numbered-first");
+    let written = put(&master.join("icon.ICO"));
+    let first = put(&root.join("icon00.ICO"));
+    assert_eq!(script(&root, "icon.ICO", true), Ok(first));
+    assert_eq!(script(&root, "icon.ICO", false), Ok(written));
+}
+
+#[test]
+fn numbered_script_icon_falls_back_to_the_written_name() {
+    let (_tmp, root, master) = ghost("icon-image-numbered-written");
+    let written = put(&master.join("icon.ico"));
+    assert_eq!(script(&root, "icon.ico", true), Ok(written));
+}
+
+#[test]
+fn numbered_script_icon_with_neither_file_reports_the_written_name() {
+    let (_tmp, root, _master) = ghost("icon-image-numbered-neither");
+    assert_eq!(
+        script(&root, "icon.ico", true),
+        Err(IconUnusable::NotFound {
+            last_tried: root.join("icon.ico")
+        })
+    );
+}
+
+#[test]
+fn numbered_script_icon_whose_first_is_unusable_does_not_fall_back() {
+    let (tmp, root, master) = ghost("icon-image-numbered-unusable");
+    put(&tmp.child("outside00.ico"));
+    assert_eq!(
+        script(&root, r"..\..\..\outside.ico", true),
+        Err(IconUnusable::OutsideGhost {
+            path: master.join(r"..\..\..\outside00.ico")
+        })
+    );
+    put(&master.join("icon.ico"));
+    std::fs::create_dir(master.join("icon00.ico")).unwrap();
+    assert!(matches!(
+        script(&root, "icon.ico", true),
+        Err(IconUnusable::Unreadable { path, .. }) if path == master.join("icon00.ico")
+    ));
+}
+
+#[test]
 fn an_unusable_icon_becomes_the_place_and_the_reason_text() {
     let path = PathBuf::from("ghost/icon.png");
     for (unusable, reason) in [
@@ -132,6 +289,18 @@ fn an_unusable_icon_becomes_the_place_and_the_reason_text() {
                 error: "denied".to_owned(),
             },
             "unreadable: denied",
+        ),
+        (
+            IconUnusable::NetworkPath {
+                written: "ghost/icon.png".to_owned(),
+            },
+            "network_path",
+        ),
+        (
+            IconUnusable::NoPlace {
+                written: "ghost/icon.png".to_owned(),
+            },
+            "no_place",
         ),
     ] {
         assert_eq!(

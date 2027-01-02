@@ -66,7 +66,7 @@
   - _Dispatch: mechanical — 今の行と分岐の形をそのまま写す登録_
   - _Requirements: 7.5, 8.3, 8.6_
 
-- [ ] 2.4 (P) 台本が指すファイルを、ゴーストのフォルダの中の在るファイルに解く
+- [x] 2.4 (P) 台本が指すファイルを、ゴーストのフォルダの中の在るファイルに解く
   - ネットワーク上の場所の書き方と、置き場の無い合図を、在るかを 1 度も問い合わせずに断る。断る理由 2 つを今の理由に足し、記録の場所と理由の字も今の変換（`UnusablePicture` へ）に足す
   - `ghost/master`、ゴーストのフォルダの順に探し、囲いの判定は descript の `icon` と同じ内側の関数を使う。descript の `icon` の動きと断る理由は変えない
   - 連番の印が在れば先頭の `ファイル名00.ico` を先に探し、見つからないときだけ書かれた名前へ進む。先頭が在って使えないときは、その理由で断る
@@ -205,3 +205,4 @@
 - 1.2: `.ico` 5.990 ms・256×256 の PNG 8.233 ms（どちらも最も遅い 1 回目）で、16 ms 以下。確かめは主スレッドのまま進める。4096×4096 の PNG は約 340 ms で、記録だけに残す。
 - `cargo test --locked -p areka` は 10〜25 分掛かる。先に `cargo build -p areka-shiori-host --target x86_64-pc-windows-msvc` を済ませないと、ツールチップの `setproperty` のテストが 1 件赤になり、後ろの結合テストまで進まない。
 - 2.2: `crates/areka/src/reactor/mod.rs` の `mod tray_icon_sink;` の行に付けた `cfg_attr(not(test), expect(dead_code))` は、3.1 で外す。受け口の登録（`register`）も 3.1 で作る。
+- 2.4: `resolve_script` は、合図に添えた置き場（`GhostPlace`）が絶対パスであることを前提にする。3.3 は合図の置き場をそのまま渡し、相対の置き場を作らない。`resolve_script` の `expect(dead_code)` も 3.3 で外す。
