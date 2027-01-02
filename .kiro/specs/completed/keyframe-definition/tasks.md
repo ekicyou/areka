@@ -280,7 +280,7 @@
 - [x] 8.4 (P) 開発者向けの構成の説明と、動かす側への申し送りを直す
   - 技術の説明の「dola を引く crate」に合成のクレートを足し、構成の説明の同じクレートの節に、キーフレームの読み手と受け渡しを足す
   - `element-keyframe-motion` の brief に、受けられない `target` と、1 回が 100 ミリ秒より短い `infinite` の記録を、同 spec が残すことを書く
-  - 完了: `.kiro/steering/tech.md`・`.kiro/steering/structure.md`・`.kiro/specs/element-keyframe-motion/brief.md` に、それぞれの記述が在る
+  - 完了: `.kiro/steering/tech.md`・`.kiro/steering/structure.md`・`.kiro/specs/completed/element-keyframe-motion/brief.md` に、それぞれの記述が在る
   - _Depends: 6.2_
   - _Boundary: steering, element-keyframe-motion brief_
   - _Dispatch: mechanical — 書く中身は設計に在る_

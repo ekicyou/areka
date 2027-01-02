@@ -373,7 +373,7 @@
 - `areka-runtime/src/adapter.rs:107-170`・`move_cue.rs:213-300,430-800`・`frame.rs:230-345`・`frame/drain_resnap.rs:67-203`・`frame/move_hold.rs:170-200`・`frame/timed_window.rs:176-207,640-660`・`balloon_visibility_phase.rs:112-124`・`consumer_ledger.rs:305-420`
 - `areka-emo-compose/src/keyframe/{fold,table,play,values,definition}.rs`
 - `dola/src/runtime/{facade_keyframe,facade_direct,types,keyframe_types}.rs`・`instance_manager/mod.rs:58-95`
-- `.kiro/specs/element-keyframe-motion/design.md`・`anim-script-control/design.md`・`talk-fast-forward/design.md`・`check-script-arg-checks/design.md`
+- `.kiro/specs/completed/element-keyframe-motion/design.md`・`anim-script-control/design.md`・`talk-fast-forward/design.md`・`check-script-arg-checks/design.md`
 
 # 設計の話し合いの決め
 

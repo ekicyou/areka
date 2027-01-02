@@ -9,7 +9,7 @@
   見る人は「左が滑らか」「右が滑らか」「違いが分からない」のどれかを組ごとに答え、その後で answer.txt を読む。
   窓を出すので、排他テストの机を持ち、帯の中で走らせる。-Seconds は 1 組を出す秒。
 
-    pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/compare.ps1
+    pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/completed/element-keyframe-motion/verification/compare.ps1
 
   終了コード: 0 = 2 組とも出て、終わった。1 = 出なかったか、描き方か置き場が指定どおりでない（端末に理由を書く）。
 #>

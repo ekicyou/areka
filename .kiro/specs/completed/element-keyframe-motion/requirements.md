@@ -6,11 +6,11 @@
 - **今の状態**: シェルだけでできるのは、絵のコマを描いて切り替えることまでで、コマとコマの間はつながらない。動きを再生する部品（dola）・値を当てて描く口・はみ出した絵を見せる余白は出来ているが、本番でそれらを使う所が無い。`surfaces.txt` の書き方は `keyframe-definition` が読む（設計まで承認済みで、コードはまだ `main` に無い）。
 - **変えたいこと**: `--keyframe,ゆれ` と書いた element、`animation10.keyframe,ゆれ` と書いたまとまり、`keyframe,呼吸` と書いたサーフェス自身を、文法のとおりに動かす。表情が替わっても呼吸は続きから動き、回数の決まった動きは絵が出るたびに頭から動く。`option,shared` の動きはスコープの中で 1 つになり、当てた絵の全部が揃って動く。何も当てていないシェルでは、費用も見え方も今と同じにする。
 
-（出どころ: `.kiro/specs/element-keyframe-motion/brief.md`）
+（出どころ: `.kiro/specs/completed/element-keyframe-motion/brief.md`）
 
 ## Introduction
 
-この spec は v0.4.5「キーフレームの動き」のうち、シェルの側（`surfaces.txt`）で当てた、数の値の動きを画面に出す部分を受け持つ。書き方の決まりは [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md)（以下「文法」）に従う。
+この spec は v0.4.5「キーフレームの動き」のうち、シェルの側（`surfaces.txt`）で当てた、数の値の動きを画面に出す部分を受け持つ。書き方の決まりは [doc/keyframe-grammar.md](../../../../doc/keyframe-grammar.md)（以下「文法」）に従う。
 
 例えば次のシェルでは、体がゆっくり伸び縮みし続け、腕は表情が出るたびに 1 度だけ振れる。
 

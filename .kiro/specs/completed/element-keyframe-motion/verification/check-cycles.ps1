@@ -5,7 +5,7 @@
 .DESCRIPTION
   画面の更新（DwmFlush）のたびに決まった長さだけ回る、軽いプロセスを 4 つ同時に走らせ、外から 10 秒ごとに読む。
 
-    pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/check-cycles.ps1
+    pwsh -NoProfile -File .kiro/specs/completed/element-keyframe-motion/verification/check-cycles.ps1
 
   busy は、そのプロセスが QueryPerformanceCounter で数えた、自分の回っていた時間の割合（正解）。
   cpu と cyc からは、何もしない組（idle）の同じ 10 秒の cyc を引いてある。DwmFlush と pwsh の分である（idle の行は引く前の値）。

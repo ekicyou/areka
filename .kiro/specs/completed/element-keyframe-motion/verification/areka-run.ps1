@@ -4,7 +4,7 @@
 写しの shell\master を検体のシェルに、辞書を「起動で台本を 1 つ流すだけ」の物に替えるので、その後は何も話さない。
 根・記憶の置き場・一時の置き場・記録は渡されたフォルダの下で、利用者の物には触れない。
 #>
-$arekaRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..')).Path
+$arekaRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\..')).Path
 $arekaExe = Join-Path $arekaRepo 'target\release\areka.exe'
 
 Add-Type -TypeDefinition @'

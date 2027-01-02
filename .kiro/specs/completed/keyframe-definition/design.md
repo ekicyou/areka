@@ -192,7 +192,7 @@ crates/areka-emo-present/src/
 - `doc/keyframe-grammar.md` — `requirements.md` の「決めたこと」1〜9・12・14 のうち文法に無い物を 2・3・5・7 章へ。借りたサーフェスでの名前の引き方（要件 16 の 1〜3）も足す。公開の文書なので、areka の内部の事情は書かない。
 - `doc/ukadoc-coverage/ledger/assets.toml` の `animation*.name` の行 — 「読まない」の備考を書き直す。状態は `vocabulary-only`、担当は `keyframe-definition` とする（名前を使う命令は `seriko-script-triggers` が作るため）。担当の数は `roadmap-draft.md` にも反映する。
 - `.kiro/steering/tech.md` の「dola を引く crate」、`.kiro/steering/structure.md` の `areka-emo-compose` の節。
-- `.kiro/specs/element-keyframe-motion/brief.md` — 受けられない `target` と、短すぎる `infinite` の記録の申し送り。
+- `.kiro/specs/completed/element-keyframe-motion/brief.md` — 受けられない `target` と、短すぎる `infinite` の記録の申し送り。
 - `.kiro/specs/keyframe-script-control/brief.md` — 借りたサーフェスに台本から当てる名前を、どちらの表で引くかの申し送り。
 - `.kiro/specs/shell-surfaces-split-files/brief.md` — ファイルが 2 つ以上になると、行の番号だけでは行を見分けられないことの申し送り。
 

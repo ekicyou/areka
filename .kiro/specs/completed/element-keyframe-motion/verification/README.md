@@ -47,7 +47,7 @@
 ```text
 cargo build --release -p areka
 cargo build --release -p areka-shiori-host --target i686-pc-windows-msvc
-pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/load-check.ps1
+pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/completed/element-keyframe-motion/verification/load-check.ps1
 ```
 
 検体 `emo2` の写し先（`target\debug\nar-sample-path.exe`）が無ければ、`cargo build -p sample-ghost-kit` で作る。
@@ -70,7 +70,7 @@ pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/el
 リポジトリの根で走らせる。`<名前>` はシェルの名前、`<台本>` は下の表の文字列。
 
 ```text
-cargo run --release -p areka-runtime --example overflow-probe -- --shell .kiro/specs/element-keyframe-motion/verification/shells/<名前> --binds 10 --script "<台本>"
+cargo run --release -p areka-runtime --example overflow-probe -- --shell .kiro/specs/completed/element-keyframe-motion/verification/shells/<名前> --binds 10 --script "<台本>"
 ```
 
 | シェル | 台本（`wait` は測る長さに替える） |
@@ -86,7 +86,7 @@ cargo run --release -p areka-runtime --example overflow-probe -- --shell .kiro/s
 無い番号を `--surface 99999` で指すと、道具はシェルを読み込んだ後、窓を作る前に終了コード 1 で終わる。`keyframe` の行の書き間違いは `WARN areka_emo_present::shell_target` の行になる。終わりの `ERROR`（サーフェス 99999 が無い）は、いつも 1 行出る。
 
 ```text
-cargo run --release -p areka-runtime --example overflow-probe -- --shell .kiro/specs/element-keyframe-motion/verification/shells/<名前> --surface 99999
+cargo run --release -p areka-runtime --example overflow-probe -- --shell .kiro/specs/completed/element-keyframe-motion/verification/shells/<名前> --surface 99999
 ```
 
 相手に使えない値（サーフェス自身の `rotate` など）の記録は、絵を出したときに出るので、この読み取りでは見えない。
@@ -241,7 +241,7 @@ W2〜W5 は、この時点では**確かめていない**。実装の後に本�
 
 ```text
 cargo build --release -p areka-runtime --example overflow-probe
-pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/measure.ps1 still,breath
+pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/completed/element-keyframe-motion/verification/measure.ps1 still,breath
 ```
 
 - **管理者の権限の窓（タスク マネージャーなど）を前に出したままにしない。** カーソルを動かす入力が断られ、台本が止まる。閉じてから走らせる。
@@ -357,8 +357,8 @@ CPU は `cyc`、かっこの中は `cpu`。
 ```text
 cargo build --release -p areka
 cargo build --release -p areka-shiori-host --target i686-pc-windows-msvc
-pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/measure.ps1 -Areka -Count
-pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/measure.ps1 -Areka
+pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/completed/element-keyframe-motion/verification/measure.ps1 -Areka -Count
+pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/completed/element-keyframe-motion/verification/measure.ps1 -Areka
 ```
 
 ### 飛ばす幅の見比べ
@@ -366,7 +366,7 @@ pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/el
 `compare.ps1` が、本物の areka を 2 つ同時に出し、飛ばす描き方と、値が変わるたびに描く描き方を左右に並べる（約 1 分）。1 組目は `breath`、2 組目は `look` で、`look` は途中で表情を 2 回替える。どちらの側が飛ばす描き方かは組ごとに無作為に決まり、画面には出ない。見た人が組ごとに「左が滑らか」「右が滑らか」「違いが分からない」のどれかを答えてから、`target\kf-compare\answer.txt` を読む。
 
 ```text
-pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/compare.ps1
+pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/completed/element-keyframe-motion/verification/compare.ps1
 ```
 
 ## 最小化からの戻り・最初の絵・大きいシェルの見積もり（W6・W7・W9）
@@ -433,8 +433,8 @@ release の本物の areka で、2027-01-02 に 1 回測った（画面は 2880�
 排他テストの机を持ち、リポジトリの根で走らせる（約 2 分）。areka の組み立ては「3 つのシェルを本物の areka で確かめる」と同じ。記録と写しは `target\kf-first-pictures\` に残り、`-Read` を付けると、窓を出さずに読み直せる。
 
 ```text
-pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/first-pictures.ps1
-pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/first-pictures.ps1 -Read target/kf-first-pictures
+pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/completed/element-keyframe-motion/verification/first-pictures.ps1
+pwsh -NoProfile -File .kiro/specs/completed/element-keyframe-motion/verification/first-pictures.ps1 -Read target/kf-first-pictures
 ```
 
 ## 動きの見え方（W8・要件 17 の 7）
@@ -477,8 +477,8 @@ pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/first-pic
 排他テストの机を持ち、リポジトリの根で走らせる。areka の組み立ては「3 つのシェルを本物の areka で確かめる」と同じ。
 
 ```text
-pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/look.ps1
-pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/look.ps1 -Read target/kf-look/person
+pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/completed/element-keyframe-motion/verification/look.ps1
+pwsh -NoProfile -File .kiro/specs/completed/element-keyframe-motion/verification/look.ps1 -Read target/kf-look/person
 ```
 
 1 行目は場面 1〜6 を出す（約 1 分半）。`-More` を付けると場面 7〜9 も出し（約 2 分）、`-Minimize` を付けると「見つかった問題」を確かめる（約 20 秒）。2 行目は、窓を出さずに記録を読み直す。数えた値に外れが在れば `CHECK` の行を書き、終了コード 1 で終わる。記録と写しは `target\kf-look\` の `person`・`more`・`minimize` に残る。

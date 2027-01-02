@@ -2,7 +2,7 @@
 
 ## Overview
 
-**Purpose**: `surfaces.txt` で element・アニメーションのまとまり・サーフェス自身に当てたキーフレームを、文法（[doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md)）のとおりに動かす。
+**Purpose**: `surfaces.txt` で element・アニメーションのまとまり・サーフェス自身に当てたキーフレームを、文法（[doc/keyframe-grammar.md](../../../../doc/keyframe-grammar.md)）のとおりに動かす。
 
 **Users**: 呼吸や揺れをシェルだけで付けたいシェルの作者と、そのシェルを使う利用者。後続の `element-keyframe-image`・`keyframe-script-control`・`puppet-keyframe-param` の開発者も、同じ台帳と重ね方を使う。
 
@@ -188,7 +188,7 @@ crates/areka-runtime/src/
 └── frame/keyframe_motion_*_tests.rs      # ほかに、題ごとの balloon・beside・count・hand・rest・skip・switch・wake
 crates/areka-runtime/examples/overflow-probe/
 └── motion.rs                   # (150) 最初のタスク。終わらない動きを毎フレーム当てる段
-.kiro/specs/element-keyframe-motion/verification/
+.kiro/specs/completed/element-keyframe-motion/verification/
 ├── README.md                   # 測った条件・結果・決めの確定。完了のとき completed/ へ移る
 └── shells/                     # 測る検体の surfaces.txt（still・breath・parts・dither・wide）
 ```

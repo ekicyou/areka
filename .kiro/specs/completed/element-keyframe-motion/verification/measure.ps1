@@ -6,7 +6,7 @@
   負荷テストの机を持っているときだけ、帯の中で走らせる。先に release の道具を組んでおく。
 
     cargo build --release -p areka-runtime --example overflow-probe
-    pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/measure.ps1 still,breath
+    pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/completed/element-keyframe-motion/verification/measure.ps1 still,breath
 
   道具の場面: README の台本の表に在るシェルの名前。後ろに -30 を付けると 30 回毎秒、-hover を付けるとカーソルを絵の真ん中に置く。
   1 場面は、静かと確かめる → 起こして 20 秒捨てる → 7 分測る。2 つの CPU の値のどちらかが合格の線
@@ -14,7 +14,7 @@
 
   本物の areka（areka と i686 の areka-shiori-host の release を先に組む）:
 
-    pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/element-keyframe-motion/verification/measure.ps1 -Areka
+    pwsh -NoProfile -File tools/real-run.ps1 -- pwsh -NoProfile -File .kiro/specs/completed/element-keyframe-motion/verification/measure.ps1 -Areka
 
   場面: シェルの名前。後ろに -every を付けると値が変わるたびに描き、-cursor を付けるとカーソルを絵の真ん中に置く。
   省くと 7 つを順に測る。1 場面は、静かと確かめる → 起こして 20 秒捨てる → 2 分測る。cyc の 30 秒ごとの平均が
@@ -39,7 +39,7 @@ $ErrorActionPreference = 'Stop'
 
 $WINDOW_SEC = 420
 $WARMUP_SEC = 20
-$root = (Resolve-Path (Join-Path $PSScriptRoot '../../../..')).Path
+$root = (Resolve-Path (Join-Path $PSScriptRoot '../../../../..')).Path
 $exe = Join-Path $root 'target/release/examples/overflow-probe.exe'
 if ($Areka) {
     . (Join-Path $PSScriptRoot 'areka-run.ps1')
