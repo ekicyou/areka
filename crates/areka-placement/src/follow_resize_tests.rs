@@ -60,6 +60,77 @@ fn resize_window_to_bottom_resnaps_size_and_position_once() {
     assert_eq!(size_of(&world, window), SizeI::new(517, 823));
 }
 
+/// 最小化の間の `WindowPos` は画面の外の小さい矩形で、左のモニタが最も近い。そこへ大きさを合わせに行くと、
+/// 窓とバルーンが左のモニタへ寄る。元に戻った後は、その間に替わった大きさへ 1 度で合う。
+#[test]
+fn a_minimized_window_and_its_balloon_stay_until_it_is_restored() {
+    use crate::bindings::{CreateWindowExW, DestroyWindow, HWND, WS_MINIMIZE};
+    use std::ptr::null_mut;
+    use windows_core::w;
+
+    const HWND_MESSAGE: HWND = -3isize as HWND;
+    // SAFETY: Win32 境界。画面に出ないメッセージ専用の窓を、最小化の印を付けてこのスレッドで作る。
+    let hwnd = unsafe {
+        CreateWindowExW(
+            0,
+            w!("Static"),
+            w!("resize-minimized"),
+            WS_MINIMIZE as u32,
+            0,
+            0,
+            0,
+            0,
+            HWND_MESSAGE,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+        )
+    };
+    assert!(!hwnd.is_null(), "CreateWindowExW");
+    let handle = crate::zorder_test_support::window_handle(hwnd);
+    let minimized = handle.is_minimized();
+
+    let mut world = World::new();
+    world.insert_resource(MonitorSnapshot {
+        work_areas: vec![rect(-1920, 0, 0, 1043), rect(0, 0, 1920, 1043)],
+    });
+    let balloon = world
+        .spawn((fake_handle(0x2000), window_pos_sized(531, 331, 223, 158)))
+        .id();
+    let offset = OffsetBase::unpinned(PointPx { x: -200, y: -25 });
+    let window = world
+        .spawn((
+            handle,
+            window_pos_sized(-32000, -32000, 160, 28),
+            Anchored(Anchor::Bottom),
+            BalloonFollow::new(balloon, offset),
+        ))
+        .id();
+    let shown = SizePx { w: 517, h: 823 };
+    let wrote =
+        [(); 3].map(|()| resize_window_to(&mut world, window, shown, PlacementRoute::Resnap));
+    // SAFETY: 同じ窓を、作ったスレッドで壊す。
+    let _ = unsafe { DestroyWindow(hwnd) };
+
+    assert!(minimized, "最小化の印が付いた");
+    let places = [window, balloon].map(|e| position_of(&world, e));
+    assert_eq!(places, [Point::new(-32000, -32000), Point::new(531, 331)]);
+    assert_eq!(size_of(&world, window), SizeI::new(160, 28));
+    assert_eq!(wrote, [false; 3]);
+
+    let restored = (fake_handle(0x1000), window_pos_sized(731, 356, 434, 687));
+    world.entity_mut(window).insert(restored);
+    assert!(resize_window_to(
+        &mut world,
+        window,
+        shown,
+        PlacementRoute::Resnap
+    ));
+    let places = [window, balloon].map(|e| position_of(&world, e));
+    assert_eq!(places, [Point::new(690, 220), Point::new(490, 195)]);
+    assert_eq!(size_of(&world, window), SizeI::new(517, 823));
+}
+
 /// べき等 skip: 既に射影済み位置＋同寸の窓へ同寸 resize すると、
 /// 書込なし・`false`・状態不変（冗長な再配置を避ける）。
 #[test]
