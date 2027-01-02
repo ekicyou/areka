@@ -11,6 +11,7 @@ use tracing::{info, warn};
 
 use super::desk::ReactorDesk;
 use super::icon_image;
+use super::icon_override::{OwnIcon, ScriptIcon, SeatIcon, compose};
 
 /// 席の変化と終了の決まりの observer を登録する（observer は仕事を積むだけ）。
 pub(crate) fn register(world: &mut World) {
@@ -54,7 +55,7 @@ pub(crate) fn sync_all(world: &mut World) {
     }
 }
 
-/// 席 1 つ分のアイコンを組んで土台へ送る（部品が欠けた席・終了の後は何もしない）。
+/// 席 1 つ分の元の値を組んで席に書き、差し替えを重ねて土台へ送る（部品が欠けた席・終了の後は何もしない）。
 pub(crate) fn sync_seat(world: &mut World, seat: Entity) {
     if world.contains_resource::<FirstExit>() {
         return;
@@ -100,12 +101,36 @@ pub(crate) fn sync_seat(world: &mut World, seat: Entity) {
                 None
             }
         });
-    let icon = TrayIcon {
+    let own = OwnIcon {
         tip: format!("areka/{name}"),
         label: name,
+        dir,
         image,
     };
-    send(world, TrayCall::Set(IconId(id), icon));
+    if let Some(mut icon) = world.get_mut::<SeatIcon>(seat) {
+        icon.own = own;
+    } else {
+        world.entity_mut(seat).insert(SeatIcon {
+            own,
+            script: ScriptIcon::default(),
+        });
+    }
+    send_current(world, seat);
+}
+
+/// 席の今の値を重ねて土台へ送る（`SeatIcon` の無い席・終了の後は何もしない）。
+pub(crate) fn send_current(world: &mut World, seat: Entity) {
+    if world.contains_resource::<FirstExit>() {
+        return;
+    }
+    let Ok(entity) = world.get_entity(seat) else {
+        return;
+    };
+    let (Some(id), Some(icon)) = (entity.get::<GhostSeat>(), entity.get::<SeatIcon>()) else {
+        return;
+    };
+    let call = TrayCall::Set(IconId(id.id.get()), compose(&icon.own, &icon.script));
+    send(world, call);
 }
 
 fn send(world: &mut World, call: TrayCall) {

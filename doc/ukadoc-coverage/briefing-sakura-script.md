@@ -1095,7 +1095,7 @@ areka はこの 3 件の綴りを受けないので、綴りを根へ写す作�
 | `\![set,shioridebugmode,(true/false)]` | 未対応（書いてあるのに何も起きない） | 開発と診断の窓 | `ukadoc:list_sakura_script:_5c_21_5bset_2cshioridebugmode_2c_28true_2ffalse_29_5d:1` |
 | `\![set,sticky-window,スコープID,スコープID,...]` | 未対応（書いてあるのに何も起きない） | 窓の位置と見え方 | `ukadoc:list_sakura_script:_5c_21_5bset_2csticky-window_2c_30b9_30b3_30fc_30d7ID_2c_30b9_30b3_30fc_30d7ID_2c..._5d:1` |
 | `\![set,syncobject,同期オブジェクト名]` | 未対応（書いてあるのに何も起きない） | 同期オブジェクト | `ukadoc:list_sakura_script:_5c_21_5bset_2csyncobject_2c_540c_671f_30aa_30d6_30b8_30a7_30af_30c8_540d_5d:1` |
-| `\![set,tasktrayicon,ファイル名.ico,テキスト(,--duration=待機時間(,--runcount=繰り返し回数))]` | 未対応（書いてあるのに何も起きない） | 通知領域とデスクトップ | `ukadoc:list_sakura_script:_5c_21_5bset_2ctasktrayicon_2c_30d5_30a1_30a4_30eb_540d.ico_2c_30c6_30ad_30b9_30c8_28_2c--duration_3d_5f85_6a5f_6642_959:1` |
+| `\![set,tasktrayicon,ファイル名.ico,テキスト(,--duration=待機時間(,--runcount=繰り返し回数))]` | 縮退（2027-01-02・`tasktray-ghost-icon` が実装。絵と文言は替わるが、絵は動かない） | 通知領域とデスクトップ | `ukadoc:list_sakura_script:_5c_21_5bset_2ctasktrayicon_2c_30d5_30a1_30a4_30eb_540d.ico_2c_30c6_30ad_30b9_30c8_28_2c--duration_3d_5f85_6a5f_6642_959:1` |
 | `\![set,trayballoon,オプション,オプション,オプション...]` | 未対応（書いてあるのに何も起きない） | 通知領域とデスクトップ | `ukadoc:list_sakura_script:_5c_21_5bset_2ctrayballoon_2c_30aa_30d7_30b7_30e7_30f3_2c_30aa_30d7_30b7_30e7_30f3_2c_30aa_30d7_30b7_30e7_30f3..._5d:1` |
 | `\![set,wallpaper,ファイル名,オプション]` | 未対応（書いてあるのに何も起きない） | OS まわりの操作 | `ukadoc:list_sakura_script:_5c_21_5bset_2cwallpaper_2c_30d5_30a1_30a4_30eb_540d_2c_30aa_30d7_30b7_30e7_30f3_5d:1` |
 | `\![set,windowstate,!stayontop]` | 未対応（書いてあるのに何も起きない） | 窓の位置と見え方 | `ukadoc:list_sakura_script:_5c_21_5bset_2cwindowstate_2c_21stayontop_5d:1` |

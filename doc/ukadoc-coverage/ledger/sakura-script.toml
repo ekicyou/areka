@@ -3335,16 +3335,19 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bset_2ctasktrayicon_2c_30d5_30a1_30a4_30eb_540d.ico_2c_30c6_30ad_30b9_30c8_28_2c--duration_3d_5f85_6a5f_6642_959:1"]
-status = "absent"
+status = "degraded"
 introduced = "2.5.58"
-owner = ""
+owner = "tasktray-icon-animation"
 priority = "C4"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、通知領域のアイコンが差し替わらず、マウスを重ねたときの文言も変わらない）。
-ログ: 出る（配送先の 3 つの受け口が担当外の名前として debug! を残す。compile の catch-all は通らない）。
-[運搬: 名前はキャリアに載って最後まで運ばれるが、名前として登記した表が無い]
+縮退: 絵を動かさない範囲で働く。台本で、実行したゴーストの通知領域のアイコンの絵と文言を差し替え、空のファイル名（絵だけ）か --reset（絵と文言）で元に戻す。静止画を指せばそのまま出し、動く画像は 1 コマ目で止めて出す。
+正典どおりでない点: --duration・--runcount などの再生の指定を働かせず、絵を動かさない。絵を動かす部分は tasktray-icon-animation に残る。
+壊れ方: 指した絵が動かないだけで、1 コマ目と文言は差し替わる。ファイル名の欄が無い・ファイルを使えない（無い・読めない・ゴーストのフォルダの外やネットワーク上を指す）ときは、絵も文言も替えない。
+記録: 働かせなかった再生の指定は info! の tray_icon_tag_playback_ignored、欄が無い・指定が書かれているときは warn! の tray_icon_tag_refused、ファイルを使えないときは warn! の tray_icon_script_refused、当てたときは info! の tray_icon_script_applied。
+目録の見出しは古い形で、いまの正典が持つ --interval と --reset の無い形である。
+根拠の場所: crates/areka-runtime/src/consumer_ledger.rs の正準台帳が (set, tasktrayicon) を登記し、引数の読み分けは crates/areka-runtime/src/tray_icon_cue.rs、受け口は crates/areka/src/reactor/tray_icon_sink.rs、席のアイコンへ当てるのは crates/areka/src/reactor/tray_script.rs。
 [群: 通知領域とデスクトップ]
 [版: 採らなかったのは 2.5.59。本文で --runcount（アニメーションの繰り返し回数）に付いた追記に当たる。採った 2.5.58 は --duration（アニメーション）に付いた追記で、2 つのうち最小である]
 [頻度: 里々 2 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\![set。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る）]

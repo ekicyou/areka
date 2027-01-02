@@ -28,7 +28,7 @@ pub use api::{
     TextWindowId, TooltipDescription, TrayIcon, TraySource, UnavailableReason, UnusablePicture,
 };
 pub use foundation::{Foundation, PendingOutcome, StopReport};
-pub use reactor_thread::tooltip_window;
+pub use reactor_thread::{probe_icon, tooltip_window};
 
 #[cfg(test)]
 mod lib_tests;

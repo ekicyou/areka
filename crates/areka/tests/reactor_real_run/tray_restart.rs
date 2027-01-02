@@ -32,7 +32,7 @@ use crate::bindings::{
     SM_CXSMICON,
 };
 use crate::common::{lines_with, per_monitor, wait_new};
-use crate::desktop::{DESK, Records, gate_closed, park_cursor, trial_point};
+use crate::desktop::{DESK, REAL_RUN_ENV, Records, gate_closed, park_cursor, trial_point};
 use crate::probe::{close_window, spawn_other_window, verdict};
 use crate::{RUST_LOG, field_u64};
 
@@ -42,7 +42,7 @@ const SCALE_DEADLINE: Duration = Duration::from_secs(720);
 /// 立ち上げ直しの走りは、挨拶とエクスプローラーの戻り（最長 1 分ほど）を足しても 4 分の内に済む。
 const RESTART_SAFETY_EXIT: Duration = Duration::from_secs(240);
 const RESTART_DEADLINE: Duration = Duration::from_secs(300);
-const SCALE_WAIT: Duration = Duration::from_secs(240);
+pub(super) const SCALE_WAIT: Duration = Duration::from_secs(240);
 /// Windows がエクスプローラーを起こし直すのを待つ長さ（過ぎたら走りが起こす）と、起こした後に待つ長さ。
 const SHELL_AUTO: Duration = Duration::from_secs(15);
 const SHELL_BACK: Duration = Duration::from_secs(30);
@@ -55,6 +55,7 @@ const REAPPLY_WHYS: [&str; 4] = [
     "dpi_changed",
     "setting_change",
 ];
+pub(super) const RETURN_RUN_ENV: &str = "AREKA_TRAY_RETURN_RUN";
 const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 
 fn taskbar() -> HWND {
@@ -62,7 +63,7 @@ fn taskbar() -> HWND {
     unsafe { FindWindowW(TASKBAR_CLASS, PCWSTR::null()) }
 }
 
-fn shell_pid() -> Option<u32> {
+pub(super) fn shell_pid() -> Option<u32> {
     let h = taskbar();
     if h.is_null() {
         return None;
@@ -74,7 +75,7 @@ fn shell_pid() -> Option<u32> {
 }
 
 /// タスクバーの DPI（無ければ 0）。
-fn taskbar_dpi() -> u32 {
+pub(super) fn taskbar_dpi() -> u32 {
     let h = taskbar();
     if h.is_null() {
         return 0;
@@ -83,12 +84,12 @@ fn taskbar_dpi() -> u32 {
     unsafe { GetDpiForWindow(h) }
 }
 
-fn icon_side(dpi: u32) -> u32 {
+pub(super) fn icon_side(dpi: u32) -> u32 {
     // SAFETY: 系の値を読むだけ。
     unsafe { GetSystemMetricsForDpi(SM_CXSMICON, dpi) }.max(0) as u32
 }
 
-fn wait_until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
+pub(super) fn wait_until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
     let until = Instant::now() + limit;
     loop {
         if done() {
@@ -106,18 +107,21 @@ fn ensure_shell(auto: Duration) -> bool {
     if wait_until(auto, || shell_pid().is_some()) {
         return false;
     }
+    // Explorer hands its environment to every program opened from it.
+    let mut explorer = Command::new("explorer.exe");
+    explorer.env_remove(REAL_RUN_ENV).env_remove(RETURN_RUN_ENV);
     // Outside the test's job, so a job that kills its children on close does not take the shell along.
-    let started = Command::new("explorer.exe")
+    let started = explorer
         .creation_flags(CREATE_BREAKAWAY_FROM_JOB)
         .spawn()
-        .or_else(|_| Command::new("explorer.exe").spawn())
+        .or_else(|_| explorer.creation_flags(0).spawn())
         .is_ok();
     wait_until(SHELL_BACK, || shell_pid().is_some());
     started
 }
 
 /// 走りが落ちても、終わりに通知領域のエクスプローラーが在るようにする。
-struct ShellBack;
+pub(super) struct ShellBack;
 
 impl Drop for ShellBack {
     fn drop(&mut self) {
@@ -130,7 +134,7 @@ impl Drop for ShellBack {
 const SKIPPED: &str = "event=\"tray_rescale_skipped\"";
 
 /// 当て直しの行か。
-fn is_reapply(line: &str) -> bool {
+pub(super) fn is_reapply(line: &str) -> bool {
     (line.contains(ICON_SHOWN) || line.contains(ICON_UPDATED))
         && quoted(line, "why").is_some_and(|w| REAPPLY_WHYS.contains(&w))
 }
@@ -178,8 +182,18 @@ fn first_reapply(lines: &[&str], mark: usize) -> usize {
 }
 
 impl Icons {
-    fn line_count(&self) -> usize {
-        self.run.output().lines().count()
+    /// 子の記録。行の番号で印を付けるので、標準エラーを後ろにつなぐ `output` は使わない（印の後の行が印の前へ入る）。
+    fn log(&self) -> String {
+        self.run.stdout()
+    }
+
+    pub(super) fn line_count(&self) -> usize {
+        self.log().lines().count()
+    }
+
+    /// `mark` の行より後の記録の行。
+    pub(super) fn log_after(&self, mark: usize) -> Vec<String> {
+        self.log().lines().skip(mark).map(str::to_owned).collect()
     }
 
     /// `mark` の行より後に届いた当て直しの `why`・当て直さなかった知らせの `why` と、番号ごとの最後の絵の寸法。
@@ -188,16 +202,16 @@ impl Icons {
         mark: usize,
         uids: &[u32],
     ) -> (Vec<String>, Vec<String>, Vec<Option<u64>>) {
-        let out = self.run.output();
-        let lines: Vec<&str> = out.lines().collect();
-        let (whys, skipped, sizes) = reapplied(&lines[mark.min(lines.len())..], uids);
+        let out = self.log_after(mark);
+        let lines: Vec<&str> = out.iter().map(String::as_str).collect();
+        let (whys, skipped, sizes) = reapplied(&lines, uids);
         let owned = |v: Vec<&str>| v.into_iter().map(str::to_owned).collect();
         (owned(whys), owned(skipped), sizes)
     }
 
     /// `mark` から後で最初の当て直しより前の行での、番号ごとの最後の絵の寸法。
     fn sizes_before(&self, mark: usize, uids: &[u32]) -> Vec<Option<u64>> {
-        let out = self.run.output();
+        let out = self.log();
         let lines: Vec<&str> = out.lines().collect();
         reapplied(&lines[..first_reapply(&lines, mark)], uids).2
     }
@@ -207,7 +221,7 @@ impl Icons {
     }
 
     /// 通知領域のエクスプローラーを止めて戻し、アイコンが戻ったかを残す。
-    fn restart_explorer(&mut self, uids: &[u32]) {
+    pub(super) fn restart_explorer(&mut self, uids: &[u32]) {
         let mark = self.line_count();
         let old = shell_pid();
         let killed = old.is_some_and(|pid| {
@@ -246,7 +260,7 @@ impl Icons {
     }
 
     /// 拡大率が `from_dpi` から替わるのを待ち、`mark` の行より後の当て直しと絵の寸法を残して写す。替わった DPI を返す。
-    fn scale_change(
+    pub(super) fn scale_change(
         &mut self,
         label: &str,
         from_dpi: u32,

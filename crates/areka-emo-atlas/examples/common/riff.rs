@@ -1,4 +1,4 @@
-//! 動く WebP（RIFF）を組む部品（`gen_animated_samples` と `gen_default_balloon` の `webp.rs` が `#[path]` で読む）。
+//! 動く WebP（RIFF）を組む部品（`gen_animated_samples`・`gen_default_balloon` の `webp.rs`・本体の `probe_timing_tests` と実機の走り `tray_script_run.rs` が `#[path]` で読む）。
 //!
 //! このフォルダには `main.rs` が無いので、cargo は example として拾わない。
 

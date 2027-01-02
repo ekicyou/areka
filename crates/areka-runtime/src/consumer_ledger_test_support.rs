@@ -160,6 +160,12 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
         ("moveasync", None, vec!["100", "200", "500"]),
         ("set", Some("scaling"), vec!["scaling", "150", "150", "500"]),
         ("set", Some("alpha"), vec!["alpha", "50", "500"]),
+        // 本体の tray_icon_sink_tests.rs の差し替えのタグ
+        (
+            "set",
+            Some("tasktrayicon"),
+            vec!["tasktrayicon", "a.ico", "テキスト"],
+        ),
     ]
 }
 

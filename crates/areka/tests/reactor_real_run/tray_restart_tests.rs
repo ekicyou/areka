@@ -1,5 +1,7 @@
 //! 立ち上げ直しと拡大率の変化の走りの、記録の読みの決定論テスト。
 
+use real_run_kit::RealRun;
+
 use super::*;
 
 const SHOWN_A: &str = r#"INFO event="tray_icon_shown" seat=0 ghost="emo2" uid=2 picture="standard" size=32 why="new" attempts=1"#;
@@ -49,4 +51,39 @@ fn the_sizes_before_end_at_the_first_reapply_after_the_mark() {
         reapplied(&lines[..first_reapply(&lines, 0)], &[2, 3]).2,
         vec![Some(32), Some(24)]
     );
+}
+
+const CHANGED: &str = r#"INFO event="tray_icon_updated" seat=1 ghost="emo2" uid=2 picture="ghost" size=32 why="changed" attempts=1"#;
+const RETURNED: &str = r#"INFO event="tray_icon_shown" seat=1 ghost="emo2" uid=2 picture="ghost" size=24 why="shell_restarted" attempts=1"#;
+
+#[test]
+fn the_only_reapply_line_after_the_mark_is_read_whatever_the_child_wrote_to_stderr() {
+    // A child that ends at once; its two log files are then written by hand.
+    let mut run = RealRun::new(std::env::current_exe().unwrap())
+        .without_shiori_host()
+        .arg("--list")
+        .spawn();
+    run.wait_exit();
+    let t = Icons {
+        run,
+        rec: Records::new(OUT_DIR, "mark-test"),
+        receiver: 0,
+        other: 0,
+        other_rect: [0; 4],
+        not_met: Vec::new(),
+    };
+    for stderr in ["", "first\nsecond\n"] {
+        let before = format!("INFO started\n{CHANGED}\n");
+        std::fs::write(t.run.stderr_path(), stderr).unwrap();
+        std::fs::write(t.run.stdout_path(), &before).unwrap();
+        let mark = t.line_count();
+        assert!(t.log_after(mark).is_empty());
+        std::fs::write(t.run.stdout_path(), format!("{before}{RETURNED}\n")).unwrap();
+
+        assert_eq!(t.log_after(mark), [RETURNED], "{stderr:?}");
+        let (whys, _, sizes) = t.reapplied_since(mark, &[2]);
+        assert_eq!(whys, ["shell_restarted"], "{stderr:?}");
+        assert_eq!(sizes, [Some(24)], "{stderr:?}");
+        assert_eq!(t.sizes_before(mark, &[2]), [Some(32)], "{stderr:?}");
+    }
 }

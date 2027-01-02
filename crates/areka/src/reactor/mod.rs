@@ -4,18 +4,24 @@ mod desk;
 mod env;
 pub(crate) mod icon_actions;
 mod icon_image;
+mod icon_override;
 mod seat_icons;
 mod tooltip;
+pub(crate) mod tray_icon_sink;
+pub(crate) mod tray_script;
 mod trial;
 
 use bevy_ecs::world::World;
 
 pub(crate) use desk::{ReactorDesk, ReactorPumped, STOP_LIMIT, stop};
 
-/// 汲む系と、席の変化の observer を足す。
+/// 汲む系と、席の変化の observer と、差し替えのタグの受け口と、届いた合図を当てる系を足す。
 pub(crate) fn register(world: &mut World) {
     desk::register(world);
     seat_icons::register(world);
+    icon_override::register(world);
+    tray_icon_sink::register(world);
+    tray_script::register(world);
 }
 
 /// 環境変数を 1 回読み、土台を起こし、確かめの走りが在れば最小の消費者も足す。
@@ -31,3 +37,6 @@ fn attach(world: &mut World, trial: Option<env::TrialSpec>) {
     tooltip::install(world);
     trial::install(world, trial);
 }
+
+#[cfg(test)]
+mod probe_timing_tests;

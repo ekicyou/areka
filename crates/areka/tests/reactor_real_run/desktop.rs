@@ -210,6 +210,12 @@ impl Records {
         lines.filter(|l| l.contains("answer=not_met")).collect()
     }
 
+    /// 測れなかった行。
+    pub fn unmeasured(&self) -> Vec<&str> {
+        let lines = self.lines.iter().map(String::as_str);
+        lines.filter(|l| l.contains("answer=unmeasured")).collect()
+    }
+
     /// 走りの名を頭に付けたファイルへ、`text` をそのまま残す。
     pub fn save(&self, label: &str, text: &str) {
         let path = self.dir.join(format!("{}-{label}", self.name));

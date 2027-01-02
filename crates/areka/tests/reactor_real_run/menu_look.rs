@@ -452,13 +452,13 @@ impl Fixture {
 }
 
 /// UI オートメーションの読み手。
-struct Reader {
-    client: IUIAutomation,
-    walker: IUIAutomationTreeWalker,
+pub(crate) struct Reader {
+    pub(crate) client: IUIAutomation,
+    pub(crate) walker: IUIAutomationTreeWalker,
 }
 
 impl Reader {
-    fn new() -> Reader {
+    pub(crate) fn new() -> Reader {
         // UI Automation answers in physical pixels only to a DPI-aware process.
         // SAFETY: takes a constant by value; fails harmlessly when the awareness is already set.
         let _ =

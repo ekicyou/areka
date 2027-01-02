@@ -10,10 +10,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use areka_ghost::sink::BootKey;
 use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use areka_placement::seat::{GhostSeatForgetters, GhostSeatId, GhostSeatMap, seat_ghost_name};
+use areka_runtime::tray_icon_cue::{PictureField, TrayIconCue, TrayIconDirective};
 use areka_session::readme::readme_cue::WindowOpen;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 use wintf::ecs::world::{WakingSender, waking_channel};
 
 use crate::install::RawInstallRequest;
@@ -165,6 +166,55 @@ fn read_notices(world: &mut World) {
     }
 }
 
+/// 差し替えの合図を、当てずに捨てた訳。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DropReason {
+    Rebound,
+    SeatClosed,
+    GhostGone,
+    Exiting,
+}
+
+/// 当てずに捨てた差し替えの合図 1 つを記録する。
+pub(crate) fn record_dropped(seat: GhostSeatId, cue: &TrayIconCue, reason: DropReason) {
+    let file = match &cue.directive {
+        TrayIconDirective::Set {
+            picture: PictureField::File { written, .. },
+            ..
+        } => written.as_str(),
+        TrayIconDirective::Set {
+            picture: PictureField::Restore,
+            ..
+        } => "",
+        TrayIconDirective::Reset => "--reset",
+    };
+    let reason = match reason {
+        DropReason::Rebound => "rebound",
+        DropReason::SeatClosed => "seat_closed",
+        DropReason::GhostGone => "ghost_gone",
+        DropReason::Exiting => "exiting",
+    };
+    // 席の名前は次のゴーストに替わっていることがあるので、合図の控えを使う。
+    info!(
+        event = "tray_icon_tag_dropped",
+        seat = %seat,
+        ghost = cue.runner.name.as_str(),
+        file,
+        reason,
+        "[tray_icon] 当てる相手が居ないので、差し替えの合図を捨てました"
+    );
+}
+
+/// 起動 `boot` の、窓口へ渡していない差し替えの合図を、届いた順に写して返す（取り出さない）。
+fn unread_cues(world: &mut World, boot: BootKey) -> Vec<TrayIconCue> {
+    let Some(mut inbox) = world.get_non_send_mut::<BootInbox<TrayIconCue>>() else {
+        return Vec::new();
+    };
+    inbox.pull();
+    let unread = inbox.waiting.iter().filter(|(key, _)| *key == boot);
+    unread.map(|(_, cue)| cue.clone()).collect()
+}
+
 /// 席に起動の鍵を当てる（ほかの席の要求には触らない）。
 fn bind(world: &mut World, seat: GhostSeatId, boot: Option<BootKey>) {
     let boots = world.non_send::<SeatCues>().boots.clone();
@@ -195,6 +245,9 @@ fn bind(world: &mut World, seat: GhostSeatId, boot: Option<BootKey>) {
                 update,
                 "据え直す席の受け端に汲んでいない台本の要求が残っていたので捨てました"
             );
+        }
+        for cue in unread_cues(world, old) {
+            record_dropped(seat, &cue, DropReason::Rebound);
         }
     }
     let mut boots = boots.lock();
@@ -228,9 +281,19 @@ impl<T> BootInbox<T> {
 pub(crate) fn forget(world: &mut World, seat: GhostSeatId) {
     // 読み残した `SeatBound` を後で読むと、消した席が戻る。
     read_notices(world);
-    if let Some(cues) = world.get_non_send::<SeatCues>() {
-        cues.boots.lock().seats.remove(seat);
+    let Some(boots) = world
+        .get_non_send::<SeatCues>()
+        .map(|cues| cues.boots.clone())
+    else {
+        return;
+    };
+    let old = boots.lock().seats.get(seat).copied();
+    if let Some(old) = old {
+        for cue in unread_cues(world, old) {
+            record_dropped(seat, &cue, DropReason::SeatClosed);
+        }
     }
+    boots.lock().seats.remove(seat);
 }
 
 /// 席のインストールの送り口（席に鍵が無ければ `None`）。席を据え直すか忘れると送れなくなる。

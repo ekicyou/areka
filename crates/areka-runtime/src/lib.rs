@@ -96,6 +96,7 @@ pub mod switch_cue;
 pub mod talk_clock;
 pub mod talk_lifecycle;
 pub mod target_map;
+pub mod tray_icon_cue;
 pub mod user_break_cue;
 /// `\v`／`\![set,windowstate,…]` の受け口。
 pub mod window_state_cue;

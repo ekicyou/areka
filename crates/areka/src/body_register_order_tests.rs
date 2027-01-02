@@ -76,7 +76,7 @@ fn register_body_registers_the_readme_load_drain() {
     assert_eq!(found, 1);
 }
 
-/// 本番の登録をした `Input` の段は輪なしで組め、配送 → 通知の受け取り → フォルダの追加 → 1 つ目の組（6 つ）→
+/// 本番の登録をした `Input` の段は輪なしで組め、配送 → 通知の受け取り → フォルダの追加 → 1 つ目の組（7 つ）→
 /// 2 つ目の組（4 つ）→ areka-session の 6 つの取り出し（5 つ目と 6 つ目の間に窓を開く要求の取り出し）の順に走る。2 つの登録の順を入れ替えても同じである。
 #[test]
 fn body_systems_run_in_their_input_slots() {
@@ -179,6 +179,7 @@ fn body_systems_run_in_their_input_slots() {
             at(IntoSystem::into_system(crate::mcp::drain).system_type()),
             at(IntoSystem::into_system(crate::update::desk::drain).system_type()),
             at(IntoSystem::into_system(crate::install::desk::drain).system_type()),
+            at(IntoSystem::into_system(crate::reactor::tray_script::drain).system_type()),
         ];
         assert_eq!(
             in_set(InputSlot::BeforeChoiceDrain.intern()),

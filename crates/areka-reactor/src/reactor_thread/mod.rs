@@ -38,6 +38,7 @@ use menu_picture::MenuPictures;
 use tooltip::TooltipPart;
 pub use tooltip::tooltip_window;
 use tray::{OsShell, TrayIcons, TrayInput};
+pub use tray_picture::probe_icon;
 
 /// 主スレッドから reactor のスレッドを起こす口（どのスレッドから呼んでもよい）。
 pub(crate) type Waker = Box<dyn Fn() + Send + Sync>;

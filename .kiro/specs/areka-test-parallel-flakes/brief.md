@@ -15,6 +15,7 @@
   - 同じテストを `cargo test -p areka --bin areka readonly_sites_tests` で単独で回すと緑だった（4.7 秒）。
   - 読み返しが空＝鍵が無い形。「置き場の並び」の判定は 2 か所あり（起動中の投函と、降ろした後の直の書き込み `crate::roots::add_root`）、どちらで外れたかは赤の文から分からない。
   - 期待の値は `areka_session::roots::encode_memory` に `user_root::exe_dir()` を渡して作る。並べて回したときに変わりうるもの（同じ置き場を読み書きするほかのテスト・書き込みの投函の済みの待ち `publisher.barrier()` の後に来る書き込み・exe の置き場の値）が候補。原因は調べていない。
+  - （申し送り・tasktray-ghost-icon より）同じテストが `cargo test -p areka` の並列の走りで 1 回赤になった。外れたのは「最後に使ったゴースト」ではなく塗りの確かめ（`paint`・`crates/areka/src/body_rule_tests/readonly_sites_tests.rs` の 152 行）で、期待 `painted`・実際 `emo2-kakukaku`。塗りの書き込みの後に、別の値が書かれたか、塗りが届かなかった。単独の走り 10 回と、後の `cargo test -p areka` は緑。ファイルは `session_tests/` から `body_rule_tests/` へ移っている。
 - **件 2**: `crates/areka/tests/startup_install_real_run.rs` の 2 本（`install_option_installs_calls_ghost_and_deletes_source`・`install_option_into_empty_root_boots_the_only_ghost`）は、どちらも同じ書庫 `konnoyayame.nar` を入れて本物の areka を起動する。cargo は同じ実行ファイルの中のテストを並べて回すので、紺野ややめが 2 人同時に起き、同じ起動の台詞が 2 組のバルーン（emo2 の根の既定のバルーンと、空の根に置いた `areka-balloon`）に同時に出る。
   - どちらのテストも緑。`call_until("get_active_ghost_list", …)` のつなぎ先は走りごとに中継の `scan` で名乗りを確かめた `Link`（`crates/real-run-kit/src/mcp.rs`）なので、相手の areka の答えで通ることは無い。
   - ほかの実機のテストの実行ファイル（`smoke_boot_loop_exit` の 5 本など）も中のテストを並べて回している。並べること自体が誤りかどうかは決まっていない。

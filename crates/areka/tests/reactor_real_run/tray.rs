@@ -797,6 +797,9 @@ mod actions;
 #[path = "tray_restart.rs"]
 mod restart;
 
+#[path = "tray_script_run.rs"]
+mod script;
+
 #[cfg(test)]
 #[path = "tray_tests.rs"]
 mod tests;

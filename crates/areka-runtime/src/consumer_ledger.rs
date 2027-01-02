@@ -197,6 +197,11 @@ pub enum CommandConsumer {
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bnotifyother_2c_30b4_30fc_30b9_30c8_540d_2c_30a4_30d9_30f3_30c8_540d_2cr0_2cr1_2cr2..._5d:1
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2cotherghosttalk_2ctrue_7cfalse_7cbefore_7cafter_5d:1
     OtherGhostSink,
+    /// 通知領域のアイコンを差し替えるタグの担当消費者（本体の `reactor::tray_icon_sink::TrayIconCueSink`）。
+    /// 第 1 引数が `tasktrayicon` の `set` の出現だけを担当する。
+    ///
+    /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2ctasktrayicon_2c_30d5_30a1_30a4_30eb_540d.ico_2c_30c6_30ad_30b9_30c8_28_2c--duration_3d_5f85_6a5f_6642_959:1
+    TrayIconSink,
 }
 
 /// 選別子を記録本文へ書くときの見え方（「無い」側も読める形にする——片側だけの本文では
@@ -434,6 +439,8 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         ("moveasync", None, MoveSink),
         ("set", Some("scaling"), MoveSink),
         ("set", Some("alpha"), MoveSink),
+        // 通知領域のアイコンの差し替え。
+        ("set", Some("tasktrayicon"), TrayIconSink),
     ]
 };
 
