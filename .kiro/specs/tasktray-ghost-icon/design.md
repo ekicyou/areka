@@ -694,3 +694,10 @@ W1 の 2 つの上限は、測る前に置いた目安で、根拠になる計�
 7. **パラレルの流れの中のタグ**: 効かないままにし、互換の記録に書く。効かせるには、流れ専用の受け口の列も直すことになる。
 
 ほかの危険: `consumer_ledger.rs`・`seat_cues.rs` とその数のテストは、受け口を足すほかの spec（`tasktray-balloon`・`tasktray-minimize` など）と重なる。後に着地する側が数を直す。
+
+`keyframe-script-control` の機能は使わないので、互いに待たない。重なるのは次の所で、後から着地する側が `main` を取り込んで合わせる。同じ関数の中身を両方が書き換える所は無い。
+
+- `crates/areka-runtime/src/consumer_ledger.rs`・`consumer_ledger_test_support.rs`: 互いに別の担当・行・見本を足す。
+- 担当の種類を全部並べる分岐（`crates/areka-runtime/src/script_restriction_tests.rs`・`crates/areka/src/body_register_consumer_ledger_tests.rs`）: 互いに 1 行ずつ足す。後者は受け口の数も合わせる。
+- `crates/areka-runtime/src/lib.rs`: この spec は `pub mod` の 1 行だけを足す。
+- `doc/compat-architecture.md` の 8 章: この spec は通知領域の行、相手は「キーフレームの動き」の節を直す。
