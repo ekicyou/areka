@@ -151,7 +151,7 @@ crates/areka/src/
 ├── install/startup_handover_tests.rs / ticket_tests.rs
 └── body_rule_tests/boot_guard_body_tests.rs   # main.rs の並びと、告知の前に放す所の固定
 crates/areka/tests/boot_handoff_real_run.rs    # 本物の areka を 2 つ起こす 1 本
-.kiro/specs/double-boot-guard/verification/{measure.md,real-machine.md}
+.kiro/specs/completed/double-boot-guard/verification/{measure.md,real-machine.md}
 ```
 
 ### 変えるファイル
