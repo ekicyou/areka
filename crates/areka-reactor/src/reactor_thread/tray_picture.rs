@@ -227,6 +227,16 @@ pub(crate) fn load_file(
     }
 }
 
+/// 通知領域へ当てるときと同じ読み方で、絵のファイルが読めるかを答える。
+///
+/// どのスレッドからでも呼べる。呼ぶスレッドの COM は、`decode` が要る形で初期化しておく。
+pub fn probe_icon(
+    file: &Path,
+    decode: fn(&Path) -> Result<IconPixels, String>,
+) -> Result<(), String> {
+    load_file(file, decode, tray_icon_side()).map(drop)
+}
+
 /// ファイルをアイコンとして読み、断られたら `decode` の絵を一辺 `size` に収める。
 pub(crate) fn read_file(
     path: &Path,

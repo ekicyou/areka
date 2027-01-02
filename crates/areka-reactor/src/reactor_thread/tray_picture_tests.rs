@@ -325,3 +325,27 @@ fn icon_side_follows_the_dpi_and_falls_back_to_the_default() {
     assert_eq!(icon_side_at(0), default);
     assert!(tray_icon_side() > 0);
 }
+
+#[test]
+fn probe_accepts_icon_animated_cursor_and_png_files() {
+    let dir = TempPath::under_target("tray-picture-probe-ok");
+    let ico = write(&dir, "ghost.ico", &ico_file(&[(32, RED)]));
+    let ani = write(&dir, "ghost.ani", &ani_file(&[&ico_file(&[(32, RED)])]));
+    let png = write(&dir, "ghost.png", b"\x89PNG\r\n\x1a\n");
+    decoded();
+
+    assert_eq!(probe_icon(&ico, decode_refuses), Ok(()));
+    assert_eq!(probe_icon(&ani, decode_refuses), Ok(()));
+    assert_eq!(probe_icon(&png, decode_blue), Ok(()));
+    assert_eq!(decoded(), vec![png]);
+}
+
+#[test]
+fn probe_returns_a_reason_for_a_file_unreadable_by_both() {
+    let dir = TempPath::under_target("tray-picture-probe-broken");
+    let path = write(&dir, "ghost.ico", b"not a picture");
+
+    let err = probe_icon(&path, decode_refuses).unwrap_err();
+
+    assert!(err.contains("reader refused"), "{err}");
+}
