@@ -101,3 +101,8 @@
 - `choice-marker-styling` が `actor*.rs`・`state.rs`・`viewbox_draw_pose.rs`・`lib.rs` を変えるので、行の番号と `resolve_with_background` の呼び方を引き直す。純粋層の数の期待は 135 のまま。
 - 順: `element-keyframe-motion` とは dola の `timeline_manager/keyframe.rs`・`facade_keyframe.rs` と `keyframe/{mod,stack}.rs` が重なる。先に着地した側の `stack` を、後の側が使う。
 - 規模: 31 タスク。
+
+## 申し送り（`element-keyframe-motion` より・2027-01-02）
+
+- 値を重ねる関数は `areka-emo-compose/src/keyframe/stack.rs` に在る。横と縦の振り分けは呼び手が行う。当て具合 1 の `replace` も `under + (value - under)` で求めるので、2 進で割り切れない値のテストは許容差で比べる。
+- dola の `timeline_manager/keyframe.rs` に、値が変わらない区間の終わりを答える `holds_until` が増え、`next_change` は、その間「次の時刻」を返す。`KeyframeTrack` はまだ無いので、2 つの口の答えを比べるテストは、この spec で足す。

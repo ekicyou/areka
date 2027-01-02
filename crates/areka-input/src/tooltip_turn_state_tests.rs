@@ -39,6 +39,8 @@ struct Fake {
     reports: mpsc::Sender<TooltipReport>,
     shows: Vec<TooltipRequest>,
     hides: Vec<TooltipId>,
+    /// 出した（真）と消した（偽）の番号を、届いた順に並べた物。
+    sequence: Vec<(bool, u64)>,
     declined: usize,
 }
 
@@ -54,10 +56,14 @@ fn fake<R>(f: impl FnOnce(&mut Fake) -> R) -> R {
         while let Ok(order) = fake.orders.try_recv() {
             match order {
                 TooltipOrder::Show { id, request } => {
+                    fake.sequence.push((true, id.0));
                     fake.shows.push(request);
                     assert_eq!(id, last_shown(fake), "番号は 1 から、出した順");
                 }
-                TooltipOrder::Hide { id } => fake.hides.push(id),
+                TooltipOrder::Hide { id } => {
+                    fake.sequence.push((false, id.0));
+                    fake.hides.push(id);
+                }
                 TooltipOrder::Declined => fake.declined += 1,
             }
         }
@@ -95,6 +101,7 @@ pub(crate) fn install_fake(world: &mut World) {
         reports: world.resource::<TooltipLines>().reports.clone(),
         shows: Vec::new(),
         hides: Vec::new(),
+        sequence: Vec::new(),
         declined: 0,
     };
     FAKE.with(|p| *p.borrow_mut() = Some(fake));
@@ -137,6 +144,7 @@ fn rig() -> Rig {
             transparent: false,
             wheel: 0,
             pressed: false,
+            on_link: false,
         },
         gate: None,
     };
@@ -204,23 +212,7 @@ impl Rig {
     }
 
     fn start_ghost_switch(&mut self) {
-        self.world.put_first_seat_map(SwitchInFlight {
-            target: SwitchTarget {
-                dir: PathBuf::from("ghost/B"),
-                folder: "B".into(),
-                name: "B".into(),
-                sakura_name: None,
-            },
-            prev: PrevGhost {
-                dir: PathBuf::from("ghost/A"),
-                name: None,
-                sakura_name: None,
-                shell_folder: String::new(),
-            },
-            stage: SwitchStage::SendOff,
-            boot_event: None,
-            copy: SwitchCopy::None,
-        });
+        self.world.put_first_seat_map(ghost_switch_in_flight());
     }
 
     fn start_skin_switch(&mut self, kind: SkinKind) {
@@ -243,6 +235,27 @@ impl Rig {
     }
 }
 
+/// 始まったばかりのゴーストの切り替え。
+pub(crate) fn ghost_switch_in_flight() -> SwitchInFlight {
+    SwitchInFlight {
+        target: SwitchTarget {
+            dir: PathBuf::from("ghost/B"),
+            folder: "B".into(),
+            name: "B".into(),
+            sakura_name: None,
+        },
+        prev: PrevGhost {
+            dir: PathBuf::from("ghost/A"),
+            name: None,
+            sakura_name: None,
+            shell_folder: String::new(),
+        },
+        stage: SwitchStage::SendOff,
+        boot_event: None,
+        copy: SwitchCopy::None,
+    }
+}
+
 /// 最後に出した番号の進み具合を報告する。
 pub(crate) fn set_progress(progress: TooltipProgress) {
     fake(|f| report(f, last_shown(f), progress));
@@ -258,6 +271,10 @@ pub(crate) fn shows() -> Vec<TooltipRequest> {
 
 pub(crate) fn hides() -> Vec<TooltipId> {
     fake(|f| f.hides.clone())
+}
+
+pub(crate) fn sequence() -> Vec<(bool, u64)> {
+    fake(|f| f.sequence.clone())
 }
 
 fn value(text: &str) -> Option<ResourceOutcome> {

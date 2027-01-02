@@ -57,6 +57,22 @@ impl CssEasing {
             CssShape::LinearPoints(stops) => linear_points(stops, p),
         }
     }
+
+    /// `progress`（0 以上 1 未満）の答えが変わらずに続く終わり。変わり続ける形なら `None`。
+    pub(crate) fn holds_until(&self, progress: f64) -> Option<f64> {
+        if !(0.0..1.0).contains(&progress) {
+            return None;
+        }
+        match &self.shape {
+            &CssShape::Steps { count, .. } => {
+                let count = f64::from(count);
+                let next = (progress * count).floor() + 1.0;
+                Some(first_reaching(next / count, |p| p * count >= next))
+            }
+            CssShape::LinearPoints(stops) => flat_end(stops, progress),
+            _ => None,
+        }
+    }
 }
 
 impl std::str::FromStr for CssEasing {
@@ -141,14 +157,45 @@ fn steps(count: u32, position: StepPosition, p: f64) -> f64 {
     step.min(jumps) / jumps
 }
 
-fn linear_points(stops: &[LinearStop], p: f64) -> f64 {
-    let percent = p * 100.0;
-    let last = stops.len() - 1;
-    let a = stops
+/// 進むと一度だけ成り立つ条件 `reached` が最初に成り立つ値（`guess` は丸めの誤差の内の見当）。
+// The callers' formulas round, so k / n itself can fall one step before or after the jump.
+pub(crate) fn first_reaching(guess: f64, reached: impl Fn(f64) -> bool) -> f64 {
+    let mut p = guess;
+    while !reached(p) {
+        p = p.next_up();
+    }
+    while reached(p.next_down()) {
+        p = p.next_down();
+    }
+    p
+}
+
+fn linear_segment(stops: &[LinearStop], percent: f64) -> usize {
+    stops
         .iter()
         .rposition(|stop| stop.input_percent <= percent)
         .unwrap_or(0)
-        .min(last - 1);
+        .min(stops.len() - 2)
+}
+
+fn flat_end(stops: &[LinearStop], p: f64) -> Option<f64> {
+    let a = linear_segment(stops, p * 100.0);
+    let (start, rest) = (stops[a], &stops[a + 1..]);
+    if start.output != rest[0].output && start.input_percent != rest[0].input_percent {
+        return None;
+    }
+    let same = rest.iter().take_while(|stop| stop.output == rest[0].output);
+    let flat = same.count();
+    let end = rest[flat - 1].input_percent;
+    if flat == rest.len() || end >= 100.0 {
+        return Some(1.0);
+    }
+    Some(first_reaching(end / 100.0, |p| p * 100.0 >= end))
+}
+
+fn linear_points(stops: &[LinearStop], p: f64) -> f64 {
+    let percent = p * 100.0;
+    let a = linear_segment(stops, percent);
     let (a, b) = (stops[a], stops[a + 1]);
     if a.input_percent == b.input_percent {
         return b.output;

@@ -74,7 +74,7 @@ pub(super) fn pattern(index: u32, fields: &[String], reading: &mut Reading) -> P
     }
 }
 
-/// 1 回の読み込みの間の、最初に読めた旧書式・新しい書式の行と `version` の宣言（後の行が勝つ）。
+/// 1 つの文面の、最初に読めた旧書式・新しい書式の行と `version` の宣言（後の行が勝つ）。
 #[derive(Default)]
 pub(super) struct FormatSeen {
     legacy: Option<SourceLine>,

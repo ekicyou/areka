@@ -79,3 +79,14 @@
 - 触るファイル: `motion/` の `issue.rs`・`place.rs`・`margin.rs`・`ledger.rs`、`areka-runtime` の `consumer_ledger.rs`・`frame.rs`・`frame/keyframe_motion.rs` と新しい受け手、`areka-sakura` の `timed.rs`・`compile.rs`・`drive.rs`、受け手の表のテスト（今は本体の `runtime_tests/`。`crate-tangle-tests-home` で動く）。`element-keyframe-image` とは `motion/` と相が重なるので、実装は順に行う。
 - 規模: 23〜29 タスク。タスクの数を理由に `--wait` を切り出さない。優先度の区分: A。要件定義のモデル: Opus。
 - 古くなった記述: Current State の「`--wait` の前例が無い」「待ちの区切りは 2 種類」「`conclude_tagged` は areka の使い手が 0」、Approach の「新しい区切りとして作る」、行の番号。
+
+## 申し送り（`element-keyframe-motion` より・2027-01-02）
+
+実装の前に、設計の「名前か形が変わったら直す所」と突き合わせる。変わったのは次の点である。
+
+- `motion/` に `sight.rs`（描くほど見た目が変わったかの見積もり）が増えた。見た目が変わらない時刻は描かず、その先を見るために、シェルの動きごとに下見用の再生をもう 1 つ持つ。台本の動きにも、飛ばす決まりと次に起きる時刻を当てるかを決める。
+- `ShellMotions::advance` は、使えない動きの記録を `&mut Vec<MotionIssue>` で返す。`MotionInput` には、表示中の番号 `surface` が在る。計画の無いフレームでも、番号は在る。
+- `applied_at` は、`--name` か `--transform-origin` だけを書いた相手に「無し」を返す。台本から固有名で当てるには、別の引き方が要る。
+- 相は、席の窓の一覧に在るスコープを回し、スコープごとに起床を頼む（まとめない）。
+- バルーンの DPI は `RuntimeWiring::balloon_author_dpi` に在り、`balloon_definitions` と一緒に書く。
+- 畳みは `frame/drain_fold.rs` に移った。`drain_resnap.rs` と `switch.rs`（1,000 行に近い）の行数は測り直す。

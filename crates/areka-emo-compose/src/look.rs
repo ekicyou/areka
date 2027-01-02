@@ -149,7 +149,7 @@ pub(crate) enum NoPicture {
 }
 
 /// これより薄い絵は、覆いの割合を 8 ビットの α に直すと 0 になる（ピクセル）。
-const MIN_THICKNESS: f64 = 1.0 / 512.0;
+pub(crate) const MIN_THICKNESS: f64 = 1.0 / 512.0;
 
 impl Default for Look {
     fn default() -> Self {

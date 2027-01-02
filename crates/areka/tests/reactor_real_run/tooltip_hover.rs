@@ -29,7 +29,7 @@ use super::{
 };
 use crate::bindings::{
     HWND, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
-    VK_ESCAPE,
+    SetForegroundWindow, VK_ESCAPE,
 };
 use crate::common::{json, lines_with, mouse, wait_new};
 use crate::desktop::{
@@ -54,15 +54,15 @@ const OPPORTUNITY: &str = "event=\"shell_tooltip_opportunity\"";
 const HIDDEN: &str = "event=\"shell_tooltip_hidden\"";
 const UNAVAILABLE: &str = "event=\"tooltip_unavailable\"";
 const RAISED_FOR_TALK: &str = "event=\"raise_on_talk\"";
-const RAISED_BY_SCRIPT: &str = "ゴーストの窓を今いる帯の最上へ出す";
+pub(super) const RAISED_BY_SCRIPT: &str = "ゴーストの窓を今いる帯の最上へ出す";
 const STAY_CHANGED: &str = "常に手前の状態が変わった";
 const MENU_OPENED: &str = "[menu::on_opened] menu opened";
 const MENU_SHOWN: &str = "event=\"menu_shown\"";
 const CURSOR_CHOSEN: &str = "キャラクターの窓のカーソルの形を選び直した";
 /// 検体のむらさきの絵の大きさ。
-const BODY: (i32, i32) = (382, 547);
+pub(super) const BODY: (i32, i32) = (382, 547);
 const MENU_ROUNDS: usize = 20;
-const OPEN_SECS: u64 = 5;
+pub(super) const OPEN_SECS: u64 = 5;
 
 /// 体の帯 1 つの当たり判定。`text` が無ければ文字をゴーストに問い合わせる。
 struct Region {
@@ -170,22 +170,45 @@ fn banded(surfaces: &str) -> String {
     format!("{body}\nsakura.tooltips\n{{\n{texts}}}\nsakura.cursor\n{{\n{cursors}}}\n")
 }
 
-/// 短いあいさつ・`TipTalk` で止まると話す・`TipAsk` の文字を答える、の 3 つを足したスクリプト。
+/// `TipTalk` で止まると話す・`TipAsk` の文字を答える、の 2 つを足したスクリプト。
 fn with_answers(boot_lua: &str) -> String {
     let answers = r#"
-REG.OnFirstBoot = function() return "\\0\\s[1000]はじめます。\\1\\s[10]\\e" end
-REG.OnBoot = REG.OnFirstBoot
 REG.OnMouseHover = function(act)
     if act.req.reference[4] == "TipTalk" then return "\\0止まったときの台詞です。\\e" end
 end
 REG.tooltip = function(act)
     if act.req.reference[4] == "TipAsk" then return "ゴーストの答え\\n2 行目" end
 end
-
-return REG
 "#;
+    with_handlers(boot_lua, answers)
+}
+
+/// 短いあいさつと `handlers` を足したスクリプト。
+pub(super) fn with_handlers(boot_lua: &str, handlers: &str) -> String {
+    let greeting = r#"
+REG.OnFirstBoot = function() return "\\0\\s[1000]はじめます。\\1\\s[10]\\e" end
+REG.OnBoot = REG.OnFirstBoot"#;
     let body = boot_lua.trim_end().strip_suffix("return REG");
-    body.expect("検体の boot.lua の終わりが変わった").to_owned() + answers
+    let body = body.expect("検体の boot.lua の終わりが変わった");
+    format!("{body}{greeting}{handlers}\nreturn REG\n")
+}
+
+/// 写しのシェルとスクリプトを直す（`surfaces` と `boot_lua` は元の文から直した文を作る）。
+pub(super) fn rewrite_ghost(
+    ghost: &Path,
+    surfaces: fn(&str) -> String,
+    boot_lua: fn(&str) -> String,
+) {
+    rewrite(&ghost.join(r"shell\master\surfaces.txt"), surfaces);
+    let boot = ghost.join(r"ghost\master\scripts\pasta\shiori\event\boot.lua");
+    rewrite(&boot, boot_lua);
+}
+
+fn prepare_bands(ghost: &Path) {
+    rewrite_ghost(ghost, banded, with_answers);
+    let cur = Path::new(env!("CARGO_MANIFEST_DIR")).join(r"..\areka-input\cursor\hand.cur");
+    std::fs::copy(&cur, ghost.join(r"shell\master").join(CUR_FILE))
+        .unwrap_or_else(|e| panic!("{} を写せない: {e}", cur.display()));
 }
 
 fn rewrite(path: &Path, change: impl FnOnce(&str) -> String) {
@@ -196,8 +219,8 @@ fn rewrite(path: &Path, change: impl FnOnce(&str) -> String) {
     std::fs::write(path, changed).unwrap_or_else(|e| panic!("{} を書けない: {e}", path.display()));
 }
 
-/// 直した検体を起こす。`planted` は `Spot` の同じ名の欄。
-fn spawn(planted: Option<(i32, i32)>, real_runtime: bool) -> Run {
+/// `prepare` で直した検体を起こす。`planted` は `Spot` の同じ名の欄。
+fn spawn(planted: Option<(i32, i32)>, real_runtime: bool, prepare: fn(&Path)) -> Run {
     let spec = RealRun::new(env!("CARGO_BIN_EXE_areka"))
         .launch(Launch::Sample {
             name: "emo2".into(),
@@ -210,18 +233,9 @@ fn spawn(planted: Option<(i32, i32)>, real_runtime: bool) -> Run {
             if let Some(place) = planted {
                 plant_memory(ghost, place);
             }
-            let shell = ghost.join(r"shell\master");
-            rewrite(&shell.join("surfaces.txt"), banded);
-            let cur = Path::new(env!("CARGO_MANIFEST_DIR")).join(r"..\areka-input\cursor\hand.cur");
-            std::fs::copy(&cur, shell.join(CUR_FILE))
-                .unwrap_or_else(|e| panic!("{} を写せない: {e}", cur.display()));
-            let master = ghost.join(r"ghost\master");
-            rewrite(
-                &master.join(r"scripts\pasta\shiori\event\boot.lua"),
-                with_answers,
-            );
+            prepare(ghost);
             // A talk of its own would raise the character in the middle of a reading.
-            rewrite(&master.join("pasta.toml"), |t| {
+            rewrite(&ghost.join(r"ghost\master\pasta.toml"), |t| {
                 t.replace("talk_interval_min = 60", "talk_interval_min = 3600")
                     .replace("talk_interval_max = 90", "talk_interval_max = 3600")
             });
@@ -237,22 +251,28 @@ fn spawn(planted: Option<(i32, i32)>, real_runtime: bool) -> Run {
     .spawn()
 }
 
-/// 別のアプリの窓。前面を持ち、落とすと閉じる。
-struct OtherApp(isize);
+/// 別のアプリの窓。前面を持ち、落とすと、前面を元の窓へ返して閉じる。
+pub(super) struct OtherApp {
+    h: isize,
+    /// 出す前の前面の窓。
+    before: isize,
+}
 
 impl OtherApp {
-    fn in_front() -> Self {
+    pub(super) fn in_front() -> Self {
         let rect = other_rect(trial_point().1);
-        let other = OtherApp(spawn_other_window(rect));
+        let before = foreground();
+        let h = spawn_other_window(rect);
+        let other = OtherApp { h, before };
         let (x, y) = super::center(rect);
         click(x, y);
         let until = Instant::now() + Duration::from_secs(5);
-        while foreground() != other.0 {
+        while foreground() != other.h {
             assert!(
                 Instant::now() < until,
                 "別のアプリの窓が前面を取れない: {:#x} / {:#x}",
                 foreground(),
-                other.0
+                other.h
             );
             sleep(Duration::from_millis(20));
         }
@@ -262,22 +282,36 @@ impl OtherApp {
 
 impl Drop for OtherApp {
     fn drop(&mut self) {
-        close_window(self.0);
+        // The process ends right after the close, and Windows may then leave no window in front for the next run.
+        if foreground() == self.h {
+            // SAFETY: ハンドルは値で渡すだけで、窓がもう無ければ失敗が返る。
+            let _ = unsafe { SetForegroundWindow(self.before as HWND) };
+            let until = Instant::now() + Duration::from_secs(1);
+            while foreground() != self.before && Instant::now() < until {
+                sleep(Duration::from_millis(20));
+            }
+        }
+        close_window(self.h);
     }
 }
 
 /// 起こした子と、立っているキャラクター。
-struct Stage {
-    child: Child,
+pub(super) struct Stage {
+    pub(super) child: Child,
     h: HWND,
     rect: [i32; 4],
-    screen: Screen,
+    pub(super) screen: Screen,
 }
 
 impl Stage {
-    fn raise(rec: &mut Records, screen: Screen, real_runtime: bool) -> Stage {
+    pub(super) fn raise(
+        rec: &mut Records,
+        screen: Screen,
+        real_runtime: bool,
+        prepare: fn(&Path),
+    ) -> Stage {
         let planted = (!screen.primary).then(|| planted_place(screen.work));
-        let run = spawn(planted, real_runtime);
+        let run = spawn(planted, real_runtime, prepare);
         let greeted = wait_line(&run, GREETED, 0);
         rec.add(format!("# {}", greeted.trim()));
         let child = if real_runtime {
@@ -302,7 +336,7 @@ impl Stage {
         self.child.run.output()
     }
 
-    fn count(&self, needle: &str) -> usize {
+    pub(super) fn count(&self, needle: &str) -> usize {
         lines_with(&self.child.run, needle).len()
     }
 
@@ -329,7 +363,7 @@ impl Stage {
     }
 
     /// カーソルをキャラクターの外へ出す。
-    fn leave(&self) {
+    pub(super) fn leave(&self) {
         let [l, t, ..] = self.screen.work;
         mouse(0, l + 8, t + 8);
         sleep(Duration::from_millis(300));
@@ -342,15 +376,15 @@ impl Stage {
         wait_new(&self.child.run, TIP_OPENED, before, OPEN_SECS)
     }
 
-    /// 出たツールチップを消した理由の、いちばん新しい語。
-    fn last_cause(&self) -> String {
-        let hidden = lines_with(&self.child.run, HIDDEN);
+    /// 出たツールチップを消した理由の、いちばん新しい語。`hidden` は消した記録の名。
+    pub(super) fn last_cause(&self, hidden: &str) -> String {
+        let hidden = lines_with(&self.child.run, hidden);
         let cause = hidden.last().and_then(|l| field_text(l, "cause"));
         cause.unwrap_or("none").to_owned()
     }
 
     /// 台本を送る。話の途中で断られたら 1 秒おきに送り直す。
-    fn send(&mut self, script: &str) {
+    pub(super) fn send(&mut self, script: &str) {
         let args = format!("{{\"script\":{}}}", json(script));
         for _ in 0..15 {
             let reply = self.child.run.call("sakurascript", &args);
@@ -365,13 +399,13 @@ impl Stage {
         panic!("台本 {script} が受け付けられない");
     }
 
-    fn end(self, rec: &mut Records) {
+    pub(super) fn end(self, rec: &mut Records) {
         super::end(self.child, rec);
     }
 }
 
 /// 記録の行の時刻（その日の始まりからのミリ秒・UTC）。
-fn stamp_ms(line: &str) -> Option<u64> {
+pub(super) fn stamp_ms(line: &str) -> Option<u64> {
     let time = line.split_once('T')?.1.split_once('Z')?.0;
     let mut parts = time.split(':');
     let (h, m): (u64, u64) = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
@@ -391,7 +425,7 @@ fn asked_point(line: &str) -> Option<(i32, i32)> {
     Some((read("x")?, read("y")?))
 }
 
-/// 帯 1 つの、出た見た目とカーソルの絵を 1 行にする。枠の高さを返す。
+/// 帯で止めて出し、見た目を残す。枠の高さを返す。
 fn record_region(
     rec: &mut Records,
     stage: &Stage,
@@ -410,27 +444,68 @@ fn record_region(
         ));
         return None;
     };
-    let (Some(at), Some(measured)) = (asked_point(&line), measured_of(&line)) else {
+    let chosen = lines_with(&stage.child.run, CURSOR_CHOSEN);
+    let shape = chosen.last().and_then(|l| l.split_once(" shape="));
+    record_shown(
+        rec,
+        stage,
+        Shown {
+            label: &format!("{name}-{}", region.name),
+            name: region.name,
+            line: &line,
+            front,
+            cur_file: region.cursor == Some(CUR_FILE),
+            shape: shape.map_or("none", |(_, rest)| rest.trim()),
+            taller_than,
+        },
+    )
+}
+
+/// 出たツールチップ 1 つの、見た目を読む前に分かっていること。
+pub(super) struct Shown<'a> {
+    /// 写しの名。
+    pub(super) label: &'a str,
+    /// 記録の行に書く名。
+    pub(super) name: &'a str,
+    /// 開いた記録の行。
+    pub(super) line: &'a str,
+    /// 出る前の前面の窓。
+    pub(super) front: isize,
+    /// カーソルの形が検体の `.cur` か。
+    pub(super) cur_file: bool,
+    pub(super) shape: &'a str,
+    pub(super) taller_than: i32,
+}
+
+/// 出た見た目とカーソルの絵を 1 行ずつにする。枠の高さを返す。
+pub(super) fn record_shown(rec: &mut Records, stage: &Stage, shown: Shown) -> Option<i32> {
+    let Shown {
+        label,
+        name,
+        line,
+        front,
+        cur_file,
+        shape,
+        taller_than,
+    } = shown;
+    let (Some(at), Some(measured)) = (asked_point(line), measured_of(line)) else {
         panic!("開いた記録に点か大きさが無い: {line}");
     };
     let Some((window, dpi)) = settled_tip(&stage.child) else {
         rec.add(format!(
-            "look region={} answer=unmeasured(the_window_did_not_settle)",
-            region.name
+            "look region={name} answer=unmeasured(the_window_did_not_settle)"
         ));
         return None;
     };
     let standard = cursor_extent(stage.screen.dpi);
     let extent = match cursor_setting() {
-        Some(base @ 33..) if region.cursor != Some(CUR_FILE) => {
-            standard.max((base * stage.screen.dpi / 96) as i32)
-        }
+        Some(base @ 33..) if !cur_file => standard.max((base * stage.screen.dpi / 96) as i32),
         _ => standard,
     };
     let (frame, judged) = judged_look(
         rec,
         &stage.child,
-        &format!("{name}-{}", region.name),
+        label,
         Asked {
             window,
             measured,
@@ -441,16 +516,12 @@ fn record_region(
         },
     );
     rec.add(format!(
-        "look region={} at={at:?} dpi={dpi} side={} topmost={} same_foreground={} open_ms={:?} window={window:?} measured={measured:?} {judged}",
-        region.name,
+        "look region={name} at={at:?} dpi={dpi} side={} topmost={} same_foreground={} open_ms={:?} window={window:?} measured={measured:?} {judged}",
         if frame[1] >= at.1 { "below" } else { "above" },
-        field_text(&line, "topmost").unwrap_or("none"),
+        field_text(line, "topmost").unwrap_or("none"),
         front == foreground(),
-        field_u64(&line, "open_ms"),
+        field_u64(line, "open_ms"),
     ));
-    let chosen = lines_with(&stage.child.run, CURSOR_CHOSEN);
-    let shape = chosen.last().and_then(|l| l.split_once(" shape="));
-    let shape = shape.map_or("none", |(_, rest)| rest.trim());
     let read = cursor_picture(at).and_then(|p| {
         p.on_screen(at)
             .map(|r| (p, r))
@@ -458,8 +529,7 @@ fn record_region(
     });
     rec.add(match read {
         Ok((picture, seen)) => format!(
-            "cursor region={} setting={:?} avoided={extent} picture={:?} hot={:?} seen={seen:?} reach={} shape={shape} answer={}",
-            region.name,
+            "cursor region={name} setting={:?} avoided={extent} picture={:?} hot={:?} seen={seen:?} reach={} shape={shape} answer={}",
             cursor_setting(),
             picture.size,
             picture.hot,
@@ -470,8 +540,7 @@ fn record_region(
             verdict(!overlaps(seen, frame))
         ),
         Err(e) => format!(
-            "cursor region={} shape={shape} answer=unmeasured({e})",
-            region.name
+            "cursor region={name} shape={shape} answer=unmeasured({e})"
         ),
     });
     Some(frame[3] - frame[1])
@@ -509,7 +578,7 @@ fn record_pass(rec: &mut Records, stage: &Stage, region: &Region) {
 }
 
 fn measure_screen(rec: &mut Records, name: &str, screen: Screen) {
-    let stage = Stage::raise(rec, screen, true);
+    let stage = Stage::raise(rec, screen, true, prepare_bands);
     assert!(
         inside(stage.rect, screen.work),
         "キャラクターが目当ての画面に入らない: {:?} {screen:?}",
@@ -551,7 +620,7 @@ fn measure_screen(rec: &mut Records, name: &str, screen: Screen) {
 }
 
 /// 点ごとに、今の画面とカーソルの設定で測れるか。
-fn coverage(screens: &[Screen], cursor: Option<u32>) -> Vec<String> {
+pub(super) fn coverage(screens: &[Screen], cursor: Option<u32>) -> Vec<String> {
     let is = |found: bool, missing: &str| {
         if found {
             "yes".to_owned()
@@ -726,7 +795,7 @@ fn record_first_press(rec: &mut Records, stage: &Stage) {
     // Long enough for a second opportunity of the same stay, which must not come.
     sleep(Duration::from_millis(1_500));
     let again = stage.count(TIP_OPENED) - opened;
-    let cause = stage.last_cause();
+    let cause = stage.last_cause(HIDDEN);
     let gone = stage.child.menus().is_empty();
     rec.add(format!(
         "press shown={shown} arrived={arrived} gone={gone} cause={cause} again_in_the_same_stay={again} answer={}",
@@ -763,7 +832,7 @@ fn gui_tooltip_hover_with_windows_and_menus() {
     let mut rec = Records::new(OUT_DIR, "windows");
     let _other = OtherApp::in_front();
     let screen = screens()[0];
-    let mut stage = Stage::raise(&mut rec, screen, true);
+    let mut stage = Stage::raise(&mut rec, screen, true, prepare_bands);
     stage.leave();
     record_ghost_answer(&mut rec, &stage);
     record_first_press(&mut rec, &stage);
@@ -832,7 +901,7 @@ fn gui_tooltip_hover_without_the_runtime() {
     let mut rec = Records::new(OUT_DIR, "absent");
     let _other = OtherApp::in_front();
     let screen = screens()[0];
-    let stage = Stage::raise(&mut rec, screen, false);
+    let stage = Stage::raise(&mut rec, screen, false, prepare_bands);
     stage.leave();
     let visible = |stage: &Stage| -> Vec<isize> {
         let mut wins = windows_of(stage.child.run.pid());
@@ -885,7 +954,7 @@ fn gui_tooltip_hover_without_the_runtime() {
 }
 
 #[path = "tooltip_order.rs"]
-mod order;
+pub(super) mod order;
 
 #[cfg(test)]
 #[path = "tooltip_hover_tests.rs"]

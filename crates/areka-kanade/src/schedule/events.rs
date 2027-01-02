@@ -79,6 +79,7 @@
 //! | `OnBalloonTimeout` | GET | Ref0=時間切れで隠れたバルーンに出ていた台本・Ref1=`0` |
 //! | `OnAnchorSelectEx` | GET | Ref0=アンカーの範囲の文字・Ref1=ID・Ref2 以降=引数（記述順・無ければ位置なし） |
 //! | `OnAnchorSelect` | GET | Ref0=ID |
+//! | `OnChoiceHover`・`OnAnchorHover` | GET（汎用の入口） | Ref0=題・範囲の文字・Ref1=ID・Ref2 以降=引数（記述順・無ければ位置なし）（渡された列のまま） |
 //! | `OnFileDrop2` | GET（汎用の入口） | Ref0=パスをバイト値 1 で連ねたもの・Ref1=スコープ・Ref2=同じ並びの MIME（渡された列のまま） |
 //! | `OnDirectoryDrop` | GET（汎用の入口） | Ref0=パス・Ref1=スコープ（渡された列のまま） |
 //! | `OnResetWindowPos` | GET（汎用の入口） | References なし（メニューの「シェル位置初期化」から） |

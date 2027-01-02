@@ -166,6 +166,10 @@ const ALLOWED_DIRECT_CALLS: &[(&str, &str)] = &[
          再現して較正する（areka-actor へ依存すると輪になる）",
     ),
     (
+        "crates/areka-runtime/examples/overflow-probe/allocs.rs",
+        "確保を数える区間を別のスレッドが持つので、UI スレッドへ印を付けるときと、数を元の受け手へ記録するときに差す。記録を捕まえて確かめる窓ではない",
+    ),
+    (
         "crates/areka-runtime/tests/alloc_count.rs",
         "確保を数える窓の受け手を包み、所要の観測の線を消したままにして記録の確保を数に入れない。共有の捕捉の受け手は出来事を溜めて確保するので数える窓の中では使えない",
     ),
@@ -200,7 +204,7 @@ const ALLOWED_DIRECT_CALLS: &[(&str, &str)] = &[
 ];
 
 /// [`ALLOWED_DIRECT_CALLS`] の件数（逐語）。表を増やすときはここも編集する。
-const ALLOWED_DIRECT_CALLS_COUNT: usize = 16;
+const ALLOWED_DIRECT_CALLS_COUNT: usize = 17;
 
 /// ⑵ の別表（相対パス・理由）。
 const ALLOWED_GLOBAL_CAPTURE: &[(&str, &str)] = &[

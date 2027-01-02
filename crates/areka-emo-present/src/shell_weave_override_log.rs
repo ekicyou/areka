@@ -8,15 +8,23 @@ use areka_parsers::shell::{LenderId, PatternWord, pattern_word};
 use super::Traced;
 use super::log::{LenderLoad, TARGET, nest_surface, shape_surface, written};
 use super::overrides::{NoteKind, OverrideNote, cut};
-use crate::shell_target::SURFACES_TXT;
 use crate::shell_target::issue_log::{log_box_issue, log_nest_issue, log_shape_issues};
 
 /// 当てられなかった上書きを記録する。`notes` は合成シェルの書いた分。相手の中の見出しは、相手の作者の問題なので
-/// `debug!` に留める。
-pub(crate) fn log_overrides(notes: &[OverrideNote], traced: &Traced) {
+/// `debug!` に留める。`names` は、合成シェルの読んだファイルの名前（読んだ順）。
+pub(crate) fn log_overrides(notes: &[OverrideNote], names: &[String], traced: &Traced) {
     for note in notes.iter().chain(&traced.lent_notes) {
         let name = note.name.as_ref().map(written).unwrap_or_default();
         let (name, heading) = (name.as_str(), &*note.heading);
+        let names = match note.writer {
+            Some(writer) => &traced.shells[writer].files.names,
+            None => names,
+        };
+        let file = match (note.file, names) {
+            (Some(at), names) => Some(names[at].as_str()),
+            (None, [only]) => Some(only.as_str()),
+            (None, _) => None,
+        };
         if let Some(writer) = note.writer {
             let event = match &*note.kind {
                 NoteKind::Refused { .. } => "shell_lender_line_refused",
@@ -33,6 +41,7 @@ pub(crate) fn log_overrides(notes: &[OverrideNote], traced: &Traced) {
                 event,
                 name,
                 folder = %traced.shells[writer].dir.display(),
+                file,
                 heading,
                 detail = %detail,
                 "shell: 借りる相手の上書きを当てない"
@@ -43,7 +52,7 @@ pub(crate) fn log_overrides(notes: &[OverrideNote], traced: &Traced) {
             NoteKind::Refused { text, reason } => tracing::warn!(
                 target: TARGET,
                 event = "shell_lender_line_refused",
-                file = SURFACES_TXT,
+                file,
                 heading,
                 text = text.as_str(),
                 reason,
@@ -53,7 +62,7 @@ pub(crate) fn log_overrides(notes: &[OverrideNote], traced: &Traced) {
                 target: TARGET,
                 event = "shell_lender_missing",
                 name,
-                file = SURFACES_TXT,
+                file,
                 heading,
                 searched = ?miss.searched,
                 reason = miss.reason,
@@ -63,7 +72,7 @@ pub(crate) fn log_overrides(notes: &[OverrideNote], traced: &Traced) {
                 target: TARGET,
                 event = "shell_lender_surface_missing",
                 name,
-                file = SURFACES_TXT,
+                file,
                 heading,
                 ?surfaces,
                 "shell: 借りる相手に無い番号は上書きしない"
@@ -72,7 +81,7 @@ pub(crate) fn log_overrides(notes: &[OverrideNote], traced: &Traced) {
                 target: TARGET,
                 event = "shell_lender_override_unused",
                 name,
-                file = SURFACES_TXT,
+                file,
                 heading,
                 ?surfaces,
                 "shell: 合成シェルが使っていない相手の番号は上書きしない"
@@ -81,7 +90,7 @@ pub(crate) fn log_overrides(notes: &[OverrideNote], traced: &Traced) {
                 target: TARGET,
                 event = "shell_lender_append_early",
                 name,
-                file = SURFACES_TXT,
+                file,
                 heading,
                 ?surfaces,
                 "shell: surface で置き換える前に書いた surface.append は当てない"
@@ -93,7 +102,7 @@ pub(crate) fn log_overrides(notes: &[OverrideNote], traced: &Traced) {
                 target: TARGET,
                 event = "shell_lender_animation_duplicate",
                 name,
-                file = SURFACES_TXT,
+                file,
                 heading,
                 ?surfaces,
                 ?animations,
@@ -154,7 +163,6 @@ pub(super) fn is_own_shape(load: &LenderLoad<'_>, issue: &ShapeIssue) -> bool {
         | ShapeIssue::UndrawnPattern {
             surface, animation, ..
         } => load.world.lenders().animation_lender(*surface, *animation) == LenderId::default(),
-        ShapeIssue::UnknownAnimationSort { .. } => true,
     }
 }
 
@@ -229,7 +237,7 @@ pub(super) fn log_mistakes(load: &LenderLoad<'_>) {
     let mut seen = HashSet::new();
     let mut by_shell: Vec<(String, Vec<ShapeIssue>)> = Vec::new();
     for issue in load.shapes.iter().filter(|issue| is_own_shape(load, issue)) {
-        let Some((shell, n)) = shape_surface(issue).and_then(written) else {
+        let Some((shell, n)) = written(shape_surface(issue)) else {
             continue;
         };
         let mut issue = issue.clone();
@@ -237,7 +245,6 @@ pub(super) fn log_mistakes(load: &LenderLoad<'_>) {
             ShapeIssue::Cycle { surface, .. } | ShapeIssue::UndrawnPattern { surface, .. } => {
                 *surface = n;
             }
-            ShapeIssue::UnknownAnimationSort { .. } => {}
         }
         if !seen.insert((shell.clone(), issue.clone())) {
             continue;

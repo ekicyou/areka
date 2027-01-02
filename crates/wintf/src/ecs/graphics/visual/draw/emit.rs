@@ -6,9 +6,10 @@ use super::diff::{DamageEntry, PxRect};
 use super::emit_dissolve::{DotUse, DotWork, dot_origin, draw_dissolve};
 use super::emit_read::{draw_blend_atop, draw_layer_on_scratch, reads_destination};
 use crate::bindings::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_BLEND_MODE, D2D1_BLEND_MODE_DISSOLVE,
-    D2D1_COMPOSITE_MODE, D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_OVER,
+    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_ANTIALIAS_MODE_ALIASED,
+    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
+    D2D1_BLEND_MODE, D2D1_BLEND_MODE_DISSOLVE, D2D1_COMPOSITE_MODE,
+    D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_OVER,
     D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE,
     D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND, D2D1_LAYER_OPTIONS1_NONE,
     D2D1_LAYER_PARAMETERS1, D2D1_PIXEL_FORMAT, D2D1_PRIMITIVE_BLEND_COPY,
@@ -84,6 +85,8 @@ pub(crate) struct GroupWork {
     pub(super) dots: DotWork,
     /// 作った絵の数（使い回しの確かめ用）。
     created: u64,
+    /// まとめを描くために積んだ層の数（層を省く道の確かめ用）。
+    layers: u64,
 }
 
 /// 控えの用途。`BlendAtop` で重ねるまとめは同じ節で中身の絵と描き先の写しの両方を持ち、切り抜かれた
@@ -182,6 +185,11 @@ impl GroupWork {
     #[cfg(test)]
     pub(crate) fn created(&self) -> u64 {
         self.created
+    }
+
+    #[cfg(test)]
+    pub(crate) fn layers(&self) -> u64 {
+        self.layers
     }
 
     #[cfg(test)]
@@ -501,12 +509,29 @@ unsafe fn draw_image(
     unsafe { dc.DrawImage(image, None, None, interpolation, composite) };
 }
 
+/// 命令の列 `inner` が `SOURCE_OVER` で重ねるまとめ 1 つだけなら、そのまとめと中身。
+/// ほかの重ね方とブレンドのまとめは、層の透明な画素にではなく下の画素に効いてしまうので数えない。
+fn lone_group(inner: &[DrawCommand]) -> Option<(&GroupLayer, &[DrawCommand])> {
+    let [
+        DrawCommand::PushGroup(group),
+        content @ ..,
+        DrawCommand::PopGroup,
+    ] = inner
+    else {
+        return None;
+    };
+    (group.mix == MixMode::default() && pair_end(inner, 1) == inner.len() - 1)
+        .then_some((group, content))
+}
+
 /// まとめ 1 つを描く。`inner` は中身の命令（対の `PushGroup`・`PopGroup` を含まない）。
 ///
 /// `SOURCE_OVER` で `crop` が無く、節の局所→物理の変換が整数の平行移動なら、透明から始まるまとめの不透明度の層で描く
-/// （局所の画素の格子が的の格子と重なるので、作業用の絵を通す答えと同じ）。ほかは作業用の絵
-/// （[`group_image`]）を節の変換で `sampling`（無ければ `LINEAR`）・`mix` で描く。作業用の絵を作れなければ `error!` を残して
-/// まとめごと描かない。
+/// （局所の画素の格子が的の格子と重なるので、作業用の絵を通す答えと同じ）。不透明度が 1 で、中身が `SOURCE_OVER` の
+/// まとめ 1 つだけ（[`lone_group`]）なら、層を積まず、層の範囲で切ってそのまとめを描く（不透明度 1 の層は範囲で切る
+/// だけなので、`U8` の画素は層を通す絵と同じ。`F16` の画素は、下に画素が在る所で、半精度の丸め 1 つ分まで違う）。
+/// ほかは作業用の絵（[`group_image`]）を節の変換で `sampling`（無ければ `LINEAR`）・`mix` で描く。作業用の絵を
+/// 作れなければ `error!` を残してまとめごと描かない。
 fn draw_group(
     dc: &ID2D1DeviceContext,
     dc6: Option<&ID2D1DeviceContext6>,
@@ -525,8 +550,21 @@ fn draw_group(
         && !reads_destination(inner)
     {
         let identity = Matrix3x2::identity();
+        let bounds = outward_physical(group.world_aabb, root);
+        if group.opacity == 1.0
+            && let Some((lone, content)) = lone_group(inner)
+        {
+            // SAFETY: Windows API 境界。呼び手が `BeginDraw` の中で呼ぶ。切り抜きは内のまとめを描いた後に必ず降ろす。
+            unsafe {
+                dc.SetTransform(&identity);
+                dc.PushAxisAlignedClip(&bounds, D2D1_ANTIALIAS_MODE_ALIASED);
+                draw_group(dc, dc6, root, lone, content, work);
+                dc.PopAxisAlignedClip();
+            }
+            return;
+        }
         let params = D2D1_LAYER_PARAMETERS1 {
-            contentBounds: outward_physical(group.world_aabb, root),
+            contentBounds: bounds,
             geometricMask: ManuallyDrop::new(None),
             maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
             maskTransform: identity,
@@ -534,6 +572,7 @@ fn draw_group(
             opacityBrush: ManuallyDrop::new(None),
             layerOptions: D2D1_LAYER_OPTIONS1_NONE,
         };
+        work.layers += 1;
         // SAFETY: Windows API 境界。呼び手が `BeginDraw` の中で呼ぶ。層は中身を再生した後に必ず降ろす。
         unsafe {
             dc.SetTransform(&identity);

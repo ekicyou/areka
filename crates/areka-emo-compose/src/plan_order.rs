@@ -85,19 +85,9 @@ pub(crate) fn order_bind_layer(s: &mut PlanScratch, level: &Level<'_>) {
     // 段1/段2: animation-sort の2段規則を**変更せず**合流後 id 集合へ適用する（画家のアルゴリズム写像）。Descend（既定）→ id 昇順に描画（大 id が上）。
     //   Ascend → id 降順に描画（小 id が上）。
     match level.sort {
-        SortOrder::Descend => s.merged_ids.sort_unstable(),
         SortOrder::Ascend => s.merged_ids.sort_unstable_by(|a, b| b.cmp(a)),
-        // 知らない値（`Other`・`#[non_exhaustive]` の先）は既定 Descend（id 昇順描画）へ倒す。
-        // 1 シェル 1 度の warn は読み込み側が `shape_issues` で出す。
-        other => {
-            tracing::debug!(
-                target: "areka_emo_compose",
-                surface_id,
-                sort = ?other,
-                "未知の animation-sort: 既定 Descend（id 昇順描画）として扱う"
-            );
-            s.merged_ids.sort_unstable();
-        }
+        // 知らない値も既定の Descend。その警告は読み込みが出す。
+        _ => s.merged_ids.sort_unstable(),
     }
     s.merged_ids.dedup();
 

@@ -24,10 +24,16 @@
 //! `test-support` のときだけ付く optional の依存と、自分のテストのための `[dev-dependencies]` の 2 行で置く。
 
 use std::collections::{HashMap, VecDeque};
+use std::future::Future;
+use std::pin::pin;
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Waker};
 
 use areka_kanade::{ShioriBackend, ShioriUnblock};
 use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
+use bevy_ecs::world::World;
+use windows_core::{IUnknown, Interface};
+use wintf::executor::JoinHandle;
 
 use self::hold_support::{HoldAt, HoldGate};
 
@@ -341,6 +347,53 @@ pub fn pump_until_idle() {
     // SAFETY: PostQuitMessage は現スレッドの message queue へ quit 要求を積むだけ。
     unsafe { crate::bindings::PostQuitMessage(0) };
     wintf::executor::MessageLoop::run(|_, _| wintf::executor::FilterResult::Forward);
+}
+
+/// UI スレッドの仕事を終わらせる（送信端を全部落とした後に呼ぶ・終わらなければ panic）。
+#[track_caller]
+pub fn finish_ui_task(name: &str, task: JoinHandle<()>) {
+    pump_until_idle();
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(
+        pin!(task).poll(&mut cx).is_ready(),
+        "UI の仕事 `{name}` が片付けの後も終わっていない（送信端が残っている）"
+    );
+}
+
+/// 捨てるときに UI のループを 1 回回す欄（装置と送信端の欄の後・許可の欄の前に置く）。
+pub struct PumpOnDrop;
+
+impl Drop for PumpOnDrop {
+    fn drop(&mut self) {
+        // 巻き戻りの途中で受け手が panic すると、二重の panic でプロセスが落ちる。
+        if !std::thread::panicking() {
+            pump_until_idle();
+        }
+    }
+}
+
+/// D2D の装置の参照を数える口（自分の 1 件を含む）。
+pub struct D2dRefs(IUnknown);
+
+impl D2dRefs {
+    /// 世界の D2D の装置の参照を 1 件持つ（持つ間は装置が生きる）。
+    pub fn of(world: &World) -> Self {
+        let core = world.resource::<wintf::ecs::GraphicsCore>();
+        let device = core.d2d_device().expect("D2D の装置が無い");
+        let device = device.as_interface::<crate::bindings::ID2D1Device>();
+        Self(device.cast().expect("IUnknown への cast"))
+    }
+
+    /// 今の参照の数（ほかの持ち主が止まっているときに読む）。
+    pub fn count(&self) -> u32 {
+        // SAFETY: `self.0` が参照を 1 件持つので、指す先は呼び出しの間生きている。AddRef と Release は
+        // 対で呼び、参照の数を変えない。
+        unsafe {
+            let raw = self.0.as_raw();
+            (self.0.vtable().AddRef)(raw);
+            (self.0.vtable().Release)(raw)
+        }
+    }
 }
 
 #[path = "spine_hold_support.rs"]

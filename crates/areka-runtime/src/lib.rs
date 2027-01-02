@@ -188,6 +188,9 @@ mod overflow_order_tests;
 #[path = "frame_overflow_parity_memory_tests.rs"]
 mod overflow_parity_memory_tests;
 #[cfg(all(test, target_pointer_width = "64"))]
+#[path = "frame_overflow_parity_motion_tests.rs"]
+mod overflow_parity_motion_tests;
+#[cfg(all(test, target_pointer_width = "64"))]
 #[path = "frame_overflow_parity_move_tests.rs"]
 mod overflow_parity_move_tests;
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -305,7 +308,7 @@ pub enum BootWiringError {
         source: std::io::Error,
     },
 
-    /// シェルに面が 1 つも無い——`surfaces.txt` が無いか面を定義せず、面の画像も無い
+    /// シェルに面が 1 つも無い——`surfaces.txt` も分けたファイルも面を定義せず、面の画像も無い
     /// （bake/表示対象なし）。
     #[error("シェルに面が 1 つも無い: {path}")]
     ShellEmpty {
@@ -818,7 +821,7 @@ pub fn register_frame_system(world: &mut World) {
 
 /// 実 entropy の種（`RandomState` はプロセスごとのランダム鍵で初期化され、作るたびに鍵が変わる）。
 /// 空書込みの `finish()` はその鍵由来の値を返す（新規 crates.io 依存なし）。
-fn entropy_seed() -> u64 {
+pub(crate) fn entropy_seed() -> u64 {
     use std::hash::{BuildHasher, Hasher};
     std::collections::hash_map::RandomState::new()
         .build_hasher()

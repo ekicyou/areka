@@ -751,7 +751,9 @@ fn finish_shell(
         forced,
     );
     // 読み込みはバルーンの面 0 の windowposition だけを読むので、今出している面の値へ替えて解く。
+    // 作者の DPI も、読み直したファイルではなく、出ているバルーンを読み込んだときの値にする。
     let mut balloon = balloon.clone();
+    balloon.author_dpi = wiring.balloon_author_dpi;
     for (&scope, &face) in &wiring.balloon_faces {
         let Some(definitions) = wiring.balloon_definitions.get(&scope) else {
             // 面の書き手は束の無いスコープの面を記録しないので、ふだんは起きない。
@@ -846,6 +848,7 @@ fn finish_balloon(
             "バルーンの切り替えで、標準の位置の材料の作者の DPI を入れ替え、面の windowposition を解き直す"
         );
     }
+    wiring.balloon_author_dpi = author_dpi;
     let tools = MeasureTools::default();
     for (scope, definitions, background, props) in scopes {
         // 文字の層は同じフレームの再追従が新しいスロットへ結び直す（そのとき背景色も焼き直り、

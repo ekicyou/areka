@@ -1,0 +1,4 @@
+charset,UTF-8
+type,shell
+name,keyframe-many-surfaces
+seriko.use_self_alpha,1

@@ -18,7 +18,7 @@ use areka_placement::resolver::RectPx;
 use areka_placement::spawn::GhostWindows;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
-use areka_runtime::spine::{GpuPermit, Progress, RecordedCall, wait_until};
+use areka_runtime::spine::{GpuPermit, Progress, PumpOnDrop, RecordedCall, wait_until};
 
 /// 2 つ目のシェルのフォルダ名（`descript.txt` の `name` も同じ）。
 pub const SECOND: &str = "second";
@@ -72,6 +72,7 @@ pub struct LapRig {
     ui_moves: Rc<Cell<u64>>,
     /// 前の巡に見た UI の側の要約。
     ui_seen: UiSeen,
+    _pump: PumpOnDrop,
     /// GPU の装置の許可（[`GpuPermit`]）。`rig` の World の装置より後に返すので欄の最後。
     _gpu: GpuPermit,
 }
@@ -104,6 +105,7 @@ pub fn lap_rig_on(mut rig: SwitchRig, shells_from: &Path, shells: &[&str]) -> La
         windows,
         ui_moves: Rc::default(),
         ui_seen,
+        _pump: PumpOnDrop,
         _gpu: gpu,
     }
 }

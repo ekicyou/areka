@@ -982,21 +982,22 @@ items = 166
 2026-12-19 に `mouse-hover-event` が `OnMouseHover` を未対応から実装済みへ移した（`list_shiori_event` は実装済み 75・未対応 211 になった）。
 2026-12-24 に `key-press-event` が `OnKeyPress` を未対応から実装済みへ移した（`list_shiori_event` は実装済み 76・未対応 210 になった）。
 2026-12-27 に `balloon-break-position` が `OnBalloonBreak` を縮退から実装済みへ移した（`list_shiori_event` は実装済み 77・縮退 0 になった）。
+2027-01-01 に `balloon-link-hover` が `OnChoiceHover`・`OnAnchorHover` を未対応から、`balloon_tooltip` を語彙のみから実装済みへ移した（`list_shiori_event` は実装済み 79・未対応 208、`list_shiori_resource` は実装済み 35・語彙のみ 124 になった）。
 
 ```toml
 [[barrier]]
 page = "list_shiori_event"
-implemented = 77
+implemented = 79
 vocabulary_only = 0
 degraded = 0
-absent = 210
+absent = 208
 alias = 3
 not_applicable = 0
 
 [[barrier]]
 page = "list_shiori_resource"
-implemented = 34
-vocabulary_only = 125
+implemented = 35
+vocabulary_only = 124
 degraded = 0
 absent = 0
 alias = 0
@@ -1031,6 +1032,7 @@ not_applicable = 0
 2026-12-23 に `popup-menu-redesign` が右クリックメニューの「すべて終了」（`quitbutton.caption`）の項目名を引くようにし、語彙のみから実装済みへ移した（`list_shiori_resource` は実装済み 33・語彙のみ 126 になった）。
 2026-12-31 に `choice-marker-styling` がバルーンの descript の選択肢の印の 15 項目を移した。`cursor.style` と `cursor.notselect.*` の 10 項目（影を除く）を未対応から、`cursor.pen.color.*` の 3 項目を語彙のみから実装済みへ、`cursor.blendmethod` を語彙のみから縮退へ移した（11 個の描画方法は、計算に背景の色が要るので `none` と同じに塗る）。`descript_balloon` は実装済み 52・語彙のみ 5・縮退 8・未対応 97 になった。
 2026-12-31 に `keyframe-definition` がサーフェスの `animation*.name` を読んで名前を渡すようにし（名前を使う命令はまだ無い）、未対応から語彙のみへ移した（`descript_shell_surfaces` は語彙のみ 10・未対応 17 になった）。
+2027-01-01 に `anchor-style-canon` がバルーンの descript のアンカーの印の 31 項目を未対応から移した。`anchor.style`・`anchor.brush.color.*`・`anchor.pen.color.*`・`anchor.font.color.*` と、`anchor.notselect.*`・`anchor.visited.*` の同じ項目の 30 項目（影を除く）を実装済みへ、`anchor.blendmethod` を縮退へ移した（11 個の描画方法は、計算に背景の色が要るので `none` と同じに塗る）。`descript_balloon` は実装済み 82・語彙のみ 5・縮退 9・未対応 66 になった。
 
 ```toml
 [[barrier]]
@@ -1044,10 +1046,10 @@ not_applicable = 0
 
 [[barrier]]
 page = "descript_balloon"
-implemented = 52
+implemented = 82
 vocabulary_only = 5
-degraded = 8
-absent = 97
+degraded = 9
+absent = 66
 alias = 0
 not_applicable = 0
 

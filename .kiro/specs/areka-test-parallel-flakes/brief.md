@@ -164,3 +164,28 @@
 ## 申し送り（crate-tangle-tests-home より・2027-01-01）
 
 - この文書が名指す `crates/areka/src/runtime_tests/` と `session_tests/` はもう無い。前の場所から後の場所を引く対応表は `.kiro/specs/completed/crate-tangle-tests-home/research.md` の 14。
+
+## 申し送り（anchor-style-canon より・2027-01-01）
+
+- **件 14 の追加**: 同じファイル（`viewbox_draw_glyph_bake_tests.rs`）の横書きの方 `baked_and_placed_emoji_match_the_direct_draw` も、同じテスト一式を 2 本同時に走らせたときに 1 回赤になった。単独では 2 回とも緑だった。選択肢の印もアンカーも使わない試験である。赤の文は残していない。原因は調べていない。
+
+## 申し送り（start-menu-entry より・2027-01-01）
+
+- **件 14 の追加**: 横書きの `baked_and_placed_emoji_match_the_direct_draw` が、完了の全体テストでも 1 回赤になった。赤の文は「位置 625.3219: 同じ描きの画素が違う」（`viewbox_draw_test_support.rs` の `switches`。同じ位置を 2 回描いた絵が違う）。同じ実行ファイルで 1 本だけを回し直すと、3 回とも緑だった。原因は調べていない。
+
+## 申し送り（font-size-keywords より・2027-01-01）
+
+- **件 14 の追加**: 横書きの `baked_and_placed_emoji_match_the_direct_draw` が、`cargo test -p areka-emo-text` の中で 1 回赤になった（違う画素 2）。その後の 3 回の走りでは緑だった。原因は調べていない。
+
+## 申し送り（spine-gpu-device-release より・2027-01-01）
+
+- **件 15**: `crates/areka-session/src/shell_balloon_switch_composite_tests.rs` の `a_composite_shell_is_switched_to_and_reloaded_with_the_tables_of_its_lenders` が、`cargo test -p areka-session` の通しの走り（`--test-threads=4`・ほかの作業場のビルドと重なった回）で 1 回赤になった。
+  - 赤の文: 175 行の `assert_eq!` で `left: []`。`OnShellChanged` の呼び出しがまだ記録されていない。組に分けた走りと、回し直し 1 回では緑だった。
+  - 原因の見込み（コードの読み。再現はしていない）: テストの `change()` は、切り替えの印（`SkinSwitchInFlight`）が消えるのだけを待つ。本番の `areka-runtime/src/frame/switch.rs` は、印を外すフレームで `OnShellChanged` を送るだけで、届くのを待たない。記録は SHIORI のスレッドが後から足すので、空のまま数えることがある。製品の誤りではない。
+  - 直し方の案: 数える前に `frames_until(UNBOUNDED, |rig| got(rig, "OnShellChanged", 1))` で待つ。きょうだいのテスト（`shell_balloon_switch_session_lap_tests.rs`）は `got(…) && idle(…)` で待っている。
+- **変わった事実**: 背骨の足場と支えは、片付けで GPU の装置を放すようになった。`areka-session` の通しの走りの最大は、1,016 スレッド・7,512 MB から 200 スレッド・1,451 MB へ減った。件 4・5・8 の赤は、前の混み方で出たものである。今も出るかを、先に確かめる。
+- **参照先**: `completed/spine-gpu-device-release/verification/peak-after.md` と `tasks.md` の Implementation Notes の 7.1。
+
+## 申し送り（`element-keyframe-motion` より・2027-01-02）
+
+- wintf の `emit_group_sampling_tests::shrunken_group_averages_one_line_in_eight_pixels` が、絞り込んで並行に回すと時々赤になった。`element-keyframe-motion` で描画を直す前のコードでも出た。別の走りでは再現していない。原因は調べていない。

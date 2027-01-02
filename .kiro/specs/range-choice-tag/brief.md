@@ -110,3 +110,10 @@
 - **開発者の許し**: SSP の測りと実機の確かめで、本物のマウスを動かす。
 - **優先度の区分**: A。
 - **引き継ぐ申し送り**: dola は crates.io に公開している。`CueCommand` に種類を足すなら、公開 API の追加として次のリリースへ 1 項目申し送る。
+
+## 申し送り（`balloon-link-hover` より・2027-01-01）
+
+- **変わった事実**: 選択肢の上でマウスを止めると、`OnChoiceHover` を送り、続けて `balloon_tooltip` を尋ねて説明か行き先を出すようになった（`crates/areka-input/src/link_hover.rs`）。当たりの行（`ChoiceHitRow`）を引き、`SpanKind::Choice` の行なら `OnChoiceHover` を送る。
+- **見直しが要る論点**: 範囲の選択肢が `SpanKind::Choice` の行で届くなら、ホバーの側に直しは要らない。別の種類で渡す設計なら、`link_hover.rs` の種類の分かれ目を直す。
+- **足すテスト**: 範囲の選択肢の上で止まると `OnChoiceHover` が 1 回届くことを、1 本で固定する（Reference0 は範囲の文字、Reference1 は ID）。
+- **参照先**: `.kiro/specs/completed/balloon-link-hover/design.md` の「Revalidation Triggers」。

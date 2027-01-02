@@ -332,6 +332,39 @@ fn a_shiori_reload_keeps_the_sticky_ledger_and_anchor_source() {
     );
 }
 
+/// shiori の読み直しは文字の層を作り直さず、押したアンカーの飛び先を忘れない。ghost の読み直しは層ごと
+/// 作り直し、忘れる。
+#[test]
+fn a_shiori_reload_keeps_the_text_layer_and_its_visited_anchors_but_a_ghost_reload_does_not() {
+    let text_layer = |rig: &SwitchRig| {
+        let wiring = rig
+            .world
+            .first_seat_map::<areka_runtime::frame::RuntimeWiring>()
+            .expect("文字の層の結線");
+        std::rc::Rc::clone(wiring.runtime())
+    };
+    for (target, script, kept) in [
+        (ReloadTarget::Shiori, a_shiori_script(), true),
+        (ReloadTarget::Ghost, a_script(), false),
+    ] {
+        let mut rig = boot_event_tests::running_a(vec![("A", script)]);
+        let before = text_layer(&rig);
+        before.borrow_mut().mark_anchor_visited("x", &[]);
+
+        let (flow, events) = capture(|| {
+            let verdict = reload(&mut rig, target.clone());
+            (verdict, rig.pump_talking_until(a_rebooted))
+        });
+        let after = text_layer(&rig);
+        let same = std::rc::Rc::ptr_eq(&before, &after);
+        let visited = after.borrow().anchor_visited("x", &[]);
+        assert!(rig.shutdown());
+
+        assert_eq!(flow, (ReloadVerdict::Accepted, true), "{events:?}");
+        assert_eq!((same, visited), (kept, kept), "{target:?}: {events:?}");
+    }
+}
+
 /// 組み直しの失敗: 新しい SHIORI を起こせなければ既定のゴーストへ戻り、印は
 /// `reload_failed(fell_back_to_default)` を残して下りる。
 ///

@@ -203,13 +203,20 @@ impl DolaRuntime {
             };
             let candidate = match phase(instance, body.duration, now) {
                 Phase::Delay | Phase::Gap => wait_end(),
-                Phase::Active(p) => match &body.shape {
-                    KeyframeShape::Points(track) if track.only_discrete_and_default() => track
-                        .next_offset_after(p)
-                        .and_then(|q| point_reached(instance.time_scale, body.duration, q))
-                        .and_then(|reach| wait_end()?.checked_add_delta(reach)),
-                    _ => return NextChange::EveryFrame,
-                },
+                Phase::Active(p) => {
+                    let held_until = match &body.shape {
+                        KeyframeShape::Points(track) if track.only_discrete_and_default() => {
+                            track.next_offset_after(p)
+                        }
+                        KeyframeShape::Points(track) => track.holds_until(p),
+                        KeyframeShape::Fade(_) => None,
+                    };
+                    let Some(q) = held_until else {
+                        return NextChange::EveryFrame;
+                    };
+                    point_reached(instance.time_scale, body.duration, q)
+                        .and_then(|reach| wait_end()?.checked_add_delta(reach))
+                }
                 Phase::Ended => None,
             };
             earliest = [earliest, candidate, instance.finish_deadline]

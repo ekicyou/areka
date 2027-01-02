@@ -19,11 +19,11 @@ use crate::color::{
     REASON_UNKNOWN_SHAPE, REASON_UNKNOWN_TOKEN,
 };
 
-/// 大きさ・色・フォント名が既定層・無効表示層・選択肢文字色で**すべて違う** 2 層＋1 色。
+/// 大きさ・色・フォント名が既定層・無効表示層・選択肢とアンカーの文字色で**すべて違う** 2 層＋5 色。
 ///
 /// [`LookLayers::from_balloon`] は無効表示層を既定層から複製する（色だけ混色）ので、
 /// 「大きさとフォント名の `disable` が既定へ行ってしまう」取り違えを見られない。
-/// ここでは 3 つの引き先がすべて別の値になるよう直に組む。
+/// ここでは引き先がすべて別の値になるよう直に組む。
 fn value_layers() -> LookLayers {
     LookLayers {
         default: TextLook {
@@ -42,6 +42,11 @@ fn value_layers() -> LookLayers {
             selected: (7, 8, 9),
             not_selected: (9, 8, 7),
         },
+        anchor_text: AnchorText {
+            selected: (11, 12, 13),
+            not_selected: (14, 15, 16),
+            visited: (17, 18, 19),
+        },
     }
 }
 
@@ -59,7 +64,7 @@ fn styled() -> TextLook {
         strike: false,
         outline: true,
         script: Script::Sub,
-        marker: ChoiceMarkerOverride::default(),
+        marker: MarkerOverrides::default(),
     }
 }
 
@@ -112,7 +117,7 @@ fn the_three_keys_that_carry_a_value_are_interpreted() {
 #[test]
 fn the_stylesheet_size_keywords_are_the_nine_css_words() {
     assert_eq!(
-        STYLESHEET_SIZE_KEYWORDS.to_vec(),
+        STYLESHEET_SIZES.map(|(word, _)| word).to_vec(),
         vec![
             "xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "larger",
             "smaller",
@@ -207,7 +212,19 @@ fn a_non_finite_height_leaves_the_size_alone() {
 /// `Default`・`X-Large` は読めない値である。
 #[test]
 fn a_height_value_that_cannot_be_read_leaves_the_size_alone() {
-    for value in ["abc", "15px", "1.2.3", "", "+", "%", "Default", "X-Large"] {
+    for value in [
+        "abc",
+        "15px",
+        "1.2.3",
+        "",
+        "+",
+        "%",
+        "Default",
+        "X-Large",
+        "Large",
+        "xxx-large",
+        "12pt",
+    ] {
         expect_refused(&["height", value], REASON_BAD_HEIGHT);
     }
 }
@@ -219,16 +236,89 @@ fn a_height_needs_exactly_one_value() {
     expect_refused(&["height", "15", "20"], REASON_VALUE_COUNT);
 }
 
-/// スタイルシートの大きさキーワードは語彙として受理し、**大きさは変えず**印を返す。
+/// スタイルシートの 9 語は大きさだけを変える（既定 20・今の大きさ 33）。
 #[test]
-fn a_stylesheet_size_keyword_is_accepted_as_vocabulary_only() {
-    for value in STYLESHEET_SIZE_KEYWORDS {
-        let note = expect_only(&["height", value], |_| {});
-        assert_eq!(
-            note,
-            Some(Note::StylesheetKeyword),
-            "\\f[height,{value}] は語彙のみの印を返す"
-        );
+fn a_stylesheet_size_keyword_changes_only_the_size() {
+    let cases = [
+        ("xx-small", 12.0_f32),
+        ("x-small", 15.0),
+        ("small", 17.777779),
+        ("medium", 20.0),
+        ("large", 24.0),
+        ("x-large", 30.0),
+        ("xx-large", 40.0),
+        ("larger", 39.6),
+        ("smaller", 27.5),
+    ];
+    assert_eq!(cases.len(), 9);
+    for (value, want) in cases {
+        let note = expect_only(&["height", value], |look| look.height = want);
+        assert_eq!(note, None, "{value} は記録を要さない");
+    }
+}
+
+/// `larger`／`smaller` は今の大きさに重ねて効き、絶対の 7 語は重ならない。
+#[test]
+fn relative_size_keywords_stack_and_absolute_ones_do_not() {
+    let layers = value_layers();
+    let mut look = styled();
+    let steps = [
+        ("20", 20.0_f32),
+        ("larger", 24.0),
+        ("larger", 28.8),
+        ("smaller", 24.0),
+        ("smaller", 20.0),
+        ("x-large", 30.0),
+        ("large", 24.0),
+        ("10", 10.0),
+        ("larger", 12.0),
+        ("+10", 22.0),
+        ("smaller", 18.333334),
+        ("50%", 10.0),
+        ("larger", 12.0),
+        ("xx-large", 40.0),
+        ("smaller", 33.333332),
+    ];
+    for (value, want) in steps {
+        apply_font_tag(&mut look, &layers, &["height", value])
+            .unwrap_or_else(|issue| panic!("\\f[height,{value}] が拒まれた: {issue:?}"));
+        assert_eq!(look.height, want, "\\f[height,{value}] の後の大きさ");
+    }
+}
+
+/// 絶対の 7 語は、`\f[disable]` の後でも既定の大きさが基準。
+#[test]
+fn absolute_size_keywords_are_measured_against_the_default_size_while_disabled() {
+    let layers = value_layers();
+    for (value, want) in [("large", 24.0_f32), ("medium", 20.0)] {
+        let mut look = styled();
+        apply_font_tag(&mut look, &layers, &["disable"]).expect("disable は受理される");
+        assert_eq!(look.height, 14.0);
+        apply_font_tag(&mut look, &layers, &["height", value]).expect("語は受理される");
+        assert_eq!(look.height, want, "{value}");
+    }
+}
+
+/// `larger` の結果が有限の値にならなければ大きさを変えない。
+#[test]
+fn larger_that_overflows_leaves_the_size_alone() {
+    let mut look = styled();
+    look.height = 3e38;
+    let issue = apply_font_tag(&mut look, &value_layers(), &["height", "larger"])
+        .expect_err("有限でない大きさは拒まれる");
+    assert_eq!(issue.reason, REASON_HEIGHT_NOT_POSITIVE);
+    assert_eq!(look.height, 3e38);
+}
+
+/// `large` は `120%` とビットまで同じ大きさになる。
+#[test]
+fn large_equals_120_percent_bit_for_bit() {
+    let mut layers = value_layers();
+    layers.default.height = 12.0;
+    for value in ["large", "120%"] {
+        let mut look = styled();
+        apply_font_tag(&mut look, &layers, &["height", value]).expect("受理される");
+        assert_eq!(look.height, 14.4, "{value}");
     }
 }
 
@@ -254,7 +344,7 @@ fn a_color_resolves_each_written_format() {
     }
 }
 
-/// 戻し先の語彙は 2 層＋選択肢文字色のどれを引くかまで固定する。
+/// 戻し先の語彙は 2 層＋選択肢とアンカーの文字色のどれを引くかまで固定する。
 #[test]
 fn a_color_vocabulary_resolves_to_the_right_layer() {
     let layers = value_layers();
@@ -264,31 +354,14 @@ fn a_color_vocabulary_resolves_to_the_right_layer() {
         ("disable", layers.disable.color),
         ("default.cursor", layers.cursor_text.selected),
         ("default.cursornotselect", layers.cursor_text.not_selected),
+        ("default.anchor", layers.anchor_text.selected),
+        ("default.anchornotselect", layers.anchor_text.not_selected),
+        ("default.anchorvisited", layers.anchor_text.visited),
     ];
-    assert_eq!(cases.len(), 5);
+    assert_eq!(cases.len(), 8);
     for (word, want) in cases {
         let note = expect_only(&["color", word], |look| look.color = want);
         assert_eq!(note, None, "{word} は記録を要さない");
-    }
-}
-
-/// アンカー 3 語はアンカーの色定義がまだ無いので **`default` と同じ色**を適用し、印を返す。
-#[test]
-fn an_anchor_color_falls_back_to_the_default_layer_with_a_mark() {
-    let layers = value_layers();
-    let words = [
-        "default.anchor",
-        "default.anchornotselect",
-        "default.anchorvisited",
-    ];
-    assert_eq!(words.len(), 3);
-    for word in words {
-        let note = expect_only(&["color", word], |look| look.color = layers.default.color);
-        assert_eq!(
-            note,
-            Some(Note::AnchorColorAsDefault),
-            "\\f[color,{word}] は既定として適用した印を返す"
-        );
     }
 }
 
@@ -373,19 +446,22 @@ fn a_name_without_a_candidate_leaves_the_font_alone() {
     expect_refused(&["name", "", ""], REASON_NO_CANDIDATE);
 }
 
-// ------------------------------------------------------------- 選択肢の印（cursor…）
+// --------------------------------------------- 選択肢とアンカーの印（cursor…・anchor…）
 
-/// 選択肢の印の 2 つの状態——キーの接頭辞と、その状態の上書きを指す場所。
+/// 選択肢の 2 つとアンカーの 3 つの印の状態——キーの接頭辞と、その状態の上書きを指す場所。
 type MarkerState = (
     &'static str,
-    fn(&mut ChoiceMarkerOverride) -> &mut MarkerOverride,
+    fn(&mut MarkerOverrides) -> &mut MarkerOverride,
 );
-const MARKER_STATES: [MarkerState; 2] = [
-    ("cursor", |marker| &mut marker.selected),
-    ("cursornotselect", |marker| &mut marker.not_selected),
+const MARKER_STATES: [MarkerState; 5] = [
+    ("cursor", |marker| &mut marker.choice.selected),
+    ("cursornotselect", |marker| &mut marker.choice.not_selected),
+    ("anchor", |marker| &mut marker.anchor.selected),
+    ("anchornotselect", |marker| &mut marker.anchor.not_selected),
+    ("anchorvisited", |marker| &mut marker.anchor.visited),
 ];
 
-/// 12 個のキーは、その状態のその項目だけを動かす。
+/// 状態ごとの 30 個のキーは、その状態のその項目だけを動かす。
 #[test]
 fn a_marker_key_moves_only_its_own_item_of_its_own_state() {
     type Row = (&'static str, &'static str, fn(&mut MarkerOverride));
@@ -532,4 +608,24 @@ fn a_marker_value_that_cannot_be_read_leaves_the_marker_alone() {
             expect_refused(&args, reason);
         }
     }
+}
+
+/// `\f[anchor.font.color,…]` は状態ごとの文字の色とは別の 1 項目だけを動かし、`default` で消える。
+#[test]
+fn the_anchor_text_color_key_moves_only_its_own_item() {
+    const KEY: &str = "anchor.font.color";
+    let note = expect_only(&[KEY, "red"], |look| {
+        look.marker.anchor.font = Some((255, 0, 0));
+    });
+    assert_eq!(note, None);
+    expect_refused(&[KEY], REASON_COMPONENT_COUNT);
+    expect_refused(&[KEY, "300", "0", "0"], REASON_OUT_OF_RANGE);
+
+    let mut look = styled();
+    for args in [[KEY, "red"], ["anchorfontcolor", "blue"], [KEY, "default"]] {
+        apply_font_tag(&mut look, &value_layers(), &args).expect("正しい指定");
+    }
+    let mut want = MarkerOverrides::default();
+    want.anchor.selected.font = Some((0, 0, 255));
+    assert_eq!(look.marker, want);
 }

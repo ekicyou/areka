@@ -9,11 +9,14 @@ use super::decode::{field_string, image_element_number, is_box_element_method};
 use super::keyframe_options::{OptionWord, element_keyframe_spans, is_trigger, option_words};
 use super::lexer::{BraceLines, heading_text, is_keyframe_name};
 
-/// 記録で名指す行。`line` は読んだ文面の 1 始まりの番号で、行の身元になる。
+/// 記録で名指す行。`file` と `line` の組が、1 つのシェルの中の行の身元になる。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyframeRow {
     /// ブレスの見出し（64 字で切る）。
     pub heading: Arc<str>,
+    /// 行が在った文面の番号（渡した順・0 始まり）。
+    pub file: usize,
+    /// その文面の中の行の番号（1 始まり）。
     pub line: usize,
     /// 行の原文（前後の空白だけを除く）。
     pub text: Arc<str>,
@@ -98,25 +101,34 @@ pub struct KeyframeText {
 }
 
 /// 閉じたブレス 1 つがキーフレームのブレスなら転記する（`parse_all` が呼ぶ）。
-pub(crate) fn keyframe_brace(header: &[String], lines: &BraceLines) -> Option<KeyframeBrace> {
+pub(crate) fn keyframe_brace(
+    header: &[String],
+    lines: &BraceLines,
+    file: usize,
+) -> Option<KeyframeBrace> {
     let head = header.first()?;
     if !(is_keyframe_name(head) || head.eq_ignore_ascii_case("keyframe")) {
         return None;
     }
     let heading: Arc<str> = heading_text(header).into();
     Some(KeyframeBrace {
-        head: keyframe_row(&heading, &lines.heading),
+        head: keyframe_row(&heading, file, &lines.heading),
         rows: lines
             .body
             .iter()
-            .map(|line| keyframe_row(&heading, line))
+            .map(|line| keyframe_row(&heading, file, line))
             .collect(),
     })
 }
 
-fn keyframe_row(heading: &Arc<str>, &(line, text): &(usize, &str)) -> Arc<KeyframeRow> {
+fn keyframe_row(
+    heading: &Arc<str>,
+    file: usize,
+    &(line, text): &(usize, &str),
+) -> Arc<KeyframeRow> {
     Arc::new(KeyframeRow {
         heading: heading.clone(),
+        file,
         line,
         text: text.into(),
     })
@@ -128,13 +140,14 @@ pub(crate) fn keyframe_block(
     header: &[String],
     body: &[Vec<String>],
     lines: &BraceLines,
+    file: usize,
     text: &mut KeyframeText,
 ) -> KeyframeBlock {
     let heading: Arc<str> = heading_text(header).into();
     let mut block = KeyframeBlock::default();
     let mut counts: HashMap<u32, u32> = HashMap::new();
     for (fields, line) in body.iter().zip(&lines.body) {
-        let row = || keyframe_row(&heading, line);
+        let row = || keyframe_row(&heading, file, line);
         if let Some(Ok(number)) = image_element_number(fields) {
             let count = counts.entry(number).or_default();
             let nth = *count;

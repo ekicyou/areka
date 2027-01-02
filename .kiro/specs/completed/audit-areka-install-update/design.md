@@ -48,7 +48,7 @@
   - `crates/areka-emo-present/src/presenter/snapshot.rs` に公開の関数 `compose_last_shown` を 1 つ足し、`snapshot_tests.rs` にテストを 1 本足す（指摘 3）。見直しは完了しており、C26 の 2 本の持ち物でもない。
   - `crates/areka-ghost/src/catalog.rs` に、`master/descript.txt` を 1 回読んで sakura の名前と `install.accept` を返す公開の関数を 1 つ足し、`catalog_tests.rs` の `install_accept` のテストを寄せる（指摘 60）。持ち主の見直しは完了している。
   - 文書の既にある行: `doc/COMPAT_ARCHITECTURE.md` 344 行（§8・指摘 12・68）・`doc/ukadoc-coverage/ledger/sakura-script.toml` 1398〜1418 行（12・66・68）・`doc/ukadoc-coverage/ledger/shiori.toml` 7188 行（25）・`doc/ssp-mcp/areka-tools.md` 6 行（39）。
-  - 申し送りのための brief の書き足し: `.kiro/specs/audit-areka-app/brief.md`、`.kiro/specs/audit-emo2-boot-switch/brief.md`、`.kiro/specs/link-context-copy/brief.md`、`.kiro/specs/balloon-link-hover/brief.md`（要件 7.9・7.10）。
+  - 申し送りのための brief の書き足し: `.kiro/specs/audit-areka-app/brief.md`、`.kiro/specs/audit-emo2-boot-switch/brief.md`、`.kiro/specs/link-context-copy/brief.md`、`.kiro/specs/completed/balloon-link-hover/brief.md`（要件 7.9・7.10）。
 
 ### Out of Boundary
 

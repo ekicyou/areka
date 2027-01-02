@@ -42,7 +42,7 @@ use areka_sakura::reveal::chunk_reveal_offsets;
 use dola::cue::{ActorKey, CueCommand, OriginNotice, TalkCue};
 use dola::{TimeDelta, TimePoint, TimeSpan};
 
-use crate::color::ChoiceMarkerOverride;
+use crate::anchor_look::MarkerOverrides;
 use crate::inline_marker::{MARKER_GLYPH, is_marker_carrier};
 use crate::look::{StyleId, StyleTable};
 use crate::place::{PlaceKey, TextPlace};
@@ -375,8 +375,8 @@ pub struct ChoiceSpan {
     pub references: Vec<String>,
     /// グリフ序数範囲（items のグリフ序数空間・空 `text` は空範囲）。
     pub glyph_range: core::ops::Range<usize>,
-    /// 足したときの、台本の印の上書き（アンカーは空）。
-    pub marker: ChoiceMarkerOverride,
+    /// 足したときの、台本の印の上書き（描くときは種類ごとの欄だけを読む）。
+    pub marker: MarkerOverrides,
 }
 
 /// actor 1 人分の表示テキスト状態（追記順の正本＋リビール時刻列＋押せる範囲の列）。
@@ -707,7 +707,7 @@ impl TextLayerState {
     }
 
     /// その場所（箱の場所も）の内容が消された回数（配置の覚えの鍵）。読むだけで状態を変えない。
-    pub(crate) fn clears_at(&self, place: &PlaceKey) -> u64 {
+    pub fn clears_at(&self, place: &PlaceKey) -> u64 {
         self.clears.get(place).copied().unwrap_or(0)
     }
 

@@ -147,3 +147,10 @@ MCP のツール `check_script` は、台本を再生せずに「areka で効く
 - `script-impact-tiers` が先に着地していたら、次のとおりにする。`decode` で落ちた内部の運び名は `command_points` を通らないので、二重の診断は出ない。`areka-mcp` の `check_script.rs` の `render` が受ける段の行の引数 `impacts` は残す。
 - 引数の無い `\![open,file]` に診断が付くので、`crates/areka/src/mcp/check_script_impact_tests.rs` の `open_file_without_an_argument_is_listed` の期待に `unreadable_argument` の診断の 1 行を足し、テストの上のコメントを消す。`impact_lines` は変えなくてよい。
 - 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+
+## 申し送り（font-size-keywords より・2027-01-01）
+
+- `\f[height,…]` の 9 語（`xx-small`〜`xx-large`・`larger`・`smaller`）は、文字の大きさを変えるようになった。`Note::StylesheetKeyword` は無くなり、`check_script` と strict は 9 語に `ignored` を返さない。
+- 語は `crates/areka-emo-text/src/look.rs` の `STYLESHEET_SIZES` が持つ。`HeightSpec` に、既定の大きさを基準にする `OfDefault` と、今の大きさを基準にする `OfCurrent` が増えた。
+- 論点: 設計の Revalidation Triggers のとおり、`look_class.rs` へ移す分類を今の `look.rs`（968 行）から引き直す。3 つの大きさに当てて断りを見る案が、9 語でも成り立つかを確かめる。
+- 参照先: `.kiro/specs/completed/font-size-keywords/design.md`。
