@@ -7,7 +7,7 @@ mod icon_image;
 mod seat_icons;
 mod tooltip;
 #[cfg_attr(not(test), expect(dead_code))]
-mod tray_icon_sink;
+pub(crate) mod tray_icon_sink;
 mod trial;
 
 use bevy_ecs::world::World;
