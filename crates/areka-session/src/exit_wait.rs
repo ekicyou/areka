@@ -112,8 +112,8 @@ struct WritingWork {
 /// 閉じた門のうち、書いている最中だった仕事。
 pub struct ClosingWaits(Vec<WritingWork>);
 
-/// 終了が始まった: 全部の門を閉じてその時点の仕事を記録に残し、進行中の切替・読み直し・呼び出しを捨て、
-/// [`LayerNotice::ExitStarted`] を受け手が処理し終えてから戻る。
+/// 終了が始まった: 全部の門を閉じてその時点の仕事を記録に残し、2 つ目の areka からの頼みを断り始め、
+/// 進行中の切替・読み直し・呼び出しを捨て、[`LayerNotice::ExitStarted`] を受け手が処理し終えてから戻る。
 ///
 /// 閉じる門が残っていなければ（2 回目）、どれも行わない。刻みの外で呼ぶ。
 pub fn begin_close(world: &mut World) -> ClosingWaits {
@@ -144,6 +144,7 @@ pub fn begin_close(world: &mut World) -> ClosingWaits {
             );
         }
     }
+    crate::boot_handoff::sync_door(world);
     crate::shell_balloon_switch::discard_for_exit(world);
     crate::reload::discard_for_exit(world);
     crate::ghost_call_progress::discard_for_exit(world);
@@ -153,12 +154,13 @@ pub fn begin_close(world: &mut World) -> ClosingWaits {
 }
 
 impl ClosingWaits {
-    /// 書いている最中の門だけを、`budget` の残りの時間だけ待つ。
+    /// 書いている最中の門だけを、`budget` の残りの時間だけ待ち、全部書き終えたかを返す。
     ///
     /// 期限は `budget.started + budget.limit`（今から数え直さない）。前の段と同じ出発点を渡せば、
     /// 合わせて上限を超えない。
-    pub fn wait(self, budget: WaitBudget) {
+    pub fn wait(self, budget: WaitBudget) -> bool {
         let deadline = budget.started + budget.limit;
+        let mut all_written = true;
         for work in self.0 {
             let waited_from = Instant::now();
             let mut s = work.gate.lock();
@@ -176,6 +178,7 @@ impl ClosingWaits {
             }
             let label = work.label.as_deref().unwrap_or("");
             if s.writing {
+                all_written = false;
                 tracing::warn!(
                     event = "exit_wait_timeout",
                     name = work.name,
@@ -192,6 +195,7 @@ impl ClosingWaits {
                 );
             }
         }
+        all_written
     }
 }
 

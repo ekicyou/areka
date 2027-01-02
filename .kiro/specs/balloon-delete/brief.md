@@ -293,3 +293,9 @@ stateDiagram-v2
 - 順: `shell-companion-balloon` の後。`areka-session` の切り替えの道と `menu/` を触るので、同じ所を変える spec と実装の時期を重ねない。
 - 記憶の書き換えはしない。読み取りだけの起動では何も消さない。
 - 見つからないことと確かめられないことは、どちらも「消さない」に倒す。
+
+## 申し送り（`double-boot-guard` より・2027-01-02・着地）
+
+- **変わった事実**: `crates/areka/src/install/desk.rs` は 907 行になった（設計の見積もりは 857 行）。`hand_next_order` は、ほかの areka から届いた依頼（`InstallOrigin::Handoff`）も同じ列から出し、結果を札で返す。
+- **見直しが要る論点**: 消している最中のバルーンへ入れる依頼を待たせるとき、引き渡しの依頼も待たせる。2 つ目の areka はもう終わっているので、断ったことは記録にだけ残る。
+- **参照先**: `completed/double-boot-guard/design.md` の `HandoffDesk`。

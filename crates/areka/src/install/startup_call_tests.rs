@@ -7,6 +7,7 @@ use std::sync::mpsc::{self, Receiver};
 
 use areka_ghost::BasewareRoot;
 use areka_kanade::KanadeMsg;
+use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use areka_session::ghost_seats_test_support::seat_for_test;
 use areka_session::ghost_session::GhostSession;
 use bevy_ecs::world::World;
@@ -113,4 +114,44 @@ fn without_the_resource_nothing_happens() {
         "{events:?}"
     );
     assert!(rx.try_iter().next().is_none());
+}
+
+/// 渡された席から呼ぶ（起動の席ではない）。もう動いているゴーストなら呼ばない。
+#[test]
+fn call_installed_calls_from_the_given_seat_unless_already_running() {
+    let (mut world, boot_rx, tmp) = world_with("startup-call-given-seat", true);
+    put_ghost(&tmp, "B");
+    let (kanade, given_rx) = mpsc::channel();
+    let (_notice_tx, notices) = mpsc::channel();
+    let given = add_seat_for_test(
+        &mut world,
+        SeatFixture {
+            name: "B".to_owned(),
+            sakura_name: String::new(),
+            ghost_dir: tmp.child("ghost").join("B"),
+            kanade,
+            notices,
+            scopes: vec![0],
+        },
+    );
+    assert_ne!(orderless_target_seat(&world), Some(given));
+
+    let ((), events) = capture(|| call_installed(&mut world, given, "B".to_owned()));
+    assert_eq!(
+        events_named(&events, "startup_callghost_already_running").len(),
+        1,
+        "{events:?}"
+    );
+    assert!(events_named(&events, "ghost_call_requested").is_empty());
+
+    let ((), events) = capture(|| call_installed(&mut world, given, "C".to_owned()));
+    let requested = events_named(&events, "ghost_call_requested");
+    assert_eq!(requested.len(), 1, "{events:?}");
+    assert_eq!(
+        requested[0].field("caller"),
+        Some(given.to_string().as_str())
+    );
+    assert_eq!(requested[0].field("raise_event"), Some("false"));
+    assert!(boot_rx.try_iter().next().is_none());
+    assert!(given_rx.try_iter().next().is_none());
 }

@@ -157,3 +157,10 @@
 
 - `load_shell_target_with` の前半は、`surfaces.txt` の 1 枚でなく、`read_surfaces_files`（`crates/areka-emo-present/src/shell_target_surfaces_files.rs`）で分けたファイルも順に読む。設計の `read_shell_front` は、`surfaces.txt` を `parse_all` に通す段をこの呼び出しに替えて移す。
 - 出どころ: `completed/shell-surfaces-split-files/design.md`。
+
+## 申し送り（`double-boot-guard` より・2027-01-02・着地）
+
+- **変わった事実**: `main.rs` は、二重起動の見張りの入口 `boot_handoff::enter` を `log_file::start` より前に通る。引き渡して終わる 2 つ目は `resolve_boot` まで進まない。
+- **変わった事実**: `install/worker.rs` は、引き渡された依頼（`InstallOrigin::Handoff`）の結果を札で返す。
+- **見直しが要る論点**: 起動の調べのスレッドと `MaterialNotes` は、見張りを取った後に作る。2 つ目の起動で目録を読まないため。
+- **参照先**: `completed/double-boot-guard/design.md`の「Revalidation Triggers」。

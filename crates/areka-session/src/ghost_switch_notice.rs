@@ -174,6 +174,7 @@ pub fn on_notice(world: &mut World, seat: GhostSeatId, notice: KanadeNotice) {
                     "迎え入れの予約の外の定常到達——予約は触らない"
                 ),
             }
+            crate::ghost_session::ghost_seats::mark_steady(world, seat);
             tell(world, LayerNotice::SeatSteady { seat });
         }
         KanadeNotice::ChangeCancelled { reason } => {

@@ -18,6 +18,11 @@ use wintf::ecs::Input;
 
 use areka_placement::seat::{GhostSeatForgetters, GhostSeatId};
 use areka_session::exit_wait::{self, WorkGate};
+pub(crate) use ends::ArchiveEnd;
+#[cfg(test)]
+pub(crate) use procedure::procedure_test_support;
+#[cfg(test)]
+pub(crate) use worker::DeskAsk;
 
 mod announce;
 mod before_boot_ports;
@@ -64,6 +69,32 @@ pub(crate) enum InstallOrigin {
     StartupArgs,
     /// exe の隣の `initial_install.nar`。
     InitialInstall,
+    /// ほかの areka からの引き渡し。終わりの結果は札 `ticket` で受け取る（[`ticket_state`]）。
+    Handoff {
+        ticket: u32,
+        delete_source: bool,
+    },
+}
+
+impl InstallOrigin {
+    fn ticket(self) -> Option<u32> {
+        if let InstallOrigin::Handoff { ticket, .. } = self {
+            Some(ticket)
+        } else {
+            None
+        }
+    }
+}
+
+/// 引き渡しの依頼の札の状態。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum TicketState {
+    /// 待ち行列に在るか、背景のスレッドが扱っている。
+    Waiting,
+    /// 終わった（書庫ごとの終わり方）。
+    Finished(Vec<ArchiveEnd>),
+    /// 結果を残さずに消えた（スレッドが倒れた・依頼が捨てられた）か、知らない札。
+    Lost,
 }
 
 /// 受付の判定。
@@ -132,6 +163,25 @@ pub(crate) fn submit(world: &mut World, order: InstallOrder) -> SubmitVerdict {
         );
     }
     verdict
+}
+
+/// 引き渡しの依頼の札の状態を答える。終わっていれば結果を取り出すので、次からは `Lost` になる。
+pub(crate) fn ticket_state(world: &mut World, ticket: u32) -> TicketState {
+    desk::with_desk(world, |desk| {
+        if let Some((_, ends)) = desk.ticket_ends.take_if(|(done, _)| *done == ticket) {
+            return TicketState::Finished(ends);
+        }
+        let queued = desk.queue.iter().map(|order| order.origin.ticket());
+        if queued
+            .chain([desk.running_ticket])
+            .any(|t| t == Some(ticket))
+        {
+            TicketState::Waiting
+        } else {
+            TicketState::Lost
+        }
+    })
+    .unwrap_or(TicketState::Lost)
 }
 
 /// 読み取りだけの断りの記録（窓口の `submit` と起動の前の道の共通）。
@@ -205,3 +255,7 @@ pub(crate) fn take_notices(world: &mut World) {
 #[cfg(test)]
 #[path = "submit_readonly_tests.rs"]
 mod submit_readonly_tests;
+
+#[cfg(test)]
+#[path = "ticket_tests.rs"]
+mod ticket_tests;

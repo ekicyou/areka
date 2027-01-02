@@ -162,3 +162,10 @@
 - **変わった事実**: `type,package` の書庫は、中身の数だけ `run_content` を続けて通る。1 本の依頼の中で、起動中のゴースト・使用中のシェル・使用中のバルーンの全部が宛先になりうる。入った中身は、後の中身が失敗しても戻さない。
 - **見直しが要る論点**: Windows の終了がパッケージの途中で来ると、残りの中身は入らない。⑵を測るときは、パッケージの場面も数に入れる。
 - **参照先**: `completed/install-package-type/design.md` の「構成」と「Revalidation Triggers」。
+
+## 件 3: World を借りている最中の `WM_ENDSESSION` で後始末を飛ばす（`double-boot-guard` より・2027-01-02）
+
+- **事実**: wintf の窓の手続きは、World を `try_borrow_mut` で借りられないと warn を残すだけで戻る（`crates/wintf/src/ecs/window_proc/lifecycle.rs`・`crates/wintf/src/runtime/wndproc_bridge.rs`）。World を借りた処理の中で Windows の終了の知らせが来ると、セッションの終了の後始末が走らない。前からある動きで、`double-boot-guard` は変えていない。
+- **見直しが要る論点**: ⑵ の Windows の終了を測るとき、World を借りている間に知らせが来る場面も数に入れ、起きるなら扱いを決める。
+- **変わった事実**: 終わりの道に二重起動の見張りが入った。`boot_handoff/hold.rs` の `ProcessHold` は、箱を閉じ、残った頼みを記録し、MCP を畳んでから見張りを放す。`InstallOrigin` に、ほかの areka から届いた依頼の `Handoff` が増えた。
+- **参照先**: `completed/double-boot-guard/design.md`の「Revalidation Triggers」。

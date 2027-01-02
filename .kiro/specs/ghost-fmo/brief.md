@@ -80,3 +80,10 @@
 3. `--fmo-name` に対応するか。
 4. サーフェスの番号を、変わるたびに書くか。
 5. ベースウェアが起動中であることを示す Mutex（SSP は `ssp`、materia と CROW は `sakura`）を作るか。
+
+## 申し送り（`double-boot-guard` より・2027-01-02・着地）
+
+- **変わった事実**: 見張りは `crates/areka/src/boot_handoff/` に在る。起動の入口は `enter`、終わりは `ProcessHold`（`hold.rs`）の `let_go` と `keep_until_exit`。告知の画面を出す前には `let_go` が見張りを放す。
+- **変わった事実**: `crates/tool-bindings/src/areka-session.txt` に `CreateMutexW`・`WaitForSingleObject` などが入った（`CloseHandle` は無い）。足りない分だけを足し、束縛を作り直す。
+- **見直しが要る論点**: 設計のとおり、FMO は見張りを取った後に始める。FMO の終わりの待ちを置く所は、`let_go` と `keep_until_exit` の両方になる。
+- **参照先**: `completed/double-boot-guard/design.md`の「Revalidation Triggers」。

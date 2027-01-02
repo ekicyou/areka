@@ -709,7 +709,9 @@ $helperExists = Test-Path -LiteralPath $helperPath -PathType Leaf
 $profileDir   = if ($env:AREKA_PROFILE_DIR) { $env:AREKA_PROFILE_DIR } else { Join-Path $workingDir (Join-Path 'profile' 'areka') }
 $instanceName = [System.IO.Path]::GetFileNameWithoutExtension($exePath)
 $startedUtc   = Get-UtcStamp
-$commandLine  = '"{0}" "{1}" "{2}"' -f $exePath, $ghostRootFull, $balloonRootFull
+# 開発者が同じ実行体の areka を開いたままでも、測る areka が立つように
+$guardArgs    = @('--option', 'bootunlock,standalone')
+$commandLine  = '"{0}" "{1}" "{2}" {3}' -f $exePath, $ghostRootFull, $balloonRootFull, ($guardArgs -join ' ')
 # 実行体の中身の指紋。A/B 比較で「どちらの実行体を測ったのか」を後から突き合わせるため、
 # -BinDir の有無にかかわらず必ず記録する（要件 2.2）。
 $exeSha256    = (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash
@@ -846,7 +848,7 @@ try {
     $launchedAt = [DateTime]::UtcNow
     try {
         $proc = Start-Process -FilePath $exePath `
-            -ArgumentList @("`"$ghostRootFull`"", "`"$balloonRootFull`"") `
+            -ArgumentList (@("`"$ghostRootFull`"", "`"$balloonRootFull`"") + $guardArgs) `
             -WorkingDirectory $workingDir `
             -RedirectStandardOutput $runLogPath `
             -RedirectStandardError $errLogPath `

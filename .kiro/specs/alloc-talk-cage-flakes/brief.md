@@ -52,6 +52,9 @@
 | `font-size-keywords` | `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red` | +164（40 のはずが 204。確保 1,834 回、解放 1,828 回）。同上 |
 | `makoto-dll-host` | `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | −688（確保 3,825 回、解放 3,834 回）。`areka` の残りのテストと 3 つの組を並べた走りで出た。同じ実行ファイルで 1 本だけを回し直すと 6 回とも緑 |
 | `makoto-dll-host` | `one_allocation_carried_out_of_the_second_talk_through_shiori_turns_its_cage_red` | +164（40 のはずが 204。確保 885 回、解放 879 回）。同上 |
+| `double-boot-guard` | `one_allocation_carried_out_of_the_second_change_round_trip_turns_its_cage_red` | −1,132（40 のはずが −1,092。確保 57 回、解放 73 回） |
+| `double-boot-guard` | `one_allocation_carried_out_of_the_second_emo2_talk_turns_its_cage_red` | −56（40 のはずが −16。確保 3,837 回、解放 3,836 回） |
+| `double-boot-guard` | `a_long_decorated_talk_leaves_nothing_beyond_a_short_one` | 長い → 短いに +164、短い → 短いに −164（回数の差は 5 と −5） |
 
 `audit-app-leftovers` では、値を記していない赤が、ほかに 4 本在る（`areka-test-parallel-flakes/brief.md` の「申し送り（audit-app-leftovers より）」）。
 
