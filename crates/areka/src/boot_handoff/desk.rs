@@ -10,7 +10,7 @@ use areka_input::input_slot::InputSlot;
 use areka_interface::layer_notice::{LayerNotice, LayerNoticeDrain, LayerNoticeOrder, subscribe};
 use areka_interface::marks::is_busy;
 use areka_interface::seat_ghost::{seat_ghost, seat_kanade};
-use areka_interface::swap_board::is_hidden;
+use areka_interface::swap_board::{is_gated, is_hidden};
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
 use areka_session::boot_guard::inbox::Inbox;
 use areka_session::boot_guard::wire::{BootAsk, GhostPoint, RequestId};
@@ -18,6 +18,7 @@ use areka_session::boot_handoff::{
     BootDoor, GhostServed, call_blocked, running_seat, serve_ghost_point, sync_door,
 };
 use areka_session::ghost_session::ghost_seats::{front_seat, is_steady, seat_running};
+use areka_session::ghost_swap::operation;
 use areka_session::ghost_switch::BUSY_INSTALL;
 use bevy_ecs::prelude::*;
 use wintf::ecs::Input;
@@ -346,6 +347,10 @@ fn ghost_stage(world: &World, ask: &BootAsk, ends: &[ArchiveEnd], now: Instant) 
 fn wait_reason(world: &World, running: Option<GhostSeatId>) -> Option<&'static str> {
     // 待つ間にそのゴーストが終わっていれば、動いていないゴーストと同じに待つ。
     let running = running.filter(|&seat| seat_ghost(world, seat).is_some());
+    // 読み直しで門を付け替える間は、隠れた席も `is_hidden` が偽になる。
+    if running.is_some_and(|seat| !is_gated(world, seat) && operation(world, seat).is_some()) {
+        return Some("running_seat_busy");
+    }
     if running.is_some_and(|seat| !is_hidden(world, seat)) {
         return None;
     }

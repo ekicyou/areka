@@ -6,8 +6,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use areka_ghost::BasewareRoot;
+use areka_interface::reload_in_flight::ReloadInFlight;
 use areka_interface::seat_closing::{CloseScope, SeatClosing};
-use areka_interface::swap_board::SwapBoard;
+use areka_interface::swap_board::{SwapBoard, lock};
 use areka_interface::switch_in_flight::SwitchInFlight;
 use areka_kanade::{KanadeMsg, KanadeNotice, TalkGap};
 use areka_placement::seat::{GhostSeatIndex, take_from_seat_map};
@@ -20,7 +21,7 @@ use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_session::ghost_seats::{SteadySeat, store_session_for_test, unseat};
 use areka_session::ghost_swap::enter_for_test;
 use areka_session::ghost_switch_test_support::boot_context;
-use areka_session::reload::test_support::plant_ghost_switch;
+use areka_session::reload::test_support::{plant_ghost_switch, plant_reload};
 use log_capture_kit::{CapturedEvent, capture, events_named};
 use temp_path_kit::TempPath;
 use tracing::Level;
@@ -555,6 +556,29 @@ fn a_hidden_running_ghost_is_raised_once_after_its_display_is_switched() {
     assert_eq!(raised(&events), [late_row(2, "B")]);
     assert!(rig.tick(3 * SECOND, Vec::new()).is_empty());
     rig.assert_raised(&[&[0], &[1]]);
+    rig.assert_silent();
+}
+
+/// 読み直しで門を付け替える間の隠れたゴーストは、見えていると数えずに待ち、付いたら表示を切り替える。
+#[test]
+fn a_hidden_ghost_in_the_middle_of_a_reload_is_switched_after_it() {
+    let mut rig = Rig::new();
+    let b = rig.seat("B");
+    let a = rig.steady_seat("A");
+    enter_for_test(&mut rig.world, a);
+    plant_reload(&mut rig.world);
+    let board = rig.world.resource::<SwapBoard>().0.clone();
+    let gate = lock(&board).key_at(b).expect("B の門");
+    let _ = lock(&board).retire(gate);
+
+    let events = rig.tick(Duration::ZERO, vec![ask(1, Some("B"))]);
+    assert!(served(&events).is_empty(), "門を付け替えている");
+
+    let gate = lock(&board).enroll();
+    let _ = lock(&board).bind(gate, b);
+    take_from_seat_map::<ReloadInFlight>(&mut rig.world, b).expect("読み直しの印");
+    let events = rig.tick(SECOND, Vec::new());
+    assert_eq!(served(&events), [ok("B", "display_switched")]);
     rig.assert_silent();
 }
 
